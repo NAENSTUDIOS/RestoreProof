@@ -27,6 +27,7 @@ $script:FailureMessage = $null
 $script:Failed = $false
 $script:ComposeContextReady = $false
 $script:ComposeCleanupAuthorized = $false
+$script:ApiImageCleanupAuthorized = $false
 $script:TranscriptStarted = $false
 $script:CheckovExe = $null
 $script:ScenarioArtifactNames = $null
@@ -478,6 +479,16 @@ try {
         if ($containers.Count -gt 0 -or $volumes.Count -gt 0 -or $networks.Count -gt 0) {
             throw "The randomly named Docker Compose project unexpectedly already has resources. Refusing to touch them."
         }
+
+        $existingApiImage = Invoke-NativeCaptured -Label "Check that this unique Phase 1 API image tag is unused" -Executable "docker" -Arguments @("image", "inspect", $env:API_IMAGE) -AllowedExitCodes @(0, 1)
+        if ($existingApiImage.ExitCode -eq 0) {
+            throw "The randomly generated API image tag already exists. Refusing to reuse or remove a pre-existing Docker image."
+        }
+        if ($existingApiImage.Output -notmatch "(?i)No such image") {
+            throw "Docker did not conclusively confirm that the generated API image tag is absent. Refusing cleanup authorization."
+        }
+
+        $script:ApiImageCleanupAuthorized = $true
         $script:ComposeCleanupAuthorized = $true
 
         $portsInUse = @(Get-NetTCPConnection -State Listen -LocalPort 8000, 8001 -ErrorAction SilentlyContinue)
@@ -594,9 +605,14 @@ finally {
                     throw "Docker cleanup audit found resources still labelled with the Phase 1 project."
                 }
 
-                $image = Invoke-NativeCaptured -Label "Inspect only this run's uniquely tagged API image" -Executable "docker" -Arguments @("image", "inspect", $env:API_IMAGE) -AllowedExitCodes @(0, 1)
-                if ($image.ExitCode -eq 0) {
-                    Invoke-Native -Label "Remove only this run's unique API image tag" -Executable "docker" -Arguments @("image", "rm", $env:API_IMAGE)
+                if ($script:ApiImageCleanupAuthorized) {
+                    $image = Invoke-NativeCaptured -Label "Inspect only this run's uniquely tagged API image" -Executable "docker" -Arguments @("image", "inspect", $env:API_IMAGE) -AllowedExitCodes @(0, 1)
+                    if ($image.ExitCode -eq 0) {
+                        Invoke-Native -Label "Remove only this run's unique API image tag" -Executable "docker" -Arguments @("image", "rm", $env:API_IMAGE)
+                    }
+                    elseif ($image.Output -notmatch "(?i)No such image") {
+                        throw "Docker could not conclusively inspect the unique API image tag after cleanup."
+                    }
                 }
                 $script:ComposeCleanupStatus = "PASS — containers, project network, named volumes and unique API image tag absent"
                 Write-Host $script:ComposeCleanupStatus -ForegroundColor Green
