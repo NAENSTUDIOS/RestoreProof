@@ -12,8 +12,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import sys
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
@@ -81,15 +83,53 @@ def parse_strict_json(raw_text: str) -> dict[str, Any]:
     return data
 
 
+def _ecmascript_number_text(value: int | float) -> str:
+    """Render a finite Python number with ECMAScript/JSON.stringify number spelling."""
+    if type(value) is int:
+        return str(value)
+    if not math.isfinite(value):
+        raise ValueError("Canonical JSON does not permit NaN or Infinity.")
+    if value == 0:
+        return "0"
+    absolute = abs(value)
+    text = repr(value).lower()
+    if 1e-6 <= absolute < 1e21:
+        fixed = format(Decimal(text), "f")
+        return fixed.rstrip("0").rstrip(".") if "." in fixed else fixed
+    if "e" not in text:
+        return text
+    mantissa, exponent = text.split("e", 1)
+    exponent_value = int(exponent)
+    return f"{mantissa}e{'+' if exponent_value >= 0 else '-'}{abs(exponent_value)}"
+
+
+def _canonical_json_text(value: Any) -> str:
+    """Serialize the JSON value using sorted UTF-16 keys and ECMAScript number spelling."""
+    if value is None:
+        return "null"
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if type(value) is int or type(value) is float:
+        return _ecmascript_number_text(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    if isinstance(value, list):
+        return "[" + ",".join(_canonical_json_text(item) for item in value) + "]"
+    if isinstance(value, dict):
+        if any(not isinstance(key, str) for key in value):
+            raise TypeError("Canonical JSON object keys must be strings.")
+        keys = sorted(value, key=lambda key: key.encode("utf-16-be", "surrogatepass"))
+        return "{" + ",".join(
+            json.dumps(key, ensure_ascii=False) + ":" + _canonical_json_text(value[key]) for key in keys
+        ) + "}"
+    raise TypeError(f"Unsupported canonical JSON value type: {type(value).__name__}")
+
+
 def canonical_json_bytes(payload: dict[str, Any]) -> bytes:
     """Deterministic canonical JSON serialization (sorted keys, compact separators, UTF-8)."""
-    return json.dumps(
-        payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
+    return _canonical_json_text(payload).encode("utf-8")
 
 
 def compute_evidence_sha256(
