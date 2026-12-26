@@ -29,7 +29,8 @@ $envNames = @(
     "POSTGRES_SUPERUSER_PASSWORD",
     "APP_DB_PASSWORD",
     "POSTGRES_IMAGE",
-    "API_IMAGE"
+    "API_IMAGE",
+    "PATH"
 )
 $originalEnv = @{}
 foreach ($name in $envNames) {
@@ -107,11 +108,19 @@ function Invoke-Gate {
 }
 
 function Get-DockerProjectResources {
-    param([string]$ResourceType)
-    $filter = "label=com.docker.compose.project=$projectName"
-    $result = Invoke-NativeCaptured -Label ("Inventory Docker " + $ResourceType) -Executable "docker" -Arguments @(
-        $ResourceType, "ls", "-q", "--filter", $filter
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateSet("container", "volume", "network")]
+        [string]$ResourceType
     )
+
+    $filter = "label=com.docker.compose.project=$projectName"
+    switch ($ResourceType) {
+        "container" { $arguments = @("ps", "-aq", "--filter", $filter) }
+        "volume" { $arguments = @("volume", "ls", "-q", "--filter", $filter) }
+        "network" { $arguments = @("network", "ls", "-q", "--filter", $filter) }
+    }
+    $result = Invoke-NativeCaptured -Label ("Inventory Docker " + $ResourceType) -Executable "docker" -Arguments $arguments
     return @($result.Output -split "\r?\n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 }
 
@@ -124,6 +133,7 @@ try {
     Write-Host "Temporary Compose project: $projectName"
     Write-Host "Safety: no AWS CLI command, AWS SDK call, Terraform apply/destroy, Packer build or AWS deployment is performed."
     Write-Host "The AWS CLI ZIP step below downloads and hashes the official installer archive only."
+    Write-Host "Python runtime/development dependencies and Checkov are installed into the ignored .venv directory; no system Python packages are changed."
 
     Invoke-Gate -Name "Repository identity and clean-worktree preflight" -Action {
         $top = (& git rev-parse --show-toplevel 2>&1 | Out-String).Trim()
@@ -144,6 +154,9 @@ try {
             throw "Working tree is not clean. No files were changed by this script; preserve and review local changes before retrying."
         }
 
+        Invoke-Native -Label "Fetch latest engineering branch" -Executable "git" -Arguments @("fetch", "origin")
+        Invoke-Native -Label "Fast-forward only to latest engineering branch" -Executable "git" -Arguments @("pull", "--ff-only", "origin", "chatgpt/rc5-engineering")
+
         $script:CommitSha = (& git rev-parse HEAD 2>&1 | Out-String).Trim()
         if ($LASTEXITCODE -ne 0 -or $script:CommitSha -notmatch "^[0-9a-f]{40}$") {
             throw "Unable to capture a valid Git commit SHA."
@@ -153,18 +166,40 @@ try {
     }
 
     Invoke-Gate -Name "Toolchain preflight" -Action {
-        $requiredTools = @("git", "py", "terraform", "packer", "docker", "bash", "shellcheck", "tflint", "checkov")
+        $requiredTools = @("git", "py", "terraform", "packer", "docker", "bash", "shellcheck", "tflint")
         foreach ($tool in $requiredTools) {
             if ($null -eq (Get-Command $tool -ErrorAction SilentlyContinue)) {
                 throw "Required tool '$tool' is not on PATH. Install the documented toolchain, then rerun this script."
             }
         }
 
-        $py = Invoke-NativeCaptured -Label "Python version" -Executable "py" -Arguments @("--version")
-        $pyNumeric = Invoke-NativeCaptured -Label "Python numeric version" -Executable "py" -Arguments @("-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))")
+        $launcher = Invoke-NativeCaptured -Label "Python 3.12 launcher check" -Executable $script:PythonExe -Arguments @("-3.12", "--version")
+        $venvPath = Join-Path $repoRoot ".venv"
+        $script:PythonExe = Join-Path $venvPath "Scripts/python.exe"
+        if (-not (Test-Path -LiteralPath $script:PythonExe -PathType Leaf)) {
+            if (Test-Path -LiteralPath $venvPath) {
+                throw "A .venv directory exists but its Windows Python executable is missing. Preserve it and resolve that environment before retrying; this script will not delete it."
+            }
+            Invoke-Native -Label "Create isolated repository Python environment" -Executable $script:PythonExe -Arguments @("-3.12", "-m", "venv", ".venv")
+        }
+
+        $venvScripts = Join-Path $venvPath "Scripts"
+        $env:PATH = $venvScripts + ";" + $env:PATH
+        $pyNumeric = Invoke-NativeCaptured -Label "Isolated Python numeric version" -Executable $script:PythonExe -Arguments @("-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))")
         $pythonVersion = [version]$pyNumeric.Output.Trim()
-        if ($pythonVersion -lt [version]"3.12") { throw "Python 3.12 or newer is required." }
-        $script:ToolVersions.python = $py.Output.Trim()
+        if ($pythonVersion -lt [version]"3.12") { throw "The repository .venv must use Python 3.12 or newer." }
+        $script:ToolVersions.python = "Python " + $pythonVersion.ToString()
+        $script:ToolVersions.python_executable = $script:PythonExe
+
+        Invoke-Native -Label "Install project runtime and bounded development dependencies into .venv" -Executable $script:PythonExe -Arguments @(
+            "-m", "pip", "install", "--disable-pip-version-check", "-r", "requirements.txt", "-r", "requirements-dev.txt"
+        )
+        Invoke-Native -Label "Install CI-pinned Checkov into .venv" -Executable $script:PythonExe -Arguments @(
+            "-m", "pip", "install", "--disable-pip-version-check", "checkov==3.2.389"
+        )
+        if ($null -eq (Get-Command "checkov" -ErrorAction SilentlyContinue)) {
+            throw "Checkov executable was not exposed by the repository .venv Scripts directory."
+        }
 
         $tf = Invoke-NativeCaptured -Label "Terraform version" -Executable "terraform" -Arguments @("version")
         if ($tf.Output -notmatch "Terraform v1\.10\.5") { throw "Terraform 1.10.5 is required to match hosted CI." }
@@ -200,24 +235,24 @@ try {
     }
 
     Invoke-Gate -Name "Gate A — Python tests, structural audits and strict supply-chain locks" -Action {
-        Invoke-Native -Label "Compile Python source" -Executable "py" -Arguments @("-m", "compileall", "-q", "app", "scripts", "lambdas", "tests")
-        Invoke-Native -Label "Full offline test suite" -Executable "py" -Arguments @("-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v")
-        Invoke-Native -Label "Step Functions and structural audit" -Executable "py" -Arguments @("scripts/structural_audit.py")
-        Invoke-Native -Label "Custom infrastructure policy audit" -Executable "py" -Arguments @("scripts/iac_policy_audit.py")
-        Invoke-Native -Label "Synthetic evidence pass/failure/tamper fixtures" -Executable "py" -Arguments @(
+        Invoke-Native -Label "Compile Python source" -Executable $script:PythonExe -Arguments @("-m", "compileall", "-q", "app", "scripts", "lambdas", "tests")
+        Invoke-Native -Label "Full offline test suite" -Executable $script:PythonExe -Arguments @("-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v")
+        Invoke-Native -Label "Step Functions and structural audit" -Executable $script:PythonExe -Arguments @("scripts/structural_audit.py")
+        Invoke-Native -Label "Custom infrastructure policy audit" -Executable $script:PythonExe -Arguments @("scripts/iac_policy_audit.py")
+        Invoke-Native -Label "Synthetic evidence pass/failure/tamper fixtures" -Executable $script:PythonExe -Arguments @(
             "scripts/verify_evidence.py",
             "fixtures/synthetic_scenarios/01_synthetic_pass.json",
             "fixtures/synthetic_scenarios/02_synthetic_watermark_regression.json",
             "fixtures/synthetic_scenarios/03_synthetic_checksum_corruption.json"
         )
 
-        $tampered = Invoke-NativeCaptured -Label "Expected rejection of forged-PASS evidence fixture" -Executable "py" -Arguments @(
+        $tampered = Invoke-NativeCaptured -Label "Expected rejection of forged-PASS evidence fixture" -Executable $script:PythonExe -Arguments @(
             "scripts/verify_evidence.py",
             "fixtures/synthetic_scenarios/04_synthetic_tampered_forged_pass.json"
         ) -AllowedExitCodes @(3)
         if ($tampered.ExitCode -ne 3) { throw "Tampered forged-PASS fixture did not return expected exit code 3." }
 
-        Invoke-Native -Label "Strict Python, Terraform and Packer pin inventory" -Executable "py" -Arguments @("scripts/generate_lockfiles.py", "--strict")
+        Invoke-Native -Label "Strict Python, Terraform and Packer pin inventory" -Executable $script:PythonExe -Arguments @("scripts/generate_lockfiles.py", "--strict")
     }
 
     Invoke-Gate -Name "Gate B — Terraform format and offline validation of all roots" -Action {
@@ -261,8 +296,9 @@ try {
             throw ("Expected the four tracked shell scripts used by CI; discovered " + $shellFiles.Count + ". Review the checkout before continuing.")
         }
         foreach ($file in $shellFiles) {
-            Invoke-Native -Label ("Bash syntax: " + $file.Name) -Executable "bash" -Arguments @("-n", $file.FullName)
-            Invoke-Native -Label ("ShellCheck: " + $file.Name) -Executable "shellcheck" -Arguments @("-S", "warning", $file.FullName)
+            $relativeFile = $file.FullName.Substring($repoRoot.Length).TrimStart([char[]]@("\", "/")).Replace("\", "/")
+            Invoke-Native -Label ("Bash syntax: " + $file.Name) -Executable "bash" -Arguments @("-n", $relativeFile)
+            Invoke-Native -Label ("ShellCheck: " + $file.Name) -Executable "shellcheck" -Arguments @("-S", "warning", $relativeFile)
         }
 
         foreach ($root in @("infra/bootstrap-oidc", "infra/evidence", "infra/cleanroom")) {
@@ -281,7 +317,7 @@ try {
         $env:API_IMAGE = "restoreproof-api:phase1"
         $script:ComposeContextReady = $true
 
-        $containers = Get-DockerProjectResources -ResourceType "ps"
+        $containers = Get-DockerProjectResources -ResourceType "container"
         $volumes = Get-DockerProjectResources -ResourceType "volume"
         $networks = Get-DockerProjectResources -ResourceType "network"
         if ($containers.Count -gt 0 -or $volumes.Count -gt 0 -or $networks.Count -gt 0) {
@@ -289,15 +325,15 @@ try {
         }
 
         Invoke-Native -Label "Validate Docker Compose configuration" -Executable "docker" -Arguments @("compose", "config", "--quiet")
-        Invoke-Native -Label "Local environment preflight (no AWS SDK or CLI calls)" -Executable "py" -Arguments @("scripts/preflight.py")
+        Invoke-Native -Label "Local environment preflight (no AWS SDK or CLI calls)" -Executable $script:PythonExe -Arguments @("scripts/preflight.py")
         Invoke-Native -Label "Start local PostgreSQL 17 and API containers" -Executable "docker" -Arguments @("compose", "up", "-d", "--build", "--wait", "db", "api")
         Invoke-Native -Label "Verify PGDATA and PGWAL mount contract" -Executable "docker" -Arguments @(
             "compose", "exec", "-T", "db", "bash", "/usr/local/bin/check_restoreproof_mounts.sh"
         )
-        Invoke-Native -Label "Graceful-stop copy and recovery scenario" -Executable "py" -Arguments @("scripts/run_scenario.py", "graceful")
-        Invoke-Native -Label "Forced-crash and WAL recovery scenario" -Executable "py" -Arguments @("scripts/run_scenario.py", "crash", "--crash-after-seconds", "3")
+        Invoke-Native -Label "Graceful-stop copy and recovery scenario" -Executable $script:PythonExe -Arguments @("scripts/run_scenario.py", "graceful")
+        Invoke-Native -Label "Forced-crash and WAL recovery scenario" -Executable $script:PythonExe -Arguments @("scripts/run_scenario.py", "crash", "--crash-after-seconds", "3")
 
-        $checksum = Invoke-NativeCaptured -Label "Offline pg_checksums on cleanly stopped restored PostgreSQL 17" -Executable "py" -Arguments @("scripts/pg_checksums.py", "restored-db")
+        $checksum = Invoke-NativeCaptured -Label "Offline pg_checksums on cleanly stopped restored PostgreSQL 17" -Executable $script:PythonExe -Arguments @("scripts/pg_checksums.py", "restored-db")
         if ($checksum.Output -notmatch "Bad checksums:\s*0") {
             throw "pg_checksums output did not explicitly report Bad checksums: 0."
         }
@@ -346,7 +382,7 @@ finally {
             [void](Invoke-NativeCaptured -Label "Remove only this unique Phase 1 Compose project" -Executable "docker" -Arguments @(
                 "compose", "--profile", "restore", "--profile", "tools", "down", "-v", "--remove-orphans"
             ))
-            $remainingContainers = Get-DockerProjectResources -ResourceType "ps"
+            $remainingContainers = Get-DockerProjectResources -ResourceType "container"
             $remainingVolumes = Get-DockerProjectResources -ResourceType "volume"
             $remainingNetworks = Get-DockerProjectResources -ResourceType "network"
             if ($remainingContainers.Count -gt 0 -or $remainingVolumes.Count -gt 0 -or $remainingNetworks.Count -gt 0) {

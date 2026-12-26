@@ -26,6 +26,22 @@ jobs:
       - name: Compile Python sources
         run: python3 -m compileall -q app scripts lambdas tests
 
+      - name: Parse consolidated Windows Phase 1 runner
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'scripts/run_phase1_windows.ps1'),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List *
+            exit 1
+          }
+          Write-Host 'Windows Phase 1 PowerShell syntax parse passed.'
+
       - name: Run full offline unit, control-plane, structural, policy, verifier & UI parity tests
         run: python3 -m unittest discover -s tests -p "test_*.py" -v
 

@@ -26,97 +26,10 @@ This deferral does not waive the Windows gates. Gates A–E remain unverified on
 
 ## Phase 1 — designated Windows workstation checks (₹0; do not deploy)
 
-Open PowerShell in the repository root and use the already committed locks:
+Use the single consolidated runner documented in [the Phase 1 execution record](phase-1-workstation-execution-record.md). At final handoff, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_phase1_windows.ps1` from the RestoreProof repository root. It fast-forwards the clean engineering branch, prepares an isolated Python `.venv`, verifies the toolchain, and executes Gates A–E in order. It saves a JSON report and a complete transcript beneath `artifacts/phase-1-windows/`.
 
-### Gate A — verify supply-chain lockfiles
+Do not run the legacy individual gate fragments below; the runner is the authoritative one-session procedure. The gates are still pending until real Windows outputs are recorded.
 
-```powershell
-py -m pip install --upgrade pip pip-tools
-py scripts/generate_lockfiles.py --strict
-```
-
-Expected: exit `0`, `all_present: true`, `all_valid: true`. The files should already exist. Do not regenerate them unless strict validation finds a defect.
-
-### Gate B — Terraform validate, without remote state or AWS
-
-```powershell
-$roots = @(
-  "infra/bootstrap-oidc",
-  "infra/evidence",
-  "infra/cleanroom"
-)
-foreach ($root in $roots) {
-  terraform -chdir=$root init -backend=false -input=false
-  if ($LASTEXITCODE -ne 0) { throw "terraform init failed in $root" }
-  terraform -chdir=$root validate
-  if ($LASTEXITCODE -ne 0) { throw "terraform validate failed in $root" }
-}
-```
-
-### Gate C — Packer static init/validate only (no AWS calls)
-
-Use a syntax-valid placeholder AMI ID for this workstation-only template check. This matches hosted CI and does **not** assert that the image exists in AWS.
-
-```powershell
-$awsCliVersion = "2.44.5"
-$pinnedAwsCliSha256 = "6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b"
-$postgresImage = "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85"
-$zip = Join-Path $env:TEMP "awscli-exe-linux-aarch64-$awsCliVersion.zip"
-Invoke-WebRequest "https://awscli.amazonaws.com/awscli-exe-linux-aarch64-$awsCliVersion.zip" -OutFile $zip
-$awsCliSha256 = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($awsCliSha256 -ne $pinnedAwsCliSha256) { throw "AWS CLI archive digest differs from the committed Packer pin" }
-
-packer init packer/validator-ami.pkr.hcl
-packer fmt -check packer/validator-ami.pkr.hcl
-packer validate `
-  -var="source_ami_id=ami-0123456789abcdef0" `
-  -var="source_ami_owner=137112412989" `
-  -var="aws_cli_version=$awsCliVersion" `
-  -var="aws_cli_zip_sha256=$pinnedAwsCliSha256" `
-  -var="postgres_image=$postgresImage" `
-  packer/validator-ami.pkr.hcl
-```
-
-Acceptance: initialization, formatting and static validation succeed; the AWS CLI archive digest matches the committed pin; the PostgreSQL digest matches the committed pin. No AWS API call, AMI build or deployment occurs.
-
-### Gate D — Bash, ShellCheck, TFLint and Checkov
-
-```powershell
-Get-ChildItem -Recurse -Filter *.sh | ForEach-Object {
-  bash -n $_.FullName
-  if ($LASTEXITCODE -ne 0) { throw "bash -n failed: $($_.FullName)" }
-  shellcheck -S warning $_.FullName
-  if ($LASTEXITCODE -ne 0) { throw "ShellCheck failed: $($_.FullName)" }
-}
-tflint --chdir=infra/bootstrap-oidc
-if ($LASTEXITCODE -ne 0) { throw "TFLint bootstrap failed" }
-tflint --chdir=infra/evidence
-if ($LASTEXITCODE -ne 0) { throw "TFLint evidence failed" }
-tflint --chdir=infra/cleanroom
-if ($LASTEXITCODE -ne 0) { throw "TFLint cleanroom failed" }
-checkov -d infra/ --framework terraform --compact --quiet --soft-fail-on LOW
-if ($LASTEXITCODE -ne 0) { throw "Checkov failed" }
-```
-
-### Gate E — Windows Docker Desktop PostgreSQL 17 recovery harness
-
-Use Linux containers in Docker Desktop. This duplicates the already-green hosted Ubuntu integration on the designated Windows workstation:
-
-```powershell
-py scripts/preflight.py
-docker compose up -d --build --wait db api
-docker compose exec -T db bash /usr/local/bin/check_restoreproof_mounts.sh
-py scripts/run_scenario.py graceful
-py scripts/run_scenario.py crash --crash-after-seconds 3
-py scripts/pg_checksums.py restored-db
-docker compose --profile restore --profile tools down -v --remove-orphans
-```
-
-Acceptance for both scenarios: `INTEGRITY_OK`, expected/recovered watermark equal, `pg_amcheck_status=PASS`, `contiguous_rows_verified=true`, `payload_hashes_verified=true`, `payload_hash_mismatch_count=0`; offline checksum output `Bad checksums: 0`; cleanup removes local containers, network and volumes.
-
-### Gate F — GitHub CI
-
-Push the feature branch and verify the exact latest commit has both jobs green: `offline-verification` and `PostgreSQL 17 Graceful + Forced-Crash Recovery (Zero AWS)`. Keep PR #2 draft and unmerged until the owner explicitly decides otherwise.
 
 ## Phase 2 — real regional AMI pin and Packer validation (explicit AWS-read approval required)
 

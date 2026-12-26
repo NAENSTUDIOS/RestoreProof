@@ -61,18 +61,18 @@ These results do **not** prove a live AWS EBS snapshot/restore, Nitro NVMe mappi
 **Purpose:** reproduce the hosted checks on the designated Windows workstation; do not deploy or call AWS.
 
 Tasks:
-1. Confirm the repository is on `chatgpt/rc5-engineering` and record the exact commit SHA.
-2. Run `py scripts/generate_lockfiles.py --strict`; require `all_present: true` and `all_valid: true`.
-3. Run `terraform fmt -check -recursive infra/`, then `terraform init -backend=false -input=false` and `terraform validate` for `infra/bootstrap-oidc`, `infra/evidence` and `infra/cleanroom`.
-4. Run Packer 1.16.3 `init`, `fmt -check` and static `validate` with a syntax-valid placeholder AMI ID, matching the hosted CI validation pattern. This is a template check only; do not call AWS and do not run `packer build`.
-5. Run Bash syntax, ShellCheck, TFLint and Checkov using the documented Windows/WSL/Git Bash toolchain.
-6. Run the PostgreSQL 17 Docker Desktop graceful and forced-crash scenarios; require `INTEGRITY_OK`, matching watermarks, `pg_amcheck_status=PASS`, contiguous sequence, row SHA-256 parity, zero payload mismatches and zero bad `pg_checksums`.
-7. Run the documented Docker cleanup and verify no project containers, network or volumes remain.
-8. Attach redacted terminal output and tool versions to the phase record; do not expose credentials or secrets.
+1. Run `scripts/run_phase1_windows.ps1` from the clean Windows checkout. The runner fetches and fast-forwards `chatgpt/rc5-engineering`, records the exact commit, and checks the repository identity.
+2. Prepare an isolated repository-local Python 3.12 `.venv`, install runtime/development dependencies and CI-pinned Checkov; verify the required toolchain.
+3. Execute Python compilation/tests, structural and custom IaC policy audits, synthetic evidence/tamper verification, and strict lock inventory.
+4. Execute Terraform format, backend-free initialization and validation across all three roots.
+5. Execute Packer 1.16.3 plugin init, format check, and static validation using a syntax-valid placeholder AMI ID; download and hash-check the pinned AWS CLI ARM64 installer archive. Do not call AWS or run `packer build`.
+6. Execute Bash syntax, ShellCheck, TFLint for all three roots and Checkov.
+7. Execute PostgreSQL 17 Docker Desktop graceful and forced-crash/WAL recovery, row SHA-256 parity, online `pg_amcheck`, offline `pg_checksums`, and unique-project cleanup verification.
+8. Preserve the generated JSON report and transcript under `artifacts/phase-1-windows/`; do not expose secrets.
 
-**Acceptance:** every applicable check exits successfully on the designated workstation; Packer static validation uses only a syntax-valid placeholder AMI ID in this phase. Any mismatch is fixed on the feature branch, then the entire relevant test set and exact-head CI are rerun. This phase cannot be marked complete by hosted CI alone.
+**Acceptance:** the consolidated runner completes Gates A–E with successful report entries, Docker cleanup is verified, and exact-head GitHub CI (Gate F) is green for the report's commit. Packer static validation uses only a syntax-valid placeholder AMI ID. Any mismatch is fixed on the feature branch, then the relevant gates and exact-head CI are rerun. Hosted CI alone cannot close this phase.
 
-**Execution boundary and timing:** ChatGPT cannot operate the owner's Windows desktop. The owner has directed that all local execution be deferred until the final consolidated handoff. ChatGPT will prepare the complete run-once procedure and resolve repository-side defects first. Phase 1 remains open until the owner later runs the workstation-only checks and records their actual results; this deferral is not a waiver.
+**Execution boundary and timing:** ChatGPT cannot operate the owner's Windows desktop. The owner has directed that all local execution be deferred until the final consolidated handoff. ChatGPT will prepare and validate the consolidated runner and complete repository-side work first. Phase 1 remains open until the owner later runs the workstation-only checks and records their actual results; this deferral is not a waiver.
 
 ### Phase 2 — Regional AMI identity and Packer validation (5 points)
 
