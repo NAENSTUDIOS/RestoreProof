@@ -127,11 +127,11 @@ def _persist_run_lease(
     resource_ids: dict[str, Any] | None = None,
     require_durable: bool = True,
 ) -> str | None:
-    """Persist a merged durable lease without dropping execution/resource ownership metadata.
+    """Persist a merged lease using S3 conditional writes to prevent lost updates.
 
-    Existing lease state is read before every update. The execution ARN is immutable for a
-    run_id, and resource IDs are merged so a later heartbeat/state transition cannot erase
-    snapshots or cleanroom resources discovered by an earlier transition.
+    New leases use IfNoneMatch="*"; updates use the exact ETag read from S3 via
+    IfMatch. A bounded compare-and-swap retry re-reads and merges concurrent
+    resource/state changes. The execution ARN remains immutable per run_id.
     """
     bucket = (cfg.get("LEASE_BUCKET") or cfg.get("EVIDENCE_BUCKET") or "").strip()
     if not s3_client or not bucket or not run_id or not hasattr(s3_client, "put_object"):
@@ -145,83 +145,122 @@ def _persist_run_lease(
         raise RuntimeError(
             "Durable run lease update failed: S3 get_object is required to preserve execution and resource ownership metadata."
         )
+    if resource_ids is not None and not isinstance(resource_ids, dict):
+        raise ValueError("resource_ids must be a dictionary when provided")
 
     key = f"leases/{run_id}.json"
-    existing: dict[str, Any] = {}
-    try:
-        response = s3_client.get_object(Bucket=bucket, Key=key)
-    except Exception as exc:  # noqa: BLE001
-        if not _is_no_such_key(exc):
-            if not require_durable:
-                _log_json("best_effort_lease_update_skipped", run_id=run_id, state=state, reason="lease_read_failed", error=str(exc))
-                return None
-            raise RuntimeError(f"Unable to read existing durable run lease s3://{bucket}/{key}: {exc}") from exc
-    else:
-        body = response.get("Body") if isinstance(response, dict) else None
-        if body is None:
-            raise RuntimeError(f"Existing durable run lease s3://{bucket}/{key} has no Body")
-        raw = body.read() if hasattr(body, "read") else body
-        if isinstance(raw, bytes):
-            raw_text = raw.decode("utf-8")
-        elif isinstance(raw, str):
-            raw_text = raw
-        else:
-            raise RuntimeError(f"Existing durable run lease s3://{bucket}/{key} has an unsupported Body type")
-        existing = _strict_json_loads(raw_text)
-        if existing.get("run_id") != run_id:
-            raise RuntimeError(
-                f"Durable run lease identity mismatch at s3://{bucket}/{key}: "
-                f"stored run_id={existing.get('run_id')!r}, requested run_id={run_id!r}"
-            )
-        if existing.get("schema_version") != "restoreproof.run_lease.v1":
-            raise RuntimeError(f"Unsupported durable run lease schema at s3://{bucket}/{key}")
-
-    previous_arn = existing.get("execution_arn", "")
     incoming_arn = execution_arn.strip() if isinstance(execution_arn, str) else ""
-    if previous_arn and incoming_arn and previous_arn != incoming_arn:
-        raise RuntimeError(
-            f"Refusing to change immutable execution_arn for run_id={run_id}: "
-            f"existing={previous_arn!r}, incoming={incoming_arn!r}"
-        )
-    effective_execution_arn = incoming_arn or (previous_arn if isinstance(previous_arn, str) else "")
-    if not effective_execution_arn:
-        if not require_durable:
-            _log_json("best_effort_lease_update_skipped", run_id=run_id, state=state, reason="execution_arn_missing")
-            return None
-        raise RuntimeError(
-            f"Durable run lease for run_id={run_id} has no Step Functions execution ARN; "
-            "refusing to create or update an ownership record that the reaper cannot resolve."
-        )
+    max_cas_attempts = 5
 
-    previous_resources = existing.get("resource_ids")
-    if previous_resources is not None and not isinstance(previous_resources, dict):
-        raise RuntimeError(f"Durable run lease resource_ids is malformed for run_id={run_id}")
-    merged_resources = dict(previous_resources or {})
-    if resource_ids is not None:
-        if not isinstance(resource_ids, dict):
-            raise ValueError("resource_ids must be a dictionary when provided")
-        merged_resources.update(resource_ids)
+    for attempt in range(1, max_cas_attempts + 1):
+        existing: dict[str, Any] = {}
+        existing_etag: str | None = None
+        object_exists = False
+        try:
+            response = s3_client.get_object(Bucket=bucket, Key=key)
+        except Exception as exc:  # noqa: BLE001
+            if not _is_no_such_key(exc):
+                if not require_durable:
+                    _log_json(
+                        "best_effort_lease_update_skipped",
+                        run_id=run_id,
+                        state=state,
+                        reason="lease_read_failed",
+                        error=str(exc),
+                    )
+                    return None
+                raise RuntimeError(f"Unable to read existing durable run lease s3://{bucket}/{key}: {exc}") from exc
+        else:
+            object_exists = True
+            body = response.get("Body") if isinstance(response, dict) else None
+            if body is None:
+                raise RuntimeError(f"Existing durable run lease s3://{bucket}/{key} has no Body")
+            raw = body.read() if hasattr(body, "read") else body
+            if isinstance(raw, bytes):
+                raw_text = raw.decode("utf-8")
+            elif isinstance(raw, str):
+                raw_text = raw
+            else:
+                raise RuntimeError(f"Existing durable run lease s3://{bucket}/{key} has an unsupported Body type")
+            existing = _strict_json_loads(raw_text)
+            existing_etag = response.get("ETag")
+            if not isinstance(existing_etag, str) or not existing_etag.strip():
+                raise RuntimeError(
+                    f"Existing durable run lease s3://{bucket}/{key} has no ETag; refusing an unsafe unconditional update."
+                )
+            if existing.get("run_id") != run_id:
+                raise RuntimeError(
+                    f"Durable run lease identity mismatch at s3://{bucket}/{key}: "
+                    f"stored run_id={existing.get('run_id')!r}, requested run_id={run_id!r}"
+                )
+            if existing.get("schema_version") != "restoreproof.run_lease.v1":
+                raise RuntimeError(f"Unsupported durable run lease schema at s3://{bucket}/{key}")
 
-    now = datetime.now(timezone.utc)
-    expires = now + timedelta(seconds=3600)
-    reaper_eligible = state in {"CLEANUP_VERIFIED", "TERMINAL_SUCCESS", "TERMINAL_FAILURE"}
-    record = {
-        "schema_version": "restoreproof.run_lease.v1",
-        "run_id": run_id,
-        "state": state,
-        "execution_arn": effective_execution_arn,
-        "resource_ids": merged_resources,
-        "heartbeat_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "lease_expires_utc": expires.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "reaper_eligible": reaper_eligible,
-    }
-    s3_client.put_object(
-        Bucket=bucket,
-        Key=key,
-        Body=json.dumps(record, sort_keys=True).encode("utf-8"),
-        ContentType="application/json",
+        previous_arn = existing.get("execution_arn", "")
+        if previous_arn and incoming_arn and previous_arn != incoming_arn:
+            raise RuntimeError(
+                f"Refusing to change immutable execution_arn for run_id={run_id}: "
+                f"existing={previous_arn!r}, incoming={incoming_arn!r}"
+            )
+        effective_execution_arn = incoming_arn or (previous_arn if isinstance(previous_arn, str) else "")
+        if not effective_execution_arn:
+            if not require_durable:
+                _log_json("best_effort_lease_update_skipped", run_id=run_id, state=state, reason="execution_arn_missing")
+                return None
+            raise RuntimeError(
+                f"Durable run lease for run_id={run_id} has no Step Functions execution ARN; "
+                "refusing to create or update an ownership record that the reaper cannot resolve."
+            )
+
+        previous_resources = existing.get("resource_ids")
+        if previous_resources is not None and not isinstance(previous_resources, dict):
+            raise RuntimeError(f"Durable run lease resource_ids is malformed for run_id={run_id}")
+        merged_resources = dict(previous_resources or {})
+        if resource_ids is not None:
+            merged_resources.update(resource_ids)
+
+        now = datetime.now(timezone.utc)
+        expires = now + timedelta(seconds=3600)
+        reaper_eligible = state in {"CLEANUP_VERIFIED", "TERMINAL_SUCCESS", "TERMINAL_FAILURE"}
+        record = {
+            "schema_version": "restoreproof.run_lease.v1",
+            "run_id": run_id,
+            "state": state,
+            "execution_arn": effective_execution_arn,
+            "resource_ids": merged_resources,
+            "heartbeat_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "lease_expires_utc": expires.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "reaper_eligible": reaper_eligible,
+        }
+        put_args: dict[str, Any] = {
+            "Bucket": bucket,
+            "Key": key,
+            "Body": json.dumps(record, sort_keys=True).encode("utf-8"),
+            "ContentType": "application/json",
+        }
+        if object_exists:
+            put_args["IfMatch"] = existing_etag
+        else:
+            put_args["IfNoneMatch"] = "*"
+        try:
+            s3_client.put_object(**put_args)
+            return key
+        except Exception as exc:  # noqa: BLE001
+            if _is_precondition_failed(exc) or _is_conditional_conflict(exc):
+                _log_json(
+                    "durable_lease_cas_conflict",
+                    run_id=run_id,
+                    state=state,
+                    attempt=attempt,
+                    max_attempts=max_cas_attempts,
+                )
+                continue
+            raise
+
+    raise RuntimeError(
+        f"Unable to persist durable run lease s3://{bucket}/{key} after {max_cas_attempts} conditional-write attempts; "
+        "refusing to proceed with potentially lost ownership metadata."
     )
-    return key
 
 
 def reconcile_create_snapshots(
