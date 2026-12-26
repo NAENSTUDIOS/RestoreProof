@@ -85,7 +85,8 @@ docker compose --profile restore --profile tools down -v
 
 ## Documentation
 
-- [`BUILD_REPORT.md`](BUILD_REPORT.md) — `v6.2-Hardening-RC4` baseline and RC5 engineering verification report, RC3 audit closure matrix (`RP-RC3-001`..`RP-RC3-009`), and pending Connected Workstation Gates
+- [`BUILD_REPORT.md`](BUILD_REPORT.md) — latest source defect closures and remaining RC5 contract item
+- [`docs/rc5-defect-ledger.md`](docs/rc5-defect-ledger.md) — RC4/RC5 findings, regression tests, and open Design Freeze work — `v6.2-Hardening-RC4` baseline and RC5 engineering verification report, RC3 audit closure matrix (`RP-RC3-001`..`RP-RC3-009`), and pending Connected Workstation Gates
 - [`docs/jan20-execution-playbook.md`](docs/jan20-execution-playbook.md) — Connected workstation validation, GitHub CI, and gated AWS drill runbook (target completion: January 30, 2027)
 - [`docs/compliance-and-benchmark.md`](docs/compliance-and-benchmark.md) — AWS Backup comparison, SOC 2 / ISO 27001 / NIST CSF 2.0 / MITRE T1490 / RBI mapping, and Nitro/PG17 traps
 - [`docs/adr/`](docs/adr/) — Four numbered Architecture Decision Records (`ADR-001` through `ADR-004`)
