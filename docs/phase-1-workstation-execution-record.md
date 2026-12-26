@@ -24,9 +24,9 @@ At final handoff, from the RestoreProof repository on the Windows workstation, r
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_phase1_windows.ps1
 ```
 
-The runner first verifies the repository and clean working tree, safely fetches and fast-forwards the dedicated engineering branch, and captures the exact commit. It then creates or reuses the repository-local `.venv`, installs the repository runtime/development requirements and CI-pinned Checkov, validates the required toolchain, and executes Gates A–E in order.
+The runner first verifies the repository and clean working tree, safely fetches and fast-forwards the dedicated engineering branch, and captures the exact commit. It then creates or reuses the repository-local `.venv` and separate `.tools/checkov-venv`, installs project dependencies, and downloads checksum-pinned Terraform 1.10.5, Packer 1.16.3, ShellCheck 0.10.0 and TFLint 0.66.0 under ignored `.tools/`. It revalidates cached archives and re-extracts the executables before use. Git, the Python 3.12 launcher and Docker Desktop with Linux containers are the machine prerequisites.
 
-The runner stops at the first failed gate. It creates:
+The runner stops at the first failed gate. It uses a 48-bit random Compose project name, refuses remote Docker endpoints, and only authorizes project cleanup after positively verifying that the newly generated project has no pre-existing containers, volumes or networks. It creates:
 - `artifacts/phase-1-windows/run-<UTC timestamp>/phase1-report.json`
 - `artifacts/phase-1-windows/run-<UTC timestamp>/phase1-transcript.txt`
 - Scenario JSON/TSV summaries in the same run directory under `scenario-results/`

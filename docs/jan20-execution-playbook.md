@@ -26,7 +26,7 @@ This deferral does not waive the Windows gates. Gates A–E remain unverified on
 
 ## Phase 1 — designated Windows workstation checks (₹0; do not deploy)
 
-Use the single consolidated runner documented in [the Phase 1 execution record](phase-1-workstation-execution-record.md). At final handoff, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_phase1_windows.ps1` from the RestoreProof repository root. It fast-forwards the clean engineering branch, prepares an isolated Python `.venv`, verifies the toolchain, and executes Gates A–E in order. It saves a JSON report and a complete transcript beneath a unique `artifacts/phase-1-windows/run-<UTC timestamp>/` directory.
+Use the single consolidated runner documented in [the Phase 1 execution record](phase-1-workstation-execution-record.md). At final handoff, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_phase1_windows.ps1` from the RestoreProof repository root. It fast-forwards the clean engineering branch, prepares isolated Python environments and checksum-pinned portable tools, verifies the toolchain, and executes Gates A–E in order. Docker cleanup is authorized only after the unique project is proven empty before start. It saves a JSON report and a complete transcript beneath a unique `artifacts/phase-1-windows/run-<UTC timestamp>/` directory.
 
 Do not run the legacy individual gate fragments below; the runner is the authoritative one-session procedure. The gates are still pending until real Windows outputs are recorded.
 

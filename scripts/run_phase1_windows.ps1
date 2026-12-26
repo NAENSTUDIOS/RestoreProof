@@ -15,7 +15,7 @@ $transcriptPath = Join-Path $artifactDir "phase1-transcript.txt"
 $reportPath = Join-Path $artifactDir "phase1-report.json"
 $zipPath = Join-Path $env:TEMP ("restoreproof-awscli-v2.44.5-" + $PID + ".zip")
 $tflintManifestPath = $null
-$projectName = "restoreproof-p1-" + ([guid]::NewGuid().ToString("N").Substring(0, 8))
+$projectName = "restoreproof-p1-" + ([guid]::NewGuid().ToString("N").Substring(0, 12))
 $script:TerraformExe = $null
 $script:PackerExe = $null
 $script:ShellCheckExe = $null
@@ -26,6 +26,7 @@ $script:GateResults = @()
 $script:FailureMessage = $null
 $script:Failed = $false
 $script:ComposeContextReady = $false
+$script:ComposeCleanupAuthorized = $false
 $script:TranscriptStarted = $false
 $script:CheckovExe = $null
 $script:ScenarioArtifactNames = $null
@@ -466,6 +467,7 @@ try {
         if ($containers.Count -gt 0 -or $volumes.Count -gt 0 -or $networks.Count -gt 0) {
             throw "The randomly named Docker Compose project unexpectedly already has resources. Refusing to touch them."
         }
+        $script:ComposeCleanupAuthorized = $true
 
         $portsInUse = @(Get-NetTCPConnection -State Listen -LocalPort 8000, 8001 -ErrorAction SilentlyContinue)
         if ($portsInUse.Count -gt 0) {
@@ -562,36 +564,42 @@ finally {
                 Write-Host $script:FailureMessage -ForegroundColor Red
             }
         }
-        if ($script:Failed) {
-            Write-Host ""
-            Write-Host "Capturing Docker diagnostics before cleanup." -ForegroundColor Yellow
-            try { [void](Invoke-NativeCaptured -Label "Docker Compose service inventory" -Executable "docker" -Arguments @("compose", "ps", "--all") -AllowedExitCodes @(0, 1)) } catch {}
-            try { [void](Invoke-NativeCaptured -Label "Docker Compose logs" -Executable "docker" -Arguments @("compose", "logs", "--no-color", "--tail=300") -AllowedExitCodes @(0, 1)) } catch {}
-        }
-
-        try {
-            [void](Invoke-NativeCaptured -Label "Remove only this unique Phase 1 Compose project" -Executable "docker" -Arguments @(
-                "compose", "--profile", "restore", "--profile", "tools", "down", "-v", "--remove-orphans"
-            ))
-            $remainingContainers = Get-DockerProjectResources -ResourceType "container"
-            $remainingVolumes = Get-DockerProjectResources -ResourceType "volume"
-            $remainingNetworks = Get-DockerProjectResources -ResourceType "network"
-            if ($remainingContainers.Count -gt 0 -or $remainingVolumes.Count -gt 0 -or $remainingNetworks.Count -gt 0) {
-                throw "Docker cleanup audit found resources still labelled with the Phase 1 project."
+        if ($script:ComposeCleanupAuthorized) {
+            if ($script:Failed) {
+                Write-Host ""
+                Write-Host "Capturing diagnostics for this authorized, unique Phase 1 Compose project." -ForegroundColor Yellow
+                try { [void](Invoke-NativeCaptured -Label "Docker Compose service inventory" -Executable "docker" -Arguments @("compose", "ps", "--all") -AllowedExitCodes @(0, 1)) } catch {}
+                try { [void](Invoke-NativeCaptured -Label "Docker Compose logs" -Executable "docker" -Arguments @("compose", "logs", "--no-color", "--tail=300") -AllowedExitCodes @(0, 1)) } catch {}
             }
 
-            $image = Invoke-NativeCaptured -Label "Inspect only this run's uniquely tagged API image" -Executable "docker" -Arguments @("image", "inspect", $env:API_IMAGE) -AllowedExitCodes @(0, 1)
-            if ($image.ExitCode -eq 0) {
-                Invoke-Native -Label "Remove only this run's unique API image tag" -Executable "docker" -Arguments @("image", "rm", $env:API_IMAGE)
+            try {
+                [void](Invoke-NativeCaptured -Label "Remove only this verified-empty-at-start Phase 1 Compose project" -Executable "docker" -Arguments @(
+                    "compose", "--profile", "restore", "--profile", "tools", "down", "-v", "--remove-orphans"
+                ))
+                $remainingContainers = Get-DockerProjectResources -ResourceType "container"
+                $remainingVolumes = Get-DockerProjectResources -ResourceType "volume"
+                $remainingNetworks = Get-DockerProjectResources -ResourceType "network"
+                if ($remainingContainers.Count -gt 0 -or $remainingVolumes.Count -gt 0 -or $remainingNetworks.Count -gt 0) {
+                    throw "Docker cleanup audit found resources still labelled with the Phase 1 project."
+                }
+
+                $image = Invoke-NativeCaptured -Label "Inspect only this run's uniquely tagged API image" -Executable "docker" -Arguments @("image", "inspect", $env:API_IMAGE) -AllowedExitCodes @(0, 1)
+                if ($image.ExitCode -eq 0) {
+                    Invoke-Native -Label "Remove only this run's unique API image tag" -Executable "docker" -Arguments @("image", "rm", $env:API_IMAGE)
+                }
+                $script:ComposeCleanupStatus = "PASS — containers, project network, named volumes and unique API image tag absent"
+                Write-Host $script:ComposeCleanupStatus -ForegroundColor Green
             }
-            $script:ComposeCleanupStatus = "PASS — containers, project network, named volumes and unique API image tag absent"
-            Write-Host $script:ComposeCleanupStatus -ForegroundColor Green
+            catch {
+                $script:ComposeCleanupStatus = "FAIL — " + $_.Exception.Message
+                $script:Failed = $true
+                if ([string]::IsNullOrWhiteSpace($script:FailureMessage)) { $script:FailureMessage = $script:ComposeCleanupStatus }
+                Write-Host $script:ComposeCleanupStatus -ForegroundColor Red
+            }
         }
-        catch {
-            $script:ComposeCleanupStatus = "FAIL — " + $_.Exception.Message
-            $script:Failed = $true
-            if ([string]::IsNullOrWhiteSpace($script:FailureMessage)) { $script:FailureMessage = $script:ComposeCleanupStatus }
-            Write-Host $script:ComposeCleanupStatus -ForegroundColor Red
+        else {
+            $script:ComposeCleanupStatus = "NOT RUN — project inventory was not proven empty; no Docker resources were modified"
+            Write-Host $script:ComposeCleanupStatus -ForegroundColor Yellow
         }
     }
 
