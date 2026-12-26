@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://restoreproof.local/schemas/evidence.v1.schema.json",
+  "title": "RestoreProof Stage 2 Final Orchestration Evidence Contract (v6.2-Hardening-RC4)",
+  "description": "Strict closed schema assembled by lambdas/orchestrator.py (AWS cleanroom) or local harness, verified identically by scripts/verify_evidence.py, web/index.html, and CI. Sets additionalProperties: false at root and aligns schema_version with verifier.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "drill_status",
+    "evidence_status",
+    "cleanup_status",
+    "evidence_provenance",
+    "aws_origin_established",
+    "evidence_sha256",
+    "manifest_sha256",
+    "phase_timings",
+    "integrity_layers"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "restoreproof.evidence.v1" },
+    "execution_mode": { "type": "string", "minLength": 1 },
+    "not_a_live_run": { "type": "boolean" },
+    "run_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "sequence_no": { "type": "integer", "minimum": 1 },
+    "prev_evidence_sha256": { "type": ["string", "null"] },
+    "prev_sha256": { "type": ["string", "null"] },
+    "timestamp_ms": { "type": "integer", "minimum": 0 },
+    "generated_at_utc": { "type": "string", "minLength": 1 },
+    "generated_at": { "type": "string", "minLength": 1 },
+    "aws_region": { "type": "string", "minLength": 1 },
+    "snapshot_mode": { "type": "string", "enum": ["CRASH_CONSISTENT"] },
+    "pg_major_version": { "type": "integer", "const": 17 },
+    "rto_started_at": { "type": "string", "minLength": 1 },
+    "rto_completed_at": { "type": "string", "minLength": 1 },
+    "rto_seconds": { "type": "number", "minimum": 0 },
+    "verdict": { "type": "string", "enum": ["PASS", "FAIL"] },
+    "failure_code": { "type": ["string", "null"] },
+    "drill_status": { "type": "string", "enum": ["PASS", "FAIL"] },
+    "evidence_status": { "type": "string", "enum": ["WRITTEN_IMMUTABLE", "LOCAL_UNSIGNED", "OPERATOR_SIGNED_OFFLINE", "FAILED"] },
+    "cleanup_status": { "type": "string", "enum": ["VERIFIED_ZERO_ORPHANS", "ORPHANS_REMAINING", "CLEANUP_UNVERIFIED", "UNKNOWN", "NOT_APPLICABLE"] },
+    "evidence_provenance": { "type": "string", "minLength": 1 },
+    "aws_origin_established": { "type": "boolean" },
+    "evidence_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "manifest_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "restore_validation_duration_seconds": { "type": ["number", "null"], "minimum": 0 },
+    "checks": { "type": "object" },
+    "phase_timings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "clock_source",
+        "recovery_validation_duration_seconds",
+        "total_drill_duration_seconds"
+      ],
+      "properties": {
+        "clock_source": { "type": "string", "minLength": 1 },
+        "snapshot_completion_seconds": { "type": ["number", "null"], "minimum": 0 },
+        "cleanroom_provision_seconds": { "type": ["number", "null"], "minimum": 0 },
+        "pg_crash_recovery_seconds": { "type": ["number", "null"], "minimum": 0 },
+        "validation_scan_seconds": { "type": ["number", "null"], "minimum": 0 },
+        "cleanup_duration_seconds": { "type": ["number", "null"], "minimum": 0 },
+        "recovery_validation_duration_seconds": { "type": ["number", "null"], "minimum": 0 },
+        "total_drill_duration_seconds": { "type": "number", "minimum": 0 }
+      }
+    },
+    "recovery_data_gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "acknowledged_receipt_count",
+        "recovered_acknowledged_receipt_count",
+        "missing_acknowledged_receipt_count",
+        "missing_acknowledged_receipt_ids"
+      ],
+      "properties": {
+        "last_acknowledged_receipt_id": { "type": ["string", "null"] },
+        "last_recovered_receipt_id": { "type": ["string", "null"] },
+        "acknowledged_receipt_count": { "type": "integer", "minimum": 0 },
+        "recovered_acknowledged_receipt_count": { "type": "integer", "minimum": 0 },
+        "missing_acknowledged_receipt_count": { "type": "integer", "minimum": 0 },
+        "missing_acknowledged_receipt_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "last_acknowledged_commit_at": { "type": ["string", "null"] },
+        "latest_recovered_acknowledged_commit_at": { "type": ["string", "null"] },
+        "recovery_point_gap_seconds": { "type": ["number", "null"], "minimum": 0 }
+      }
+    },
+    "integrity_layers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "semantic",
+        "structural_pg_amcheck",
+        "physical_pg_checksums"
+      ],
+      "properties": {
+        "semantic": { "type": "string", "enum": ["PASSED", "FAILED", "NOT_RUN", "NOT_APPLICABLE", "PARTIAL_COVERAGE"] },
+        "structural_pg_amcheck": { "type": "string", "enum": ["PASSED", "FAILED", "NOT_RUN", "NOT_APPLICABLE", "PARTIAL_COVERAGE"] },
+        "physical_pg_checksums": { "type": "string", "enum": ["PASSED", "FAILED", "NOT_RUN", "NOT_APPLICABLE", "PARTIAL_COVERAGE"] }
+      }
+    },
+    "extensions": { "type": "object" }
+  }
+}

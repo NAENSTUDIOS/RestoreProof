@@ -1,0 +1,27 @@
+{
+  "schema_version": "restoreproof.evidence.v1",
+  "execution_mode": "synthetic_fixture",
+  "not_a_live_run": true,
+  "run_id": "rp-synth-0003-checksum-corruption",
+  "sequence_no": 3,
+  "prev_evidence_sha256": "8caaa1601af1205692a7a54c8a0f6701b3bade40e4d2431d341a0711613c0aea",
+  "timestamp_ms": 1798064052000,
+  "aws_region": "ap-south-1",
+  "pg_major_version": 17,
+  "rto_seconds": 171,
+  "verdict": "FAIL",
+  "failure_code": "CHECKSUM_CORRUPTION",
+  "checks": {
+    "pg_is_in_recovery_final": false,
+    "cluster_state_post_shutdown": "shut down",
+    "data_page_checksum_version": 1,
+    "pg_checksums_exit_code": 1,
+    "pg_checksums_bad_checksums": 3,
+    "amcheck_bt_errors": 0,
+    "amcheck_heapam_rows": 1,
+    "watermark_expected_seq": 10042,
+    "watermark_recovered_seq": 10042,
+    "orphan_aws_resources": []
+  },
+  "evidence_sha256": "29e1a612e1184928351154f13c4498acc7586e8df3d47bb67efaf1fd022bb191"
+}

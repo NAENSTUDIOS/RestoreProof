@@ -1,0 +1,615 @@
+{
+  "Comment": "RestoreProof v6.2-Hardening-RC2 Async Cleanroom Verification Workflow: zero blocking waiters inside Lambda, persistent poll counters across all 6 polling loops (RP6-15), conditional failure cleanup when WriteImmutableEvidence fails after verified cleanup (RP6-05/Q2), explicit SSM Online readiness gate, and strict restoreproof.evidence.v1 WORM manifest.",
+  "StartAt": "CreateMultiVolumeSnapshots",
+  "States": {
+    "CreateMultiVolumeSnapshots": {
+      "Type": "Task",
+      "Resource": "${orchestrator_lambda_arn}",
+      "TimeoutSeconds": 55,
+      "Parameters": {
+        "action": "create_snapshots",
+        "run_id.$": "$.run_id",
+        "source_instance_id.$": "$.source_instance_id",
+        "snapshot_mode.$": "$.snapshot_mode",
+        "expected_watermark.$": "$.expected_watermark"
+      },
+      "ResultPath": "$.snapshot_result",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "CleanupCleanroomOnFailure"
+        }
+      ],
+      "Next": "WaitForSnapshots"
+    },
+    "WaitForSnapshots": {
+      "Type": "Wait",
+      "Seconds": 15,
+      "Next": "CheckSnapshotStatus"
+    },
+    "CheckSnapshotStatus": {
+      "Type": "Task",
+      "Resource": "${orchestrator_lambda_arn}",
+      "TimeoutSeconds": 55,
+      "Parameters": {
+        "action": "check_snapshots",
+        "poll_state_key": "snapshot_poll",
+        "run_id.$": "$.run_id",
+        "snapshot_result.$": "$.snapshot_result",
+        "payload.$": "$"
+      },
+      "ResultPath": "$.snapshot_poll",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "CleanupCleanroomOnFailure"
+        }
+      ],
+      "Next": "AreSnapshotsComplete",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientAwsThrottleError",
+            "TransientS3Error",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ]
+    },
+    "AreSnapshotsComplete": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.snapshot_poll.state",
+          "StringEquals": "COMPLETED",
+          "Next": "LaunchCleanroomValidator"
+        },
+        {
+          "Variable": "$.snapshot_poll.state",
+          "StringEquals": "ERROR",
+          "Next": "CleanupCleanroomOnFailure"
+        },
+        {
+          "Variable": "$.snapshot_poll.poll_count",
+          "NumericGreaterThanEquals": 40,
+          "Next": "CleanupCleanroomOnFailure"
+        }
+      ],
+      "Default": "WaitForSnapshots"
+    },
+    "LaunchCleanroomValidator": {
+      "Type": "Task",
+      "Resource": "${orchestrator_lambda_arn}",
+      "TimeoutSeconds": 55,
+      "Parameters": {
+        "action": "launch_cleanroom",
+        "run_id.$": "$.run_id",
+        "snapshot_result.$": "$.snapshot_result"
+      },
+      "ResultPath": "$.cleanroom_result",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "CleanupCleanroomOnFailure"
+        }
+      ],
+      "Next": "WaitForCleanroomReady"
+    },
+    "WaitForCleanroomReady": {
+      "Type": "Wait",
+      "Seconds": 10,
+      "Next": "PollCleanroomReady"
+    },
+    "PollCleanroomReady": {
+      "Type": "Task",
+      "Resource": "${orchestrator_lambda_arn}",
+      "TimeoutSeconds": 55,
+      "Parameters": {
+        "action": "poll_cleanroom_ready",
+        "poll_state_key": "cleanroom_ready",
+        "run_id.$": "$.run_id",
+        "cleanroom_result.$": "$.cleanroom_result",
+        "payload.$": "$"
+      },
+      "ResultPath": "$.cleanroom_ready",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "CleanupCleanroomOnFailure"
+        }
+      ],
+      "Next": "IsCleanroomReady",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientAwsThrottleError",
+            "TransientS3Error",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ]
+    },
+    "IsCleanroomReady": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.cleanroom_ready.ready",
+          "BooleanEquals": true,
+          "Next": "AttachCleanroomVolumes"
+        },
+        {
+          "Variable": "$.cleanroom_ready.failed",
+          "BooleanEquals": true,
+          "Next": "CleanupCleanroomOnFailure"
+        },
+        {
+          "Variable": "$.cleanroom_ready.poll_count",
+          "NumericGreaterThanEquals": 30,
+          "Next": "CleanupCleanroomOnFailure"
+        }
+      ],
+      "Default": "WaitForCleanroomReady"
+    },
+    "AttachCleanroomVolumes": {
+      "Type": "Task",
+      "Resource": "${orchestrator_lambda_arn}",
+      "TimeoutSeconds": 55,
+      "Parameters": {
+        "action": "attach_cleanroom_volumes",
+        "run_id.$": "$.run_id",
+        "cleanroom_result.$": "$.cleanroom_result"
+      },
+      "ResultPath": "$.attach_result",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "CleanupCleanroomOnFailure"
+        }
+      ],
+      "Next": "WaitForSsmReady"
+    },
+    "WaitForSsmReady": {
+      "Type": "Wait",
+      "Seconds": 10,
+      "Next": "PollSsmReady"
+    },
+    "PollSsmReady": {
+      "Type": "Task",
+      "Resource": "${orchestrator_lambda_arn}",
+      "TimeoutSeconds": 55,
+      "Parameters": {
+        "action": "poll_ssm_ready",
+        "poll_state_key": "ssm_ready",
+        "run_id.$": "$.run_id",
+        "cleanroom_result.$": "$.cleanroom_result",
+        "payload.$": "$"
+      },
+      "ResultPath": "$.ssm_ready",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "CleanupCleanroomOnFailure"
+        }
+      ],
+      "Next": "IsSsmReady",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientAwsThrottleError",
+            "TransientS3Error",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ]
+    },
+    "IsSsmReady": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ssm_ready.ready",
+          "BooleanEquals": true,
+          "Next": "StartCleanroomValidation"
+        },
+        {
+          "Variable": "$.ssm_ready.poll_count",
+          "NumericGreaterThanEquals": 30,
+          "Next": "CleanupCleanroomOnFailure"
+        }
+      ],
+      "Default": "WaitForSsmReady"
+    },
+    "StartCleanroomValidation": {
+      "Type": "Task",
+      "Resource": "${orchestrator_lambda_arn}",
+      "TimeoutSeconds": 55,
+      "Parameters": {
+        "action": "start_validation",
+        "run_id.$": "$.run_id",
+        "expected_watermark.$": "$.expected_watermark",
+        "cleanroom_result.$": "$.cleanroom_result"
+      },
+      "ResultPath": "$.validation_dispatch",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "CleanupCleanroomOnFailure"
+        }
+      ],
+      "Next": "WaitForValidation"
+    },
+    "WaitForValidation": {
+      "Type": "Wait",
+      "Seconds": 15,
+      "Next": "PollCleanroomValidation"
+    },
+    "PollCleanroomValidation": {
+      "Type": "Task",
+      "Resource": "${orchestrator_lambda_arn}",
+      "TimeoutSeconds": 55,
+      "Parameters": {
+        "action": "poll_validation",
+        "poll_state_key": "validation_result",
+        "run_id.$": "$.run_id",
+        "expected_watermark.$": "$.expected_watermark",
+        "cleanroom_result.$": "$.cleanroom_result",
+        "validation_dispatch.$": "$.validation_dispatch",
+        "payload.$": "$"
+      },
+      "ResultPath": "$.validation_result",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "CleanupCleanroomOnFailure"
+        }
+      ],
+      "Next": "IsValidationComplete",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientAwsThrottleError",
+            "TransientS3Error",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ]
+    },
+    "IsValidationComplete": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.validation_result.invocation_status",
+          "StringEquals": "Success",
+          "Next": "CleanupCleanroomOnSuccess"
+        },
+        {
+          "Variable": "$.validation_result.invocation_status",
+          "StringEquals": "Failed",
+          "Next": "CleanupCleanroomOnFailure"
+        },
+        {
+          "Variable": "$.validation_result.invocation_status",
+          "StringEquals": "TimedOut",
+          "Next": "CleanupCleanroomOnFailure"
+        },
+        {
+          "Variable": "$.validation_result.invocation_status",
+          "StringEquals": "Cancelled",
+          "Next": "CleanupCleanroomOnFailure"
+        },
+        {
+          "Variable": "$.validation_result.invocation_status",
+          "StringEquals": "Cancelling",
+          "Next": "CleanupCleanroomOnFailure"
+        },
+        {
+          "Variable": "$.validation_result.poll_count",
+          "NumericGreaterThanEquals": 40,
+          "Next": "CleanupCleanroomOnFailure"
+        }
+      ],
+      "Default": "WaitForValidation"
+    },
+    "CleanupCleanroomOnSuccess": {
+      "Type": "Task",
+      "Resource": "${orchestrator_lambda_arn}",
+      "TimeoutSeconds": 55,
+      "Parameters": {
+        "action": "cleanup_cleanroom",
+        "reason": "CLEANUP_SUCCESS",
+        "payload.$": "$"
+      },
+      "ResultPath": "$.cleanup_result",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientAwsThrottleError",
+            "TransientS3Error",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.cleanup_error",
+          "Next": "CleanupFailedAlert"
+        }
+      ],
+      "Next": "WaitForCleanupVerification"
+    },
+    "WaitForCleanupVerification": {
+      "Type": "Wait",
+      "Seconds": 10,
+      "Next": "VerifyCleanupComplete"
+    },
+    "VerifyCleanupComplete": {
+      "Type": "Task",
+      "Resource": "${orchestrator_lambda_arn}",
+      "TimeoutSeconds": 55,
+      "Parameters": {
+        "action": "verify_cleanup",
+        "poll_state_key": "cleanup_verification",
+        "payload.$": "$"
+      },
+      "ResultPath": "$.cleanup_verification",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.cleanup_error",
+          "Next": "CleanupFailedAlert"
+        }
+      ],
+      "Next": "IsCleanupVerified",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientAwsThrottleError",
+            "TransientS3Error",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ]
+    },
+    "IsCleanupVerified": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.cleanup_verification.verified_zero_orphans",
+          "BooleanEquals": true,
+          "Next": "WriteImmutableEvidence"
+        },
+        {
+          "Variable": "$.cleanup_verification.poll_count",
+          "NumericGreaterThanEquals": 20,
+          "Next": "CleanupFailedAlert"
+        }
+      ],
+      "Default": "WaitForCleanupVerification"
+    },
+    "WriteImmutableEvidence": {
+      "Type": "Task",
+      "Resource": "${orchestrator_lambda_arn}",
+      "TimeoutSeconds": 55,
+      "Parameters": {
+        "action": "write_evidence",
+        "run_id.$": "$.run_id",
+        "snapshot_mode.$": "$.snapshot_mode",
+        "expected_watermark.$": "$.expected_watermark",
+        "snapshot_result.$": "$.snapshot_result",
+        "cleanroom_result.$": "$.cleanroom_result",
+        "validation_result.$": "$.validation_result",
+        "cleanup_result.$": "$.cleanup_result",
+        "cleanup_verification.$": "$.cleanup_verification"
+      },
+      "ResultPath": "$.evidence_result",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "WasCleanupAlreadyVerifiedBeforeEvidenceFailure"
+        }
+      ],
+      "End": true,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientAwsThrottleError",
+            "TransientS3Error",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ]
+    },
+    "WasCleanupAlreadyVerifiedBeforeEvidenceFailure": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.cleanup_verification.verified_zero_orphans",
+          "BooleanEquals": true,
+          "Next": "EvidenceWriteFailedCleanupVerified"
+        }
+      ],
+      "Default": "CleanupCleanroomOnFailure"
+    },
+    "EvidenceWriteFailedCleanupVerified": {
+      "Type": "Fail",
+      "Error": "DRILL_FAILED_EVIDENCE_WRITE_FAILED_CLEANUP_VERIFIED",
+      "Cause": "WriteImmutableEvidence failed after cleanroom cleanup had already passed active zero-orphan absence verification; redundant destructive cleanup was skipped. Inspect CloudWatch logs and S3 evidence bucket."
+    },
+    "CleanupCleanroomOnFailure": {
+      "Type": "Task",
+      "Resource": "${orchestrator_lambda_arn}",
+      "TimeoutSeconds": 55,
+      "Parameters": {
+        "action": "cleanup_cleanroom",
+        "reason": "CLEANUP_FAILURE",
+        "payload.$": "$"
+      },
+      "ResultPath": "$.cleanup_result",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientAwsThrottleError",
+            "TransientS3Error",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.cleanup_error",
+          "Next": "CleanupFailedAlert"
+        }
+      ],
+      "Next": "WaitForFailureCleanupVerification"
+    },
+    "WaitForFailureCleanupVerification": {
+      "Type": "Wait",
+      "Seconds": 10,
+      "Next": "VerifyFailureCleanupComplete"
+    },
+    "VerifyFailureCleanupComplete": {
+      "Type": "Task",
+      "Resource": "${orchestrator_lambda_arn}",
+      "TimeoutSeconds": 55,
+      "Parameters": {
+        "action": "verify_cleanup",
+        "poll_state_key": "failure_cleanup_verification",
+        "payload.$": "$"
+      },
+      "ResultPath": "$.failure_cleanup_verification",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.cleanup_error",
+          "Next": "CleanupFailedAlert"
+        }
+      ],
+      "Next": "IsFailureCleanupVerified",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientAwsThrottleError",
+            "TransientS3Error",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ]
+    },
+    "IsFailureCleanupVerified": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.failure_cleanup_verification.verified_zero_orphans",
+          "BooleanEquals": true,
+          "Next": "DrillFailed"
+        },
+        {
+          "Variable": "$.failure_cleanup_verification.poll_count",
+          "NumericGreaterThanEquals": 20,
+          "Next": "CleanupFailedAlert"
+        }
+      ],
+      "Default": "WaitForFailureCleanupVerification"
+    },
+    "DrillFailed": {
+      "Type": "Fail",
+      "Error": "RestoreProofDrillFailed",
+      "Cause": "Drill failed; cleanroom instances, validator root/data/WAL volumes, and drill snapshots passed active zero-orphan absence verification before failing"
+    },
+    "CleanupFailedAlert": {
+      "Type": "Fail",
+      "Error": "RestoreProofCleanupFailed",
+      "Cause": "Cleanroom teardown or post-cleanup absence verification failed; inspect CloudWatch logs and run scripts/teardown_audit.py --live --include-untagged immediately"
+    }
+  }
+}

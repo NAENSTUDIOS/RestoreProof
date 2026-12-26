@@ -1,0 +1,1299 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f5f7fb" />
+  <meta name="description" content="RestoreProof recovery assurance console. Understand, load and inspect real PostgreSQL backup restore evidence." />
+  <title>RestoreProof · Recovery Assurance Console</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --canvas: #f5f7fb;
+      --surface: #ffffff;
+      --surface-soft: #f8faff;
+      --surface-blue: #edf4ff;
+      --ink: #172338;
+      --ink-soft: #33445e;
+      --muted: #687990;
+      --faint: #8b99ab;
+      --line: #e2e8f0;
+      --line-strong: #cfd9e6;
+      --nav: #101d32;
+      --nav-2: #172844;
+      --blue: #245bd7;
+      --blue-deep: #1846b2;
+      --blue-pale: #eaf1ff;
+      --teal: #087e78;
+      --teal-pale: #e5f6f3;
+      --green: #16784d;
+      --green-pale: #e8f7ef;
+      --amber: #9a5b08;
+      --amber-pale: #fff4df;
+      --red: #b42335;
+      --red-pale: #fff0f1;
+      --shadow: 0 14px 40px rgba(23, 35, 56, .07);
+      --radius: 16px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--canvas); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.55; }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid #8db2ff; outline-offset: 3px; }
+    a { color: var(--blue); }
+    .app-shell { min-height: 100vh; display: grid; grid-template-columns: 262px minmax(0, 1fr); }
+    .sidebar { background: var(--nav); color: #e7eefb; padding: 24px 16px 18px; display: flex; flex-direction: column; min-height: 100vh; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+    .brand { display: flex; align-items: center; gap: 11px; padding: 2px 10px 22px; border-bottom: 1px solid rgba(255,255,255,.11); }
+    .brand-mark { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: linear-gradient(145deg, #3b82f6, #1453c5); box-shadow: 0 7px 20px rgba(36,91,215,.32); flex: 0 0 auto; }
+    .brand-mark svg { width: 22px; height: 22px; }
+    .brand-name { font-weight: 800; letter-spacing: -.035em; font-size: 1.04rem; line-height: 1.2; }
+    .brand-sub { color: #9fb0c9; font-size: .72rem; margin-top: 3px; letter-spacing: .035em; }
+    .nav-label { margin: 20px 10px 8px; color: #7f92b0; text-transform: uppercase; letter-spacing: .12em; font-weight: 800; font-size: .66rem; }
+    .nav-list { display: grid; gap: 4px; }
+    .nav-item { border: 1px solid transparent; background: transparent; color: #b7c5d9; text-align: left; padding: 10px 11px; border-radius: 10px; display: flex; align-items: center; gap: 11px; font-weight: 650; font-size: .86rem; transition: background .16s, color .16s, border-color .16s; }
+    .nav-item:hover { color: #fff; background: rgba(255,255,255,.07); }
+    .nav-item[aria-current="page"] { color: #fff; background: rgba(78,132,235,.19); border-color: rgba(112,158,246,.25); }
+    .nav-icon { width: 19px; height: 19px; display: inline-grid; place-items: center; color: #94b8ff; flex: 0 0 auto; }
+    .nav-icon svg { width: 18px; height: 18px; }
+    .sidebar-spacer { flex: 1; }
+    .side-note { margin: 14px 5px 0; padding: 13px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.045); }
+    .side-note strong { display: block; font-size: .78rem; color: #e8effb; margin-bottom: 4px; }
+    .side-note p { color: #9aabc4; font-size: .72rem; margin: 0; line-height: 1.5; }
+    .side-foot { padding: 15px 10px 0; color: #71839f; font-size: .68rem; line-height: 1.45; }
+    .main-column { min-width: 0; }
+    .topbar { position: sticky; top: 0; z-index: 20; min-height: 70px; padding: 12px clamp(18px, 3vw, 42px); background: rgba(255,255,255,.91); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    .crumb { color: var(--muted); font-size: .78rem; font-weight: 650; }
+    .crumb strong { color: var(--ink); }
+    .top-actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; justify-content: flex-end; }
+    .trust-chip { display: inline-flex; gap: 7px; align-items: center; border: 1px solid #cde9df; color: #176547; background: #f0faf5; border-radius: 999px; padding: 6px 10px; font-size: .71rem; font-weight: 750; white-space: nowrap; }
+    .trust-dot { width: 7px; height: 7px; border-radius: 50%; background: #249b68; }
+    .mode-switch { display: inline-flex; border: 1px solid var(--line-strong); padding: 3px; border-radius: 10px; background: #f7f9fc; }
+    .mode-switch button { border: 0; color: var(--muted); background: transparent; padding: 6px 10px; border-radius: 7px; font-weight: 700; font-size: .75rem; }
+    .mode-switch button[aria-pressed="true"] { background: #fff; color: var(--blue-deep); box-shadow: 0 1px 5px rgba(20,40,70,.12); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line-strong); padding: 9px 13px; color: var(--ink-soft); background: #fff; border-radius: 10px; font-weight: 750; font-size: .8rem; transition: transform .12s, border-color .12s, background .12s; }
+    .btn:hover { border-color: #9cb5dc; background: #f8fbff; }
+    .btn:active { transform: translateY(1px); }
+    .btn.primary { color: #fff; border-color: var(--blue); background: var(--blue); box-shadow: 0 5px 14px rgba(36,91,215,.17); }
+    .btn.primary:hover { background: var(--blue-deep); }
+    .btn.quiet { border-color: transparent; background: transparent; }
+    .btn.small { padding: 6px 9px; font-size: .73rem; }
+    .btn svg { width: 16px; height: 16px; }
+    .mobile-menu { display: none; }
+    main { max-width: 1500px; margin: 0 auto; padding: 28px clamp(18px, 3vw, 42px) 70px; }
+    .page { display: none; animation: appear .2s ease-out; }
+    .page.active { display: block; }
+    @keyframes appear { from { opacity: .5; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+    .eyebrow { color: var(--blue); font-size: .7rem; font-weight: 850; text-transform: uppercase; letter-spacing: .13em; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { font-size: clamp(1.9rem, 3.2vw, 2.75rem); line-height: 1.1; letter-spacing: -.055em; margin: 8px 0 12px; max-width: 820px; }
+    h2 { letter-spacing: -.025em; font-size: 1.12rem; margin-bottom: 8px; }
+    h3 { font-size: .96rem; margin-bottom: 7px; letter-spacing: -.015em; }
+    .lede { color: var(--muted); font-size: .99rem; max-width: 780px; margin-bottom: 0; }
+    .hero { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(255px,.7fr); gap: 22px; align-items: stretch; margin-bottom: 22px; }
+    .hero-copy { padding: 15px 0 12px; }
+    .hero-aside { border: 1px solid #d9e5f7; background: linear-gradient(150deg, #f1f6ff 0%, #fff 80%); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: var(--shadow); }
+    .hero-aside .aside-title { color: var(--muted); font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; }
+    .hero-aside .aside-quote { font-size: 1.08rem; font-weight: 750; letter-spacing: -.025em; line-height: 1.42; margin: 13px 0; }
+    .hero-aside .aside-foot { font-size: .75rem; color: var(--muted); }
+    .actions-row { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 18px; }
+    .notice { display: flex; gap: 12px; align-items: flex-start; border: 1px solid #d7e3f5; background: #f1f6ff; padding: 13px 15px; border-radius: 12px; margin: 19px 0 22px; }
+    .notice.warning { border-color: #f0dfb7; background: #fff9eb; }
+    .notice.danger { border-color: #f2c6cc; background: var(--red-pale); }
+    .notice-icon { width: 25px; height: 25px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 8px; color: var(--blue); background: #dce9ff; font-weight: 900; }
+    .notice.warning .notice-icon { color: var(--amber); background: #ffedc5; }
+    .notice.danger .notice-icon { color: var(--red); background: #ffd8dd; }
+    .notice strong { display: block; font-size: .82rem; margin-bottom: 2px; }
+    .notice p { color: var(--muted); margin: 0; font-size: .78rem; }
+    .section-head { display: flex; justify-content: space-between; align-items: end; gap: 15px; margin: 28px 0 13px; }
+    .section-head p { color: var(--muted); font-size: .8rem; margin: 3px 0 0; }
+    .section-kicker { color: var(--faint); text-transform: uppercase; letter-spacing: .12em; font-size: .65rem; font-weight: 850; margin-bottom: 4px; }
+    .grid { display: grid; gap: 13px; }
+    .grid.four { grid-template-columns: repeat(4, minmax(0,1fr)); }
+    .grid.three { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .grid.two { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 17px; box-shadow: 0 3px 13px rgba(20,38,70,.025); min-width: 0; }
+    .metric { display: flex; flex-direction: column; min-height: 126px; }
+    .metric-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: .72rem; font-weight: 750; }
+    .metric-icon { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: var(--blue); background: var(--blue-pale); font-weight: 900; }
+    .metric-value { font-size: 1.52rem; letter-spacing: -.04em; font-weight: 820; margin-top: 14px; line-height: 1.2; overflow-wrap: anywhere; }
+    .metric-help { margin-top: 5px; color: var(--muted); font-size: .72rem; }
+    .status-label { display: inline-flex; align-items: center; gap: 6px; width: fit-content; border-radius: 999px; padding: 4px 8px; font-size: .68rem; font-weight: 800; }
+    .status-label.neutral { background: #eef2f7; color: #596b82; }
+    .status-label.pass { background: var(--green-pale); color: var(--green); }
+    .status-label.warn { background: var(--amber-pale); color: var(--amber); }
+    .status-label.fail { background: var(--red-pale); color: var(--red); }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 19px; box-shadow: 0 3px 13px rgba(20,38,70,.025); min-width: 0; }
+    .panel + .panel { margin-top: 14px; }
+    .panel-head { display: flex; justify-content: space-between; align-items: start; gap: 14px; margin-bottom: 13px; }
+    .panel-head p { color: var(--muted); font-size: .78rem; margin: 3px 0 0; }
+    .step-flow { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
+    .flow-step { padding: 13px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 12px; position: relative; min-height: 144px; }
+    .flow-number { width: 25px; height: 25px; border-radius: 8px; background: var(--blue-pale); color: var(--blue); font-weight: 850; display: grid; place-items: center; font-size: .74rem; margin-bottom: 11px; }
+    .flow-step h3 { font-size: .83rem; margin-bottom: 5px; }
+    .flow-step p { color: var(--muted); font-size: .73rem; margin: 0; }
+    .upload-panel { border: 1.5px dashed #b6c8e3; background: linear-gradient(145deg, #f7faff, #fff); border-radius: var(--radius); padding: 21px; display: flex; gap: 18px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+    .upload-left { display: flex; align-items: center; gap: 13px; min-width: 240px; }
+    .upload-icon { width: 45px; height: 45px; border-radius: 12px; display: grid; place-items: center; background: var(--blue-pale); color: var(--blue); flex: 0 0 auto; }
+    .upload-icon svg { width: 23px; height: 23px; }
+    .upload-copy strong { display: block; font-size: .9rem; }
+    .upload-copy p { color: var(--muted); font-size: .75rem; margin: 3px 0 0; max-width: 590px; }
+    .upload-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    .subtle { color: var(--muted); }
+    .text-small { font-size: .76rem; }
+    .path { font-family: var(--mono); color: var(--blue-deep); background: #f0f5ff; border: 1px solid #e0eaff; padding: 2px 5px; border-radius: 5px; font-size: .72rem; }
+    .empty { border: 1px dashed var(--line-strong); border-radius: 13px; padding: 27px 18px; text-align: center; background: #fbfcfe; }
+    .empty-mark { width: 42px; height: 42px; border-radius: 13px; background: #edf2fa; color: #7386a1; display: grid; place-items: center; margin: 0 auto 10px; font-size: 1.15rem; }
+    .empty h3 { margin-bottom: 5px; }
+    .empty p { color: var(--muted); max-width: 520px; margin: 0 auto; font-size: .78rem; }
+    .artifact-list { display: grid; gap: 10px; }
+    .artifact { border: 1px solid var(--line); border-radius: 13px; overflow: hidden; background: #fff; }
+    .artifact-top { padding: 13px 15px; display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+    .artifact-name { display: flex; gap: 10px; min-width: 0; }
+    .file-mark { width: 34px; height: 34px; flex: 0 0 auto; border-radius: 9px; background: #f0f4fa; color: #526782; display: grid; place-items: center; font-size: .75rem; font-weight: 850; }
+    .artifact-name strong { display: block; overflow-wrap: anywhere; font-size: .82rem; }
+    .artifact-name p { margin: 2px 0 0; color: var(--muted); font-size: .71rem; }
+    .artifact-meta { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+    .artifact-body { padding: 0 15px 14px 59px; }
+    .artifact-values { display: flex; gap: 7px; flex-wrap: wrap; }
+    .value-chip { border: 1px solid var(--line); background: #fafcff; color: var(--ink-soft); border-radius: 8px; padding: 5px 8px; font-size: .7rem; }
+    details.raw { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 9px; }
+    details.raw summary { font-size: .72rem; font-weight: 750; color: var(--blue); cursor: pointer; }
+    pre.json { white-space: pre-wrap; overflow-wrap: anywhere; background: #101d32; color: #dce9fb; border-radius: 10px; padding: 13px; max-height: 310px; overflow: auto; font: .69rem/1.55 var(--mono); margin: 10px 0 0; }
+    .checks-list { display: grid; gap: 9px; }
+    .check-row { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; align-items: start; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 11px; }
+    .check-icon { width: 27px; height: 27px; border-radius: 8px; display: grid; place-items: center; font-weight: 900; font-size: .8rem; }
+    .check-icon.pass { color: var(--green); background: var(--green-pale); }
+    .check-icon.warn { color: var(--amber); background: var(--amber-pale); }
+    .check-icon.fail { color: var(--red); background: var(--red-pale); }
+    .check-icon.neutral { color: #66788f; background: #eef2f7; }
+    .check-copy strong { display: block; font-size: .8rem; }
+    .check-copy p { color: var(--muted); margin: 2px 0 0; font-size: .73rem; }
+    .tag { display: inline-flex; border: 1px solid var(--line); background: #f7f9fc; border-radius: 7px; color: #586b85; padding: 3px 7px; font-size: .65rem; font-weight: 800; white-space: nowrap; }
+    .definition-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+    .definition { border: 1px solid var(--line); border-radius: 12px; padding: 15px; background: #fff; }
+    .definition .term { color: var(--blue); font: 800 .69rem var(--mono); margin-bottom: 7px; }
+    .definition p { color: var(--muted); font-size: .76rem; margin: 0; }
+    .guide-map { display: grid; gap: 0; }
+    .guide-row { display: grid; grid-template-columns: 45px minmax(0,1fr); gap: 13px; padding: 15px 0; border-bottom: 1px solid var(--line); }
+    .guide-row:last-child { border-bottom: 0; }
+    .guide-number { width: 34px; height: 34px; border-radius: 11px; background: var(--blue-pale); color: var(--blue); display: grid; place-items: center; font-weight: 850; }
+    .guide-row p { color: var(--muted); font-size: .78rem; margin: 2px 0 0; }
+    .command-block { margin-top: 10px; border: 1px solid #dbe3ef; border-radius: 11px; overflow: hidden; background: #f8fafd; }
+    .command-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 11px; border-bottom: 1px solid #e4eaf2; color: #60728a; font-size: .68rem; font-weight: 800; }
+    .command-block code { display: block; padding: 11px 13px; color: #20344f; font: .76rem/1.6 var(--mono); overflow-x: auto; white-space: pre; }
+    .callout { padding: 13px 15px; border-left: 3px solid var(--blue); background: #f2f6ff; border-radius: 0 10px 10px 0; color: var(--ink-soft); font-size: .76rem; margin-top: 13px; }
+    .callout.warning { border-left-color: #d48a18; background: #fff8e9; }
+    .two-col { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(290px,.9fr); gap: 14px; }
+    .mode-note { color: var(--muted); font-size: .72rem; margin-top: 10px; }
+    .advanced-only { display: none !important; }
+    body.engineer-mode .advanced-only { display: revert !important; }
+    body.engineer-mode .advanced-grid { display: grid !important; }
+    .advanced-grid { display: none !important; }
+    /* Interactive Architecture Inspector & Audit Table */
+    .plane-box { border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: var(--surface-soft); }
+    .plane-box.vault { border-color: #bfd7f8; background: linear-gradient(160deg, #f3f8ff, #ffffff); }
+    .plane-box.cleanroom { border-color: #c3e6df; background: linear-gradient(160deg, #f1faf8, #ffffff); }
+    .plane-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .node-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 9px; }
+    .arch-node { text-align: left; border: 1px solid var(--line-strong); background: #fff; border-radius: 11px; padding: 11px 12px; transition: border-color .15s, box-shadow .15s, background .15s; }
+    .arch-node:hover { border-color: var(--blue); background: #f8fbff; }
+    .arch-node[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-pale); box-shadow: 0 4px 14px rgba(36,91,215,.14); }
+    .arch-node strong { display: block; font-size: .8rem; color: var(--ink); }
+    .arch-node span { display: block; font-size: .7rem; color: var(--muted); margin-top: 2px; }
+    .inspector-box { border: 1px solid #d4e2f7; background: #fff; border-radius: 14px; padding: 18px; }
+    .inspector-meta { display: flex; gap: 7px; flex-wrap: wrap; margin: 10px 0 12px; }
+    .filter-bar { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; }
+    .filter-pill { border: 1px solid var(--line-strong); background: #fff; color: var(--ink-soft); border-radius: 999px; padding: 5px 11px; font-size: .72rem; font-weight: 750; }
+    .filter-pill[aria-pressed="true"] { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+    table.audit-table { width: 100%; border-collapse: collapse; font-size: .76rem; }
+    table.audit-table th, table.audit-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    table.audit-table th { background: #f8fafd; color: var(--muted); font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 800; }
+    table.audit-table tr:last-child td { border-bottom: 0; }
+    /* Cost Simulator */
+    .control-group { margin-bottom: 14px; }
+    .control-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .78rem; font-weight: 700; margin-bottom: 5px; }
+    .control-group input[type="range"] { width: 100%; accent-color: var(--blue); }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 11px; background: #fafcff; margin-bottom: 10px; }
+    .toggle-row strong { display: block; font-size: .79rem; }
+    .toggle-row span { display: block; font-size: .71rem; color: var(--muted); }
+    .toggle-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--blue); flex: 0 0 auto; }
+    footer { padding: 22px 28px 30px; border-top: 1px solid var(--line); color: var(--muted); text-align: center; font-size: .7rem; background: #fff; }
+    footer strong { color: var(--ink-soft); }
+    .tour-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(12,23,42,.55); display: none; align-items: center; justify-content: center; padding: 18px; }
+    .tour-backdrop.open { display: flex; }
+    .tour-dialog { width: min(560px, 100%); background: #fff; border-radius: 18px; box-shadow: 0 24px 80px rgba(0,0,0,.28); overflow: hidden; }
+    .tour-bar { height: 5px; background: #e8eef8; }
+    .tour-progress { height: 100%; width: 14.2%; background: var(--blue); transition: width .2s; }
+    .tour-inner { padding: 25px 27px 20px; }
+    .tour-overline { color: var(--blue); text-transform: uppercase; letter-spacing: .12em; font-size: .67rem; font-weight: 850; }
+    .tour-inner h2 { font-size: 1.45rem; margin: 9px 0; letter-spacing: -.04em; }
+    .tour-inner p { color: var(--muted); font-size: .86rem; }
+    .tour-points { display: grid; gap: 8px; margin: 17px 0 5px; padding: 0; list-style: none; }
+    .tour-points li { display: flex; gap: 8px; color: var(--ink-soft); font-size: .8rem; }
+    .tour-points li::before { content: "✓"; color: var(--green); font-weight: 900; }
+    .tour-footer { display: flex; align-items: center; justify-content: space-between; padding: 13px 27px 19px; border-top: 1px solid var(--line); gap: 10px; }
+    .tour-count { color: var(--muted); font-size: .72rem; font-weight: 750; }
+    .tour-actions { display: flex; gap: 7px; }
+    .toast-region { position: fixed; right: 20px; bottom: 20px; z-index: 100; display: grid; gap: 8px; pointer-events: none; }
+    .toast { border-radius: 10px; padding: 11px 14px; background: #14243e; color: #fff; box-shadow: var(--shadow); font-size: .77rem; max-width: min(390px, calc(100vw - 40px)); animation: appear .15s ease-out; }
+    .sr-only { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0,0,0,0) !important; white-space: nowrap !important; border: 0 !important; }
+    @media (max-width: 1080px) { .grid.four { grid-template-columns: repeat(2,minmax(0,1fr)); } .hero { grid-template-columns: minmax(0,1.3fr) minmax(230px,.7fr); } }
+    @media (max-width: 820px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar { position: fixed; z-index: 40; width: 270px; left: 0; top: 0; transform: translateX(-102%); transition: transform .2s; box-shadow: 20px 0 55px rgba(0,0,0,.2); }
+      .sidebar.open { transform: translateX(0); }
+      .mobile-menu { display: inline-flex; }
+      .topbar { padding-left: 15px; padding-right: 15px; }
+      .crumb { display: none; }
+      main { padding-top: 20px; }
+      .hero, .two-col { grid-template-columns: 1fr; }
+      .step-flow, .node-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .grid.three { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    }
+    @media (max-width: 560px) {
+      .trust-chip { display: none; }
+      .top-actions { gap: 5px; }
+      .mode-switch button { padding: 6px 7px; }
+      .top-actions .btn { padding: 7px 9px; }
+      .top-actions .btn .btn-label { display: none; }
+      h1 { font-size: 1.9rem; }
+      .grid.four, .grid.three, .grid.two, .definition-grid, .node-grid { grid-template-columns: 1fr; }
+      .step-flow { grid-template-columns: 1fr; }
+      .flow-step { min-height: auto; }
+      .artifact-top { flex-direction: column; }
+      .artifact-meta { justify-content: flex-start; padding-left: 44px; }
+      .artifact-body { padding-left: 15px; }
+      .section-head { align-items: start; flex-direction: column; }
+      .upload-actions { width: 100%; }
+      .upload-actions .btn { flex: 1; }
+      .tour-inner { padding: 21px 20px 16px; }
+      .tour-footer { padding: 12px 20px 17px; }
+      .check-row { grid-template-columns: 28px minmax(0,1fr); }
+      .check-row > .tag { grid-column: 2; width: fit-content; }
+    }
+    .pipeline-wrap { border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(155deg, #f8fbff, #ffffff); padding: 16px; margin-bottom: 16px; }
+    .pipeline-nodes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .pipe-btn { border: 1px solid var(--line-strong); background: #fff; border-radius: 11px; padding: 10px 9px; text-align: left; transition: border-color .15s, background .15s, box-shadow .15s; }
+    .pipe-btn:hover { border-color: var(--blue); background: #f4f8ff; }
+    .pipe-btn[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-pale); box-shadow: 0 4px 12px rgba(36,91,215,.13); }
+    .pipe-step-num { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--blue); color: #fff; font-size: .67rem; font-weight: 850; margin-bottom: 6px; }
+    .pipe-btn strong { display: block; font-size: .76rem; color: var(--ink); line-height: 1.25; }
+    .pipe-btn span { display: block; font-size: .66rem; color: var(--muted); margin-top: 2px; }
+    .pipe-detail { border-top: 1px solid var(--line); padding-top: 12px; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: start; }
+    .pipe-detail p { margin: 4px 0 0; color: var(--muted); font-size: .78rem; }
+    @media (max-width: 820px) { .pipeline-nodes { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pipe-detail { grid-template-columns: 1fr; } }
+    @media (max-width: 560px) { .pipeline-nodes { grid-template-columns: 1fr; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  
+    .pdf-frame { width: 100%; height: 420px; border: 1px solid var(--border); border-radius: 10px; background: #fff; margin-top: 8px; }
+    .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .print-only { display: none; }
+    @media print {
+      body { background: #fff !important; color: #0f172a !important; }
+      .sidebar, .topbar, .toast-region, #tourBackdrop, .page, .mobile-toggle { display: none !important; }
+      .shell, .main, .content { display: block !important; margin: 0 !important; padding: 0 !important; max-width: 100% !important; }
+      #printReport { display: block !important; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #0f172a; }
+      #printReport h1 { font-size: 20pt; margin: 0 0 4px; }
+      #printReport h2 { font-size: 13pt; margin: 16px 0 6px; border-bottom: 1px solid #cbd5e1; padding-bottom: 3px; }
+      #printReport table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 9.5pt; }
+      #printReport th, #printReport td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
+      #printReport th { background: #f1f5f9; }
+      #printReport .print-meta { font-size: 9.5pt; color: #475569; margin-bottom: 12px; }
+      #printReport .print-notice { background: #f8fafc; border: 1px solid #cbd5e1; padding: 8px 10px; font-size: 9pt; margin-bottom: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5 12.5 9.1 16.5 19 6.8" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 2.7a9.3 9.3 0 1 0 9.3 9.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </div>
+        <div><div class="brand-name">RestoreProof</div><div class="brand-sub">RECOVERY ASSURANCE</div></div>
+      </div>
+      <div class="nav-label">Workspace</div>
+      <nav class="nav-list">
+        <button class="nav-item" data-page="overview" aria-current="page"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="3" width="7" height="5" rx="1.5" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="11" width="7" height="10" rx="1.5" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="14" width="8" height="7" rx="1.5" stroke="currentColor" stroke-width="1.8"/></svg></span>Overview</button>
+        <button class="nav-item" data-page="evidence"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M7 3.5h7l4 4V20a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2V5.5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.8"/><path d="M14 3.5v4h4M8 13h8M8 16.5h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>Evidence runs</button>
+        <button class="nav-item" data-page="checks"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3 20 6v5.5c0 4.8-3.3 7.7-8 9.5-4.7-1.8-8-4.7-8-9.5V6l8-3Z" stroke="currentColor" stroke-width="1.8"/><path d="m8.5 12 2.2 2.2 4.8-4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Verification checks</button>
+        <button class="nav-item" data-page="guide"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M9.6 9a2.5 2.5 0 1 1 4.3 1.8c-1.1 1-1.9 1.3-1.9 2.8M12 17h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>How it works</button>
+        <button class="nav-item" data-page="compliance"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" stroke="currentColor" stroke-width="1.8"/><rect x="9" y="3" width="6" height="4" rx="1" stroke="currentColor" stroke-width="1.8"/><path d="m9 13 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Compliance</button>
+        <button class="nav-item" data-page="runbook"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5v-12Z" stroke="currentColor" stroke-width="1.8"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 7h8M8 10.5h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>Runbook &amp; commands</button>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="side-note">
+        <strong>Evidence-first by design</strong>
+        <p>This console reads files you choose. It does not start drills, change infrastructure or contact AWS.</p>
+      </div>
+      <div class="side-foot">NAENSTUDIOS · Wave 1 Flagship<br />RestoreProof · Static evidence viewer</div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <div style="display:flex;align-items:center;gap:11px;min-width:0">
+          <button class="btn mobile-menu" id="mobileMenu" aria-label="Open navigation">☰</button>
+          <div class="crumb">RestoreProof <span aria-hidden="true">/</span> <strong id="crumbLabel">Overview</strong></div>
+        </div>
+        <div class="top-actions">
+          <span class="trust-chip"><span class="trust-dot"></span> Files stay in this browser</span>
+          <div class="mode-switch" role="group" aria-label="Choose console detail level">
+            <button id="beginnerMode" aria-pressed="true">Beginner</button>
+            <button id="engineerMode" aria-pressed="false">Engineer</button>
+          </div>
+          <button class="btn" id="tourButton"><span aria-hidden="true">✦</span><span class="btn-label">Take the tour</span></button>
+        </div>
+      </header>
+
+      <main>
+        <!-- OVERVIEW -->
+        <section class="page active" id="page-overview" aria-labelledby="overviewTitle">
+          <div class="hero">
+            <div class="hero-copy">
+              <div class="eyebrow">Backup recovery assurance · Wave 1 Flagship</div>
+              <h1 id="overviewTitle">A backup is only useful when you can restore it.</h1>
+              <p class="lede">RestoreProof checks whether a PostgreSQL 17 workload can come back with its committed data intact, inside an isolated cleanroom—and proves that every temporary AWS or Docker resource is torn down afterwards.</p>
+              <div class="actions-row">
+                <button class="btn primary" id="startTour"><span aria-hidden="true">▶</span> Start the guided tour</button>
+                <button class="btn" data-go="evidence"><span aria-hidden="true">＋</span> Load evidence files</button>
+              </div>
+            </div>
+            <aside class="hero-aside">
+              <div>
+                <div class="aside-title">The question RestoreProof answers</div>
+                <div class="aside-quote">“Can we recover the database, prove the committed watermark and checksums, and leave zero orphaned AWS bills?”</div>
+              </div>
+              <div class="aside-foot">This console explains and inspects evidence. It does not execute a recovery drill or contact AWS.</div>
+            </aside>
+          </div>
+
+          <div class="notice warning" id="noEvidenceNotice">
+            <div class="notice-icon" aria-hidden="true">!</div>
+            <div><strong>No recovery evidence is loaded yet</strong><p>This is an empty workspace, not a failed drill. Load JSON artifacts generated by the local harness or a separately approved AWS drill before interpreting any result.</p></div>
+          </div>
+          <div class="notice" id="evidenceLoadedNotice" hidden>
+            <div class="notice-icon" aria-hidden="true">✓</div>
+            <div><strong>Evidence loaded into this browser</strong><p>The summaries below are derived from the files you selected. These are file-reported results, not signed or independently authenticated attestations.</p></div>
+          </div>
+
+          <div class="section-head">
+            <div><div class="section-kicker">Your current workspace</div><h2>Recovery at a glance</h2><p>These values update only when you load evidence.</p></div>
+            <span class="status-label neutral" id="workspaceStatus">AWAITING EVIDENCE</span>
+          </div>
+          <div class="grid four" id="overviewMetrics">
+            <article class="card metric"><div class="metric-top"><span>Evidence files</span><span class="metric-icon">▤</span></div><div class="metric-value" id="metricFiles">0</div><div class="metric-help">No files loaded</div></article>
+            <article class="card metric"><div class="metric-top"><span>Recovery scenarios</span><span class="metric-icon">↻</span></div><div class="metric-value" id="metricScenarios">—</div><div class="metric-help">Graceful / crash recovery</div></article>
+            <article class="card metric"><div class="metric-top"><span>Recovered watermark</span><span class="metric-icon">#</span></div><div class="metric-value" id="metricWatermark">—</div><div class="metric-help">Highest contiguous committed write</div></article>
+            <article class="card metric"><div class="metric-top"><span>Integrity result</span><span class="metric-icon">✓</span></div><div class="metric-value" id="metricIntegrity">Not checked</div><div class="metric-help">Requires a real verification artifact</div></article>
+          </div>
+
+          <div class="section-head"><div><div class="section-kicker">The recovery lifecycle</div><h2>What happens during a drill?</h2><p>Four stages, from a live workload to verified cleanup.</p></div><button class="btn small" data-go="guide">Explore the lifecycle →</button></div>
+          <div class="panel">
+            <div class="step-flow">
+              <article class="flow-step"><div class="flow-number">1</div><h3>Capture the data state</h3><p>Record committed writes and create a crash-consistent multi-volume snapshot set for PostgreSQL data and WAL.</p></article>
+              <article class="flow-step"><div class="flow-number">2</div><h3>Build the cleanroom</h3><p>Restore the volumes and attach them to a known-good Packer validator host in an isolated network.</p></article>
+              <article class="flow-step"><div class="flow-number">3</div><h3>Prove the recovery</h3><p>Replay WAL, check the expected watermark, verify offline <code>pg_checksums</code> and test the workload.</p></article>
+              <article class="flow-step"><div class="flow-number">4</div><h3>Preserve and clean up</h3><p>Write immutable S3 Object Lock evidence, destroy temporary resources and run a direct-API orphan audit.</p></article>
+            </div>
+          </div>
+
+          <div class="section-head"><div><div class="section-kicker">Start here</div><h2>Use the console in three steps</h2><p>You do not need to know AWS internals to read a recovery result.</p></div></div>
+          <div class="grid three">
+            <article class="card"><div class="flow-number">01</div><h3>Run a local scenario</h3><p class="subtle text-small">Use the Runbook page to start the Docker workload and run graceful or forced-crash recovery on your computer.</p><button class="btn small" data-go="runbook">Open runbook →</button></article>
+            <article class="card"><div class="flow-number">02</div><h3>Load its JSON evidence</h3><p class="subtle text-small">Choose the generated files from the project's <span class="path">artifacts/</span> folder. They are read locally in your browser.</p><button class="btn small" data-go="evidence">Open evidence runs →</button></article>
+            <article class="card"><div class="flow-number">03</div><h3>Review what passed</h3><p class="subtle text-small">Read plain-language checks first. Switch to Engineer mode for hashes, watermarks and raw JSON payloads.</p><button class="btn small" data-go="checks">View checks →</button></article>
+          </div>
+          <div class="callout"><strong>Important:</strong> local Docker volume recovery is not an AWS EBS multi-volume snapshot test. The console labels evidence by source so a local pass is never presented as live AWS proof.</div>
+        </section>
+
+        <!-- EVIDENCE -->
+        <section class="page" id="page-evidence" aria-labelledby="evidenceTitle">
+          <div class="eyebrow">Evidence workspace</div>
+          <h1 id="evidenceTitle">Bring the recovery run's proof.</h1>
+          <p class="lede">Load one or more JSON files created by RestoreProof. This is a local file import: the browser reads the files and does not upload them to a server.</p>
+          <div class="section-head"><div><div class="section-kicker">Import evidence</div><h2>Load JSON artifacts</h2><p>Recommended: select all JSON files inside <span class="path">RestoreProof/artifacts/</span>.</p></div><button class="btn small" id="clearEvidence">Clear loaded files</button></div>
+          <div class="upload-panel" id="dropZone" aria-label="Drop JSON evidence files here">
+            <div class="upload-left"><div class="upload-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="upload-copy"><strong>Drop your JSON evidence or supporting PDFs here</strong><p>Supports local scenario JSONs, API receipts, AWS evidence manifests, and supporting PDF audit documents (hashed locally with Web Crypto SHA-256 and previewed inline).</p></div></div>
+            <div class="upload-actions"><input class="file-input" id="evidenceFiles" type="file" accept=".json,.pdf,application/json,application/pdf" multiple /><button class="btn primary" id="chooseFiles">Choose JSON or PDF files</button><button class="btn" id="loadDemoBundle" type="button">Load synthetic demo (not live)</button><button class="btn" id="sampleGuide" type="button">Where are my files?</button></div>
+          </div>
+          <p class="mode-note">Privacy: selected files are processed in this browser tab only. Nothing is sent to RestoreProof, NAENSTUDIOS or AWS. Refreshing the page clears the current selection. File contents are not digitally authenticated by this viewer; verify AWS manifests against the original S3 object, retention settings and independent audit records.</p>
+          <div class="section-head"><div><div class="section-kicker">Imported from your computer</div><h2>Loaded evidence</h2><p id="artifactCountText">No evidence files loaded.</p></div><div class="inline-actions"><button class="btn small primary" id="exportPdfReport" type="button" disabled>Export PDF report</button><button class="btn small advanced-only" id="copyVerifyCmd" type="button" disabled>Copy CLI verify</button><button class="btn small advanced-only" id="exportSummary" type="button" disabled>Export review summary</button></div></div>
+          <div id="artifactList" class="artifact-list"><div class="empty"><div class="empty-mark">▤</div><h3>Your evidence list is empty</h3><p>After a run, select its JSON artifacts. Each file will be classified and explained before its fields are shown.</p></div></div>
+          <div class="callout warning"><strong>Do not upload secrets.</strong> Evidence files should not contain passwords, access tokens, private keys, customer data or AWS credentials. The viewer does not redact sensitive values automatically.</div>
+        </section>
+
+        <!-- CHECKS -->
+        <section class="page" id="page-checks" aria-labelledby="checksTitle">
+          <div class="eyebrow">Evidence interpretation</div>
+          <h1 id="checksTitle">Understand what the evidence proves.</h1>
+          <p class="lede">A green result means a specific check passed for the evidence you loaded. It does not automatically certify the whole project or prove that AWS resources were used.</p>
+          <div class="section-head"><div><div class="section-kicker">Derived from imported artifacts</div><h2>Verification checklist</h2><p id="checkSummary">Load an artifact to calculate the checks that can be evaluated.</p></div><span class="status-label neutral" id="checkStatus">NOT EVALUATED</span></div>
+          <div id="checksList" class="checks-list"><div class="empty"><div class="empty-mark">✓</div><h3>No checks to display yet</h3><p>Load a graceful or crash scenario result, an API verification receipt, or an AWS evidence manifest.</p></div></div>
+          <div class="section-head"><div><div class="section-kicker">Plain-language glossary</div><h2>Terms you will see</h2><p>Use these explanations when presenting the project to a reviewer.</p></div></div>
+          <div class="definition-grid">
+            <article class="definition"><div class="term">WATERMARK</div><p>The highest continuous transaction number found after recovery. It helps show that acknowledged writes were not lost.</p></article>
+            <article class="definition"><div class="term">WAL</div><p>Write-Ahead Log. PostgreSQL records changes here so it can recover committed transactions after an unexpected shutdown.</p></article>
+            <article class="definition"><div class="term">RTO</div><p>Recovery Time Objective. The target time to restore service. A measured RTO needs clearly defined start and finish timestamps.</p></article>
+            <article class="definition"><div class="term">RPO</div><p>Recovery Point Objective. The acceptable amount of data loss, measured as time or a committed-data boundary. Do not infer it from a watermark alone.</p></article>
+            <article class="definition"><div class="term">CHECKSUM</div><p>A value used to detect data-page corruption. PostgreSQL's offline <code>pg_checksums --check</code> requires a cleanly stopped cluster (<code>LC_ALL=C pg_controldata == "shut down"</code>).</p></article>
+            <article class="definition"><div class="term">CHAIN SHA-256</div><p>A cryptographic digest derived from ordered records. It helps detect evidence changes; by itself it does not prove who created the file.</p></article>
+          </div>
+          <div class="callout"><strong>Evidence language:</strong> say “the loaded local recovery artifact reports integrity OK” rather than “AWS disaster recovery is proven” when the source is a local Docker run. Even an AWS-format manifest must be checked against its original S3 object, Object Lock retention and independent CloudTrail evidence.</div>
+        </section>
+
+        <!-- GUIDE -->
+        <section class="page" id="page-guide" aria-labelledby="guideTitle">
+          <div class="eyebrow">Product guide</div>
+          <h1 id="guideTitle">How RestoreProof works, from start to finish.</h1>
+          <p class="lede">This page explains the system as a workflow. Beginners can follow the numbered steps; experienced engineers can expand the implementation details.</p>
+          <div class="pipeline-wrap" id="pipelineExplorer">
+            <div class="panel-head" style="margin-bottom:10px"><div><h2>Interactive cleanroom pipeline</h2><p>Click any stage to inspect its security boundary and verification contract.</p></div><span class="status-label pass">ZERO-TRUST FLOW</span></div>
+            <div class="pipeline-nodes" role="group" aria-label="Recovery pipeline stages">
+              <button class="pipe-btn" data-pipe="1" aria-pressed="true"><span class="pipe-step-num">1</span><strong>Source PG17</strong><span>Split PGDATA / PGWAL</span></button>
+              <button class="pipe-btn" data-pipe="2" aria-pressed="false"><span class="pipe-step-num">2</span><strong>Snapshot Set</strong><span>Multi-volume atomic</span></button>
+              <button class="pipe-btn" data-pipe="3" aria-pressed="false"><span class="pipe-step-num">3</span><strong>Cleanroom VPC</strong><span>Private isolated validator</span></button>
+              <button class="pipe-btn" data-pipe="4" aria-pressed="false"><span class="pipe-step-num">4</span><strong>PG17 Proof</strong><span>WAL + pg_checksums</span></button>
+              <button class="pipe-btn" data-pipe="5" aria-pressed="false"><span class="pipe-step-num">5</span><strong>WORM &amp; Audit</strong><span>Object Lock + cleanup</span></button>
+            </div>
+            <div class="pipe-detail" aria-live="polite">
+              <div><strong id="pipeDetailTitle">1. Source PostgreSQL 17 Workload</strong><p id="pipeDetailBody">Deterministic sequenced writes commit to PostgreSQL 17 with data checksums enabled and separate PGDATA and PGWAL volumes.</p><p class="mode-note advanced-only" id="pipeDetailEng">Engineer invariant: PGDATA=/pgdata-volume/cluster and POSTGRES_INITDB_WALDIR=/pgwal-volume/wal (0700 mode, child directories avoiding ext4 lost+found).</p></div>
+              <span class="tag" id="pipeDetailTag">SOURCE PLANE</span>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><h2>Recovery flow</h2><p>One run moves through these controlled stages.</p></div><span class="status-label neutral">DESIGN FLOW</span></div>
+            <div class="guide-map">
+              <div class="guide-row"><div class="guide-number">1</div><div><h3>Prepare a known workload</h3><p>A Linux host runs a small API and PostgreSQL 17. The database stores deterministic records with a contiguous sequence and SHA-256 digest.</p><details class="raw advanced-only"><summary>Engineer details</summary><p>PostgreSQL uses separate EBS volumes for <code>PGDATA</code> and <code>PGWAL</code>. The cluster is initialized with data checksums; the <code>pg_wal</code> symlink is verified against the recorded WAL mount path.</p></details></div></div>
+              <div class="guide-row"><div class="guide-number">2</div><div><h3>Capture the recovery point</h3><p>RestoreProof records the workload's committed watermark and creates a multi-volume snapshot set for the database data and WAL volumes.</p><details class="raw advanced-only"><summary>Engineer details</summary><p>The AWS design uses <code>ec2:CreateSnapshots</code> with the boot volume excluded. Step Functions polls asynchronously (<code>WaitForSnapshots</code> → <code>CheckSnapshotStatus</code>) until all members complete.</p></details></div></div>
+              <div class="guide-row"><div class="guide-number">3</div><div><h3>Restore into a cleanroom</h3><p>A known-good validator host receives restored data and WAL volumes. The source operating system is not trusted to validate its own recovery.</p><details class="raw advanced-only"><summary>Engineer details</summary><p>The Packer-baked validator AMI asserts <code>SSM Agent &gt;= 3.3.40.0</code>, resolves Nitro NVMe devices by EBS volume serial metadata, checks mount ownership/mode, verifies the WAL symlink and starts pinned PostgreSQL 17.</p></details></div></div>
+              <div class="guide-row"><div class="guide-number">4</div><div><h3>Check the database and application</h3><p>The validator allows PostgreSQL recovery to finish, compares the recovered watermark with the expected committed watermark, verifies offline checksums and checks the workload.</p><details class="raw advanced-only"><summary>Engineer details</summary><p><code>restoreproof_validate.sh</code> performs a graceful stop, verifies <code>LC_ALL=C pg_controldata</code> is <code>shut down</code>, runs <code>pg_checksums --check</code>, offloads verbose logs to S3 and returns compact JSON (&lt;24 KB) to SSM.</p></details></div></div>
+              <div class="guide-row"><div class="guide-number">5</div><div><h3>Preserve evidence and clean up</h3><p>The run records what happened, preserves its evidence bundle and removes temporary compute, network and storage resources.</p><details class="raw advanced-only"><summary>Engineer details</summary><p>The long-lived evidence bucket uses a separate Terraform state, S3 Object Lock (<code>GOVERNANCE</code>), explicit retention-bypass Deny and <code>aws:PrincipalArn</code> VPCE restriction. Cleanup runs on both success and failure paths, backed by a dedicated-role Orphan Reaper and <code>teardown_audit.py --live</code>.</p></details></div></div>
+            </div>
+          </div>
+          <div class="section-head"><div><div class="section-kicker">What this console is</div><h2>A viewer, not a control plane</h2></div></div>
+          <div class="grid three">
+            <article class="card"><h3>It reads evidence</h3><p class="subtle text-small">You select JSON artifacts from your own machine. The browser parses them and calculates simple, transparent checks.</p></article>
+            <article class="card"><h3>It explains evidence</h3><p class="subtle text-small">Beginner mode translates technical fields. Engineer mode exposes identifiers, hashes, status fields and raw payloads.</p></article>
+            <article class="card"><h3>It does not operate AWS</h3><p class="subtle text-small">There are no buttons to create snapshots, launch instances, start Step Functions or delete resources.</p></article>
+          </div>
+        </section>
+
+        <!-- COMPLIANCE & BENCHMARK -->
+        <section class="page" id="page-compliance" aria-labelledby="complianceTitle">
+          <div class="eyebrow">Industry benchmark &amp; audit readiness</div>
+          <h1 id="complianceTitle">Built for real audits and real EC2 Nitro traps.</h1>
+          <p class="lede">See how RestoreProof compares against native AWS Backup Restore Testing, how its controls map to SOC 2, ISO 27001:2022, NIST CSF 2.0, MITRE T1490 and India RBI guidelines, and which 6 AWS/PostgreSQL 17 failure modes it explicitly neutralises.</p>
+
+          <div class="section-head">
+            <div><div class="section-kicker">Architecture trade-off (ADR-001)</div><h2>RestoreProof vs. Native AWS Backup Restore Testing</h2><p>Why a custom cleanroom exists for self-managed PostgreSQL 17 on EC2—and when to switch.</p></div>
+            <span class="tag">ARCHITECTURE</span>
+          </div>
+          <div class="table-wrap">
+            <table class="audit-table">
+              <thead><tr><th>Dimension</th><th>Native AWS Backup Restore Testing</th><th>RestoreProof v2.0 Cleanroom</th></tr></thead>
+              <tbody>
+                <tr><td><strong>PGDATA + PGWAL Coordination</strong></td><td>Restores single recovery points; does not coordinate PG17 mount ordering or <code>pg_wal</code> symlink</td><td>Pairs <code>ec2:CreateSnapshots</code> multi-volume set, resolves Nitro NVMe serials, checks mounts</td></tr>
+                <tr><td><strong>WAL Replay &amp; Block Integrity</strong></td><td>Confirms <code>StartRestoreJob</code> API completion only; no block-level check</td><td>Polls <code>pg_is_in_recovery() == false</code>, clean shutdown, offline <code>pg_checksums --check</code></td></tr>
+                <tr><td><strong>Logical &amp; Semantic Proof</strong></td><td>Requires custom EventBridge + Lambda + VPC runner anyway</td><td>Deterministic watermark + chain SHA-256 + optional <code>amcheck</code> (<code>bt_index_check</code> / <code>verify_heapam</code>)</td></tr>
+                <tr><td><strong>Pricing Model</strong></td><td>Per-recovery-point evaluation surcharge plus restored volume runtime</td><td>No per-evaluation surcharge; ephemeral compute and storage only</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><strong>Revisit trigger:</strong> Adopt native AWS Backup Restore Testing alongside RestoreProof if migrating to managed Amazon RDS/Aurora PostgreSQL, scaling beyond 30 heterogeneous AWS service types, or adopting AWS Backup Logically Air-Gapped Vaults.</div>
+
+          <div class="section-head">
+            <div><div class="section-kicker">Audit &amp; threat framework mapping</div><h2>Compliance &amp; MITRE ATT&amp;CK Matrix</h2><p>Direct mapping of RestoreProof controls with honest production upgrade caveats.</p></div>
+            <span class="tag">STANDARDS</span>
+          </div>
+          <div class="table-wrap">
+            <table class="audit-table">
+              <thead><tr><th>Framework / Clause</th><th>RestoreProof Control</th><th>Honest Auditor Caveat / Prod Upgrade</th></tr></thead>
+              <tbody>
+                <tr><td><strong>SOC 2 · CC9.1 &amp; A1.3</strong></td><td>Automated isolated cleanroom recovery, WAL replay, <code>pg_checksums</code>, measured RTO</td><td>Tabletop exercises fail technical A1.3; run live drill inside the Type 2 audit window</td></tr>
+                <tr><td><strong>ISO 27001:2022 · A.8.13 &amp; A.5.30</strong></td><td>Reproducible cleanroom IaC + Packer AMI + S3 Object Lock WORM vault</td><td>Move production vault from <code>GOVERNANCE</code> to <code>COMPLIANCE</code> mode in a separate AWS account</td></tr>
+                <tr><td><strong>NIST CSF 2.0 · PR.DS-11 &amp; RC.RP-03</strong></td><td>Pre-restoration backup integrity verification (<code>pg_checksums</code> + <code>verify_evidence.py</code>)</td><td>Directly satisfies RC.RP-03 integrity verification before trusting restored assets</td></tr>
+                <tr><td><strong>MITRE ATT&amp;CK · T1490</strong></td><td>Separate Terraform states + explicit Deny on <code>s3:BypassGovernanceRetention</code></td><td>Add AWS Organizations SCP denying <code>ec2:DeleteSnapshot</code> &amp; retention bypass in prod</td></tr>
+                <tr><td><strong>India RBI Master Direction (id=12562)</strong></td><td>Clause 21 (RTO/RPO metrics) &amp; Clauses 27–29 (Cyber Recovery &amp; DR assurance)</td><td>Confirm entity-tier drill cadence directly against current RBI circular</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="section-head">
+            <div><div class="section-kicker">Production engineering hardening</div><h2>Six Verified EC2 Nitro, EBS &amp; PostgreSQL 17 Traps</h2><p>Real-world failure modes documented in our research and handled in code.</p></div>
+          </div>
+          <div class="grid three">
+            <article class="card"><div class="flow-number">01</div><h3>XFS Duplicate UUID Mount</h3><p class="subtle text-small">Cloning an XFS EBS snapshot onto a host with the source volume fails with misleading <code>bad superblock</code>. Fixed via <code>mount -t xfs -o nouuid</code> fallback during cleanroom mount.</p></article>
+            <article class="card"><div class="flow-number">02</div><h3>t4g.small EBS Lazy-Load</h3><p class="subtle text-small"><code>pg_checksums</code> reads 100% of allocated blocks, exhausting <code>t4g.small</code> 2,085 Mbps burst down to 174 Mbps (21.75 MB/s) baseline. Documented <code>VolumeInitializationRate</code> (100–300 MiB/s) for large DBs.</p></article>
+            <article class="card"><div class="flow-number">03</div><h3>ext4 lost+found in PGDATA</h3><p class="subtle text-small">Mounting <code>ext4</code> directly at <code>PGDATA</code> creates root-owned <code>lost+found</code> that breaks <code>initdb</code>. Enforced child dirs (<code>/pgdata-volume/cluster</code>, <code>/pgwal-volume/wal</code>).</p></article>
+            <article class="card"><div class="flow-number">04</div><h3>CreateSnapshots vs fsfreeze</h3><p class="subtle text-small">Unquiesced EBS snapshots boot in <code>in production</code> state. Validator polls <code>pg_is_in_recovery() == false</code>, shuts down cleanly, then verifies <code>pg_checksums</code>—avoiding <code>fsfreeze</code> hangs.</p></article>
+            <article class="card"><div class="flow-number">05</div><h3>SSM Agent &ge; 3.3.40.0</h3><p class="subtle text-small">SSM Agent &ge; 3.3.40.0 prefers <code>ssmmessages</code> over legacy <code>ec2messages</code>. Packer enforces the version floor, eliminating a 3rd billable VPC Interface Endpoint.</p></article>
+            <article class="card"><div class="flow-number">06</div><h3>Private-VPC NTP &amp; DNS</h3><p class="subtle text-small">No IGW/NAT means public NTP and <code>dnf</code> hang. Uses Amazon Time Sync (<code>169.254.169.123</code>), VPC Private DNS, and pre-baked Packer AMIs.</p></article>
+          </div>
+        </section>
+
+        <!-- RUNBOOK -->
+        <section class="page" id="page-runbook" aria-labelledby="runbookTitle">
+          <div class="eyebrow">Local operator guide</div>
+          <h1 id="runbookTitle">Run the proof on your computer.</h1>
+          <p class="lede">Start with local Python checks, then use Docker Desktop for real PostgreSQL startup and recovery. These commands do not call AWS.</p>
+          <div class="notice warning"><div class="notice-icon">!</div><div><strong>Before you start</strong><p>Use Docker Desktop with Compose v2 and Python 3.12+. Set unique local-only passwords in <span class="path">.env</span>. Never place AWS credentials or customer data in this local harness.</p></div></div>
+          <div class="panel">
+            <div class="panel-head"><div><h2>Step 1 · Check your computer</h2><p>Run from the RestoreProof repository root.</p></div><span class="tag">LOCAL · NO AWS</span></div>
+            <div class="command-block"><div class="command-head"><span>PowerShell</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/preflight.py</code></div>
+            <p class="mode-note">Expected: Python version, Docker CLI and Compose availability are checked. Fix any failed prerequisite before continuing.</p>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><h2>Step 2 · Start the source workload</h2><p>This creates local Docker containers and volumes on your computer.</p></div><span class="tag">LOCAL CONTAINERS</span></div>
+            <div class="command-block"><div class="command-head"><span>PowerShell</span><button class="btn small copy-command">Copy command</button></div><code>docker compose up -d --build --wait db api</code></div>
+            <div class="command-block"><div class="command-head"><span>Verify mount contract</span><button class="btn small copy-command">Copy command</button></div><code>docker compose exec -T db /usr/local/bin/check_restoreproof_mounts.sh</code></div>
+            <p class="mode-note">Expected: PostgreSQL is healthy, the API is healthy, and the separate PGDATA/PGWAL directories, owner, permissions and WAL symlink satisfy the contract.</p>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><h2>Step 3 · Run the recovery scenarios</h2><p>Run each scenario separately and keep its JSON output.</p></div><span class="tag">LOCAL WAL RECOVERY</span></div>
+            <div class="command-block"><div class="command-head"><span>Graceful stop and recovery</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/run_scenario.py graceful</code></div>
+            <div class="command-block"><div class="command-head"><span>Forced crash and WAL replay</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/run_scenario.py crash --crash-after-seconds 3</code></div>
+            <div class="command-block"><div class="command-head"><span>Optional offline data-page checksum verification</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/pg_checksums.py db</code></div>
+            <p class="mode-note">Expected: each scenario writes a result JSON file in <span class="path">artifacts/</span>. A crash scenario should only count as successful if PostgreSQL recovers and the acknowledged watermark is present.</p>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><h2>Step 4 · Run the Python tests</h2><p>These tests cover the repository's local contracts, AWS control-plane builders and static console UI with no AWS calls.</p></div><span class="tag">NO DOCKER REQUIRED FOR UNIT TESTS</span></div>
+            <div class="command-block"><div class="command-head"><span>PowerShell</span><button class="btn small copy-command">Copy command</button></div><code>py -m unittest discover -s tests -p "test_*.py" -v</code></div>
+            <div class="command-block"><div class="command-head"><span>Verify synthetic 3-link evidence chain (exit 0)</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/verify_evidence.py fixtures/synthetic_scenarios/01_synthetic_pass.json fixtures/synthetic_scenarios/02_synthetic_watermark_regression.json fixtures/synthetic_scenarios/03_synthetic_checksum_corruption.json</code></div>
+            <div class="command-block"><div class="command-head"><span>Verify tamper detection on 1-byte mutated fixture (exit 3 · HASH_MISMATCH)</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/verify_evidence.py fixtures/synthetic_scenarios/04_synthetic_tampered_forged_pass.json</code></div>
+            <p class="mode-note">The 3 API integration tests are skipped until <span class="path">RESTOREPROOF_API_URL</span> is set and the Compose API is running. Record skipped tests separately from passed tests.</p>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><h2>Step 5 · Load the generated proof here</h2><p>Return to Evidence runs and select the JSON files in the artifacts folder.</p></div><button class="btn primary" data-go="evidence">Load evidence files →</button></div>
+            <p class="subtle text-small">A useful first selection is <code>graceful-scenario-result.json</code>, <code>crash-scenario-result.json</code>, <code>copied-cluster-state.json</code> and any API verification receipt you saved.</p>
+          </div>
+          <div class="callout warning"><strong>Destructive cleanup:</strong> <code>docker compose --profile restore --profile tools down -v</code> deletes the local source and restored database volumes. Do not run it until you have reviewed and saved the evidence you need. This command does not delete AWS resources—but it permanently deletes the local Docker data volumes.</div>
+          <div class="panel advanced-only">
+            <h2>AWS drill boundary &amp; teardown audit</h2>
+            <p class="subtle text-small">The AWS workflow is separate and manually gated through the <code>aws-ephemeral-drill</code> GitHub Environment. This console cannot approve or initiate it. After any approved AWS session, run the direct-API teardown audit and confirm exit code 0:</p>
+            <div class="command-block"><div class="command-head"><span>Direct-API orphan check (post-destroy)</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/teardown_audit.py --live --region ap-south-1 --project RestoreProof</code></div>
+          </div>
+        </section>
+              <section id="printReport" class="print-only" aria-hidden="true"></section>
+      </main>
+      <footer><strong>RestoreProof</strong> · Recovery assurance, backed by inspectable evidence. <span>Static viewer · No AWS control actions · No analytics or third-party scripts.</span></footer>
+    </div>
+  </div>
+
+  <!-- Guided tour -->
+  <div class="tour-backdrop" id="tourBackdrop" role="presentation" aria-hidden="true">
+    <section class="tour-dialog" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourDescription">
+      <div class="tour-bar"><div class="tour-progress" id="tourProgress"></div></div>
+      <div class="tour-inner">
+        <div class="tour-overline" id="tourOverline">Welcome · 1 of 7</div>
+        <h2 id="tourTitle">Welcome to RestoreProof</h2>
+        <p id="tourDescription"></p>
+        <ul class="tour-points" id="tourPoints"></ul>
+      </div>
+      <div class="tour-footer"><span class="tour-count" id="tourCount">Step 1 of 7</span><div class="tour-actions"><button class="btn quiet" id="tourSkip">Skip tour</button><button class="btn" id="tourBack" disabled>Back</button><button class="btn primary" id="tourNext">Next</button></div></div>
+    </section>
+  </div>
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+
+  <script>
+    (() => {
+      "use strict";
+      const state = { page: "overview", mode: "beginner", artifacts: [], tourIndex: 0, lastFocus: null, auditFilter: "all" };
+      const $ = (id) => document.getElementById(id);
+      const pages = ["overview", "evidence", "checks", "guide", "compliance", "runbook"];
+
+      const tourSteps = [
+        { page: "overview", overline: "Welcome · 1 of 7", title: "Welcome to RestoreProof", description: "RestoreProof is a recovery assurance system. It does not stop at showing that a backup exists—it verifies whether PostgreSQL 17 can come back with its committed data intact and zero orphaned resources.", points: ["This console explains and inspects evidence.", "It never starts or changes AWS resources.", "Switch between Beginner and Engineer modes at any time."] },
+        { page: "overview", overline: "The overview · 2 of 7", title: "Start with an honest empty state", description: "The overview shows only the evidence you have loaded. When the workspace is empty, it says AWAITING EVIDENCE instead of inventing a passing score.", points: ["Evidence files count the JSON files you selected.", "The watermark is the highest continuous committed transaction found.", "RTO appears only when a supplied artifact contains a measured duration."] },
+        { page: "evidence", overline: "Evidence runs · 3 of 7", title: "Load evidence from your artifacts folder", description: "After running a local scenario or an approved drill, open Evidence runs and choose its JSON result files. They are read locally by your browser and are never uploaded.", points: ["Select multiple JSON files at once.", "Synthetic demo fixtures are explicitly labelled SYNTHETIC FIXTURE.", "Unknown files stay visible as unclassified; the viewer never guesses."] },
+        { page: "checks", overline: "Verification · 4 of 7", title: "Read the checks, not just the colour", description: "A pass applies only to the check named on the screen. Both local scenario results and AWS manifests are checked for internal consistency—including forged PASS verdicts.", points: ["Integrity or checksum mismatch is always a failure.", "RTO and RPO need explicit measurement boundaries.", "A local Docker pass does not prove AWS EBS multi-volume snapshot semantics."] },
+        { page: "guide", overline: "How it works · 5 of 7", title: "Understand the cleanroom lifecycle", description: "RestoreProof isolates its immutable evidence vault from its temporary validation environment so the source host never grades its own recovery.", points: ["Separate PGDATA and PGWAL volumes are restored and verified.", "PostgreSQL completes WAL recovery before watermark and checksum checks.", "Temporary resources are torn down and audited after each run."] },
+        { page: "compliance", overline: "Compliance · 6 of 7", title: "Standards and resilience alignment", description: "Review how RestoreProof maps to SOC 2, ISO 27001:2022, NIST CSF 2.0, MITRE ATT&CK T1490, and how it compares to native AWS Backup Restore Testing.", points: ["Proves pre-restoration integrity (NIST RC.RP-03).", "Documents real PostgreSQL 17 and EC2 Nitro recovery safeguards.", "Clearly states where production controls such as COMPLIANCE lock apply."] },
+        { page: "runbook", overline: "Runbook · 7 of 7", title: "Run your first local proof", description: "The Runbook gives you the exact local commands in order: preflight, Docker Compose, graceful and crash scenarios, offline checksums, tamper verification and evidence import.", points: ["Docker Desktop with Compose v2 is required for live recovery tests.", "Python unit and tamper-verifier tests run locally with zero AWS calls.", "Keep local volumes until you have reviewed and saved your JSON artifacts."] }
+      ];
+
+
+
+      function escapeHtml(value) {
+        return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+      }
+      function humanBytes(bytes) {
+        if (!Number.isFinite(bytes)) return "Unknown size";
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024*1024) return `${(bytes/1024).toFixed(1)} KB`;
+        return `${(bytes/1024/1024).toFixed(2)} MB`;
+      }
+      function canonicalStringify(value) {
+        if (value === null || typeof value !== "object") return JSON.stringify(value);
+        if (Array.isArray(value)) return "[" + value.map(canonicalStringify).join(",") + "]";
+        const keys = Object.keys(value).sort();
+        return "{" + keys.map(k => JSON.stringify(k) + ":" + canonicalStringify(value[k])).join(",") + "}";
+      }
+      async function computeBrowserSha256(data) {
+        if (!window.crypto || !window.crypto.subtle) return null;
+        const stripped = {};
+        for (const k of Object.keys(data)) {
+          if (k === "evidence_sha256" || k === "manifest_sha256" || k === "signature") continue;
+          stripped[k] = data[k];
+        }
+        const bytes = new TextEncoder().encode(canonicalStringify(stripped));
+        const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+        return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+      }
+      async function verifyArtifactHash(artifact) {
+        const d = artifact.data;
+        if (!d || typeof d !== "object" || Array.isArray(d)) return;
+        const declared = d.evidence_sha256 || d.manifest_sha256;
+        if (typeof declared !== "string" || !/^[0-9a-f]{64}$/i.test(declared)) return;
+        const computed = await computeBrowserSha256(d);
+        if (!computed) return;
+        const match = computed.toLowerCase() === declared.toLowerCase();
+        artifact.cryptoHash = { declared, computed, match };
+        if (!match) {
+          artifact.classification.status = "REPORTED_FAIL";
+          artifact.classification.hashMismatch = true;
+          artifact.classification.reason = "CRYPTO SHA-256 MISMATCH (TAMPERED): browser Web Crypto digest does not match declared manifest hash.";
+        }
+      }
+      function shortHash(hash) { return typeof hash === "string" && hash.length > 18 ? `${hash.slice(0,10)}…${hash.slice(-6)}` : (hash || "Not supplied"); }
+      function notify(message) {
+        const node = document.createElement("div"); node.className = "toast"; node.textContent = message; $("toastRegion").appendChild(node);
+        window.setTimeout(() => node.remove(), 3600);
+      }
+      function navigate(page) {
+        if (!pages.includes(page)) return;
+        state.page = page;
+        document.querySelectorAll(".page").forEach(section => section.classList.toggle("active", section.id === `page-${page}`));
+        document.querySelectorAll(".nav-item").forEach(button => {
+          if (button.dataset.page === page) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
+        });
+        const label = document.querySelector(`.nav-item[data-page="${page}"]`);
+        $("crumbLabel").textContent = label ? label.textContent.trim() : page;
+        $("sidebar").classList.remove("open");
+        window.scrollTo({top:0, behavior:"smooth"});
+      }
+      function setMode(mode) {
+        state.mode = mode;
+        document.body.classList.toggle("engineer-mode", mode === "engineer");
+        $("beginnerMode").setAttribute("aria-pressed", mode === "beginner" ? "true" : "false");
+        $("engineerMode").setAttribute("aria-pressed", mode === "engineer" ? "true" : "false");
+        try { localStorage.setItem("restoreproof-console-mode", mode); } catch (_) { /* optional preference */ }
+        notify(mode === "beginner" ? "Guided view enabled" : "Engineer details enabled");
+      }
+      function classifyArtifact(name, data) {
+        if (!data || typeof data !== "object" || Array.isArray(data)) return {type:"Unsupported JSON", source:"UNKNOWN", status:"UNKNOWN", reason:"The top-level JSON value is not an object."};
+        if (data.schema_version === "restoreproof.evidence.v1" && data.checks && typeof data.checks === "object") {
+          const ch = data.checks;
+          const isSynth = data.execution_mode === "synthetic_fixture" || data.not_a_live_run === true;
+          const isStrictNum = v => typeof v === "number" && Number.isFinite(v); const checksOk = ch.pg_is_in_recovery_final === false && ch.cluster_state_post_shutdown === "shut down" && ch.data_page_checksum_version === 1 && ch.pg_checksums_exit_code === 0 && ch.pg_checksums_bad_checksums === 0 && ch.amcheck_bt_errors === 0 && ch.amcheck_heapam_rows === 0 && isStrictNum(ch.watermark_recovered_seq) && isStrictNum(ch.watermark_expected_seq) && ch.watermark_recovered_seq >= ch.watermark_expected_seq && Array.isArray(ch.orphan_aws_resources) && ch.orphan_aws_resources.length === 0;
+          const forgedPass = String(data.verdict || "").toUpperCase() === "PASS" && !checksOk;
+          const pass = String(data.verdict || "").toUpperCase() === "PASS" && checksOk;
+          return {
+            type: "RestoreProof v1 evidence manifest",
+            source: isSynth ? "SYNTHETIC FIXTURE" : "AWS-CLAIMED",
+            status: forgedPass ? "REPORTED_FAIL" : pass ? "REPORTED_PASS" : "REPORTED_FAIL",
+            forgedPass,
+            reason: forgedPass
+              ? "FORGED VERDICT DETECTED: file declares PASS while embedded PG17/checksum/watermark/orphan checks failed. Run scripts/verify_evidence.py for full SHA-256 tamper audit."
+              : isSynth
+                ? "Synthetic demo fixture (NOT a live AWS drill). Values are file-reported and clearly tagged synthetic_fixture."
+                : "Recognised v1 manifest schema. Verify SHA-256 and chain integrity with scripts/verify_evidence.py.",
+            evidenceLevel: isSynth ? "Synthetic fixture" : "Manifest v1"
+          };
+        }
+        if (String(data.schema_version || "").startsWith("restoreproof-evidence/")) {
+          const isStrictNum = v => typeof v === "number" && Number.isFinite(v);
+          const cleanSet = new Set(["CLEAN","CLEANED","CLEANUP_COMPLETE","CLEANUP_SUCCESS","CLEANUP_SUCCEEDED","VERIFIED_ZERO_ORPHANS","VERIFIED_CLEAN","PASS","SUCCEEDED","COMPLETE","COMPLETED"]);
+          const cleanupOk = data.cleanup_status === undefined ? false : cleanSet.has(String(data.cleanup_status).toUpperCase());
+          const wmOk = isStrictNum(data.recovered_watermark) && isStrictNum(data.expected_watermark) && data.recovered_watermark >= data.expected_watermark;
+          const pass = data.verdict === "PASS" && wmOk && String(data.checksum_status).toUpperCase() === "PASS" && cleanupOk;
+          const failed = data.verdict === "FAIL" || data.verdict === "INTEGRITY_MISMATCH" || (data.checksum_status !== undefined && String(data.checksum_status).toUpperCase() !== "PASS") || (isStrictNum(data.recovered_watermark) && isStrictNum(data.expected_watermark) && data.recovered_watermark < data.expected_watermark) || (data.cleanup_status !== undefined && !cleanupOk);
+          return {type:"RestoreProof AWS manifest format", source:"AWS-CLAIMED", status:pass ? "REPORTED_PASS" : failed ? "REPORTED_FAIL" : "REVIEW", reason:"Recognised legacy manifest schema. Its contents are file-reported and are not authenticated by this static viewer.", evidenceLevel:"Manifest format"};
+        }
+        if (typeof data.scenario === "string" && "recovered_watermark" in data && "expected_acknowledged_sequence" in data) {
+          const pass = data.integrity === "INTEGRITY_OK" && Number(data.recovered_watermark) >= Number(data.expected_acknowledged_sequence);
+          return {type:`Local ${data.scenario} recovery result`, source:"LOCAL FILE", status:pass ? "REPORTED_PASS" : "REPORTED_FAIL", reason:"Scenario result with expected and recovered committed watermarks. Values are reported by the selected file, not cryptographically authenticated by this viewer.", evidenceLevel:"Local Docker"};
+        }
+        if (data.integrity && "highest_contiguous_sequence" in data && "chain_sha256" in data) {
+          const pass = data.integrity === "INTEGRITY_OK";
+          return {type:"API integrity receipt", source:"LOCAL FILE", status:pass ? "REPORTED_PASS" : "REPORTED_FAIL", reason:"Workload API verification receipt. Values are reported by the selected file, not cryptographically authenticated by this viewer.", evidenceLevel:"Local Docker"};
+        }
+        if ("cluster_state" in data && "expected_cluster_state" in data) {
+          const pass = data.cluster_state === data.expected_cluster_state;
+          return {type:"Pre-recovery cluster-state record", source:"LOCAL FILE", status:pass ? "REPORTED_PASS" : "REPORTED_FAIL", reason:"Checks the copied cluster state against the scenario's expected state. Values are reported by the selected file.", evidenceLevel:"Local Docker"};
+        }
+        if ("highest_contiguous_sequence" in data && ("batch_id" in data || "requested_count" in data)) {
+          return {type:"Workload acknowledgement receipt", source:"LOCAL FILE", status:"INFO", reason:"Records a committed-write watermark; not a complete recovery result.", evidenceLevel:"Local workload"};
+        }
+        return {type:"Unclassified JSON", source:"UNKNOWN", status:"REVIEW", reason:"The viewer does not recognise this JSON schema. Inspect the raw payload before drawing a conclusion."};
+      }
+      function artifactFacts(artifact) {
+        const d = artifact.data, c = artifact.classification, facts = [];
+        if ("scenario" in d) facts.push(["Scenario", d.scenario]);
+        if (d.run_id) facts.push(["Run ID", d.run_id]);
+        if ("expected_acknowledged_sequence" in d) facts.push(["Expected", d.expected_acknowledged_sequence]);
+        if ("expected_watermark" in d) facts.push(["Expected", d.expected_watermark]);
+        if ("recovered_watermark" in d) facts.push(["Recovered", d.recovered_watermark]);
+        if ("highest_contiguous_sequence" in d) facts.push(["Watermark", d.highest_contiguous_sequence]);
+        if ("rto_seconds" in d) facts.push(["RTO", `${d.rto_seconds} sec`]);
+        if (d.integrity) facts.push(["Integrity", d.integrity]);
+        if (d.checksum_status) facts.push(["Checksums", d.checksum_status]);
+        if (d.cleanup_status) facts.push(["Cleanup", d.cleanup_status]);
+        if (d.snapshot_mode) facts.push(["Snapshot mode", d.snapshot_mode]);
+        if (d.cluster_state) facts.push(["Cluster state", d.cluster_state]);
+        if (d.chain_sha256) facts.push(["Chain SHA-256", shortHash(d.chain_sha256)]);
+        if (d.manifest_sha256) facts.push(["Manifest SHA-256", shortHash(d.manifest_sha256)]);
+        if (!facts.length) facts.push(["Classification", c.type]);
+        return facts;
+      }
+      function statusClass(status) { return status === "PASS" || status === "REPORTED_PASS" ? "pass" : status === "FAIL" || status === "REPORTED_FAIL" ? "fail" : status === "REVIEW" ? "warn" : "neutral"; }
+      function statusText(status) { return status === "REPORTED_PASS" ? "FILE REPORTS PASS" : status === "REPORTED_FAIL" ? "FILE REPORTS FAILURE" : status; }
+      function renderArtifact(artifact, index) {
+        const c = artifact.classification;
+        const facts = artifactFacts(artifact).map(([k,v]) => `<span class="value-chip"><strong>${escapeHtml(k)}:</strong> ${escapeHtml(v)}</span>`).join("");
+        const cryptoBadge = artifact.cryptoHash
+          ? (artifact.cryptoHash.match
+              ? `<span class="status-label pass">SHA-256 MATCH</span>`
+              : `<span class="status-label fail">SHA-256 TAMPERED</span>`)
+          : "";
+        const tamperBtn = artifact.cryptoHash && artifact.cryptoHash.match
+          ? `<button class="btn small tamper-test" data-tamper-idx="${index}" type="button">Simulate 1-byte tamper</button>`
+          : "";
+        if (artifact.kind === "pdf") {
+          const openLink = artifact.pdfUrl ? `<a class="btn small" href="${artifact.pdfUrl}" target="_blank" rel="noopener">Open PDF in tab</a>` : "";
+          return `<article class="artifact">
+            <div class="artifact-top"><div class="artifact-name"><div class="file-mark">PDF</div><div><strong>${escapeHtml(artifact.name)}</strong><p>${escapeHtml(c.type)} · ${escapeHtml(humanBytes(artifact.size))} · ${escapeHtml(c.source)} source</p></div></div>
+            <div class="artifact-meta"><span class="status-label neutral">PDF SHA-256</span><span class="status-label ${statusClass(c.status)}">${escapeHtml(statusText(c.status))}</span><span class="tag">${escapeHtml(c.evidenceLevel || "PDF")}</span></div></div>
+            <div class="artifact-body"><div class="subtle text-small">${escapeHtml(c.reason)}</div><div class="artifact-values" style="margin-top:9px"><span class="value-chip"><strong>File SHA-256:</strong> ${escapeHtml(shortHash(artifact.fileSha256))}</span>${openLink}</div>
+              ${artifact.pdfUrl ? `<details class="raw"><summary>Preview PDF document</summary><iframe class="pdf-frame" src="${artifact.pdfUrl}" title="${escapeHtml(artifact.name)}"></iframe></details>` : ""}
+            </div></article>`;
+        }
+        return `<article class="artifact">
+          <div class="artifact-top"><div class="artifact-name"><div class="file-mark">JSON</div><div><strong>${escapeHtml(artifact.name)}</strong><p>${escapeHtml(c.type)} · ${escapeHtml(humanBytes(artifact.size))} · ${escapeHtml(c.source)} source</p></div></div>
+          <div class="artifact-meta">${cryptoBadge}<span class="status-label ${statusClass(c.status)}">${escapeHtml(statusText(c.status))}</span><span class="tag">${escapeHtml(c.evidenceLevel || "UNCLASSIFIED")}</span></div></div>
+          <div class="artifact-body"><div class="subtle text-small">${escapeHtml(c.reason)}</div><div class="artifact-values" style="margin-top:9px">${facts}${tamperBtn}</div>
+            <details class="raw"><summary>Inspect original JSON</summary><pre class="json">${escapeHtml(JSON.stringify(artifact.data,null,2))}</pre></details>
+          </div></article>`;
+      }
+      function renderArtifacts() {
+        const target = $("artifactList");
+        $("artifactCountText").textContent = `${state.artifacts.length} file${state.artifacts.length === 1 ? "" : "s"} loaded into this browser.`;
+        if (!state.artifacts.length) {
+          target.innerHTML = `<div class="empty"><div class="empty-mark">▤</div><h3>Your evidence list is empty</h3><p>After a run, select its JSON result files from the <span class="path">artifacts/</span> folder. Each file will be classified and explained here.</p></div>`;
+          $("exportSummary").disabled = true;
+          $("exportPdfReport").disabled = true;
+          $("copyVerifyCmd").disabled = true;
+        } else {
+          target.innerHTML = state.artifacts.map(renderArtifact).join("");
+          $("exportSummary").disabled = false;
+          $("exportPdfReport").disabled = false;
+          $("copyVerifyCmd").disabled = !state.artifacts.some(a => a.kind !== "pdf");
+        }
+        renderOverview(); renderChecks();
+      }
+      function allClassifications() { return state.artifacts.map(a => a.classification); }
+      function firstValue(key) { const found = state.artifacts.find(a => a.data && a.data[key] !== undefined); return found ? found.data[key] : null; }
+      function renderOverview() {
+        const count = state.artifacts.length;
+        $("metricFiles").textContent = String(count);
+        const scenarios = state.artifacts.filter(a => typeof a.data.scenario === "string");
+        $("metricScenarios").textContent = scenarios.length ? `${scenarios.length} loaded` : "—";
+        const watermark = firstValue("recovered_watermark") ?? firstValue("highest_contiguous_sequence");
+        $("metricWatermark").textContent = watermark === null ? "—" : Number(watermark).toLocaleString();
+        const integrity = firstValue("integrity");
+        const verdict = firstValue("verdict");
+        const integrityLabel = integrity || (verdict ? `FILE REPORTS ${verdict}` : null);
+        $("metricIntegrity").textContent = integrityLabel || "Not checked";
+        $("metricIntegrity").style.fontSize = integrityLabel && String(integrityLabel).length > 12 ? "1rem" : "1.52rem";
+        $("noEvidenceNotice").hidden = count > 0;
+        $("evidenceLoadedNotice").hidden = count === 0;
+        const cls = allClassifications();
+        const failures = cls.some(c => c.status === "FAIL" || c.status === "REPORTED_FAIL");
+        const passes = cls.some(c => c.status === "PASS" || c.status === "REPORTED_PASS");
+        const status = count === 0 ? ["AWAITING EVIDENCE","neutral"] : failures ? ["FAILURE REPORTED","fail"] : passes ? ["RESULTS LOADED","pass"] : ["REVIEW REQUIRED","warn"];
+        $("workspaceStatus").className = `status-label ${status[1]}`; $("workspaceStatus").textContent = status[0];
+      }
+      function _b64ToBytes(b64) {
+        if (typeof b64 !== "string" || !/^[A-Za-z0-9+/=\s]+$/.test(b64.trim())) {
+          throw new Error("malformed_base64");
+        }
+        const clean = b64.replace(/\s+/g, "");
+        if (typeof atob === "function") {
+          const bin = atob(clean);
+          const out = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+          return out;
+        }
+        return new Uint8Array(Buffer.from(clean, "base64"));
+      }
+
+      async function _sha256BytesHex(bytes) {
+        const subtle = (typeof crypto !== "undefined" && crypto.subtle) ? crypto.subtle : null;
+        if (!subtle) throw new Error("web_crypto_unavailable");
+        const buf = await subtle.digest("SHA-256", bytes);
+        return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+      }
+
+      async function verifyDetachedEd25519Signature(manifestObj, sigDoc, trustedKeys, rawSigText) {
+        const errors = [];
+        if (typeof rawSigText === "string" && hasDuplicateJsonKeys(rawSigText)) {
+          return {
+            hash_verified: false,
+            signature_verified: false,
+            signer_trusted: false,
+            aws_origin_established: false,
+            errors: ["duplicate_key_in_signature_metadata"],
+          };
+        }
+        const subtle = (typeof crypto !== "undefined" && crypto.subtle) ? crypto.subtle : null;
+        if (!subtle) {
+          return {
+            hash_verified: false,
+            signature_verified: false,
+            signer_trusted: false,
+            aws_origin_established: false,
+            errors: ["web_crypto_unavailable"],
+          };
+        }
+        const canonicalStr = canonicalStringify(manifestObj);
+        const canonicalBytes = new TextEncoder().encode(canonicalStr);
+        const actualDigest = await _sha256BytesHex(canonicalBytes);
+        const hashVerified = Boolean(sigDoc && sigDoc.manifest_sha256 && actualDigest === sigDoc.manifest_sha256);
+        if (!hashVerified) errors.push("manifest_sha256_mismatch");
+        if (!sigDoc || sigDoc.algorithm !== "Ed25519") errors.push("unsupported_algorithm");
+
+        const allowlist = Array.isArray(trustedKeys) ? trustedKeys : [];
+        const matched = allowlist.find((k) => k && k.key_id === (sigDoc && sigDoc.key_id));
+        let signatureVerified = false;
+        let signerTrusted = false;
+
+        if (!matched) {
+          errors.push("untrusted_or_unknown_key_id");
+          if (sigDoc && sigDoc.untrusted_public_key_spki_b64 && sigDoc.signature_b64) {
+            try {
+              const spki = _b64ToBytes(sigDoc.untrusted_public_key_spki_b64);
+              const sigBytes = _b64ToBytes(sigDoc.signature_b64);
+              const key = await subtle.importKey("spki", spki, { name: "Ed25519" }, false, ["verify"]);
+              const ok = await subtle.verify({ name: "Ed25519" }, key, sigBytes, canonicalBytes);
+              signatureVerified = Boolean(ok && hashVerified);
+            } catch (_e) {
+              signatureVerified = false;
+            }
+          }
+        } else {
+          if (matched.revoked) errors.push("key_revoked");
+          try {
+            const spki = _b64ToBytes(matched.public_key_spki_b64);
+            const sigBytes = _b64ToBytes(sigDoc.signature_b64);
+            const key = await subtle.importKey("spki", spki, { name: "Ed25519" }, false, ["verify"]);
+            const ok = await subtle.verify({ name: "Ed25519" }, key, sigBytes, canonicalBytes);
+            signatureVerified = Boolean(ok && hashVerified);
+            if (!signatureVerified) errors.push("invalid_ed25519_signature");
+            if (signatureVerified && !matched.revoked) signerTrusted = true;
+          } catch (err) {
+            errors.push("malformed_key_or_signature:" + String(err && err.message || err));
+            signatureVerified = false;
+            signerTrusted = false;
+          }
+        }
+        return {
+          hash_verified: hashVerified,
+          signature_verified: signatureVerified,
+          signer_trusted: signerTrusted,
+          signer_class: (sigDoc && sigDoc.signer_class) || "unknown",
+          aws_origin_established: false,
+          errors,
+        };
+      }
+
+      function verifyHashChain(artifacts) {
+        const v1 = artifacts.filter(a => a && a.data && a.data.schema_version === "restoreproof.evidence.v1" && typeof a.data.evidence_sha256 === "string");
+        if (v1.length < 2) return null;
+        const GENESIS = "0".repeat(64);
+        const HEX64 = /^[0-9a-f]{64}$/i;
+        const broken = [];
+        const seenRunIds = new Set();
+        const seenHashes = new Set();
+        const seenSeqs = new Set();
+        const parentUsage = new Map();
+        const nodes = [];
+        for (const a of v1) {
+          const d = a.data;
+          const label = a.name || d.run_id || "manifest";
+          const runId = d.run_id;
+          const seq = d.sequence_no;
+          const evHash = String(d.evidence_sha256 || "").toLowerCase();
+          const prevRaw = d.prev_evidence_sha256 ?? d.previous_evidence_sha256;
+          const prevHash = typeof prevRaw === "string" ? prevRaw.toLowerCase() : "";
+          if (typeof runId !== "string" || !runId.trim()) {
+            broken.push(`${label}: missing run_id`);
+          } else if (seenRunIds.has(runId)) {
+            broken.push(`Duplicate run_id in chain: ${runId}`);
+          } else {
+            seenRunIds.add(runId);
+          }
+          if (typeof seq !== "number" || !Number.isInteger(seq) || seq < 1) {
+            broken.push(`${label}: sequence_no must be a positive integer`);
+          } else if (seenSeqs.has(seq)) {
+            broken.push(`Duplicate sequence_no in chain: ${seq}`);
+          } else {
+            seenSeqs.add(seq);
+          }
+          if (!HEX64.test(evHash)) {
+            broken.push(`${label}: invalid evidence_sha256`);
+          } else if (seenHashes.has(evHash)) {
+            broken.push(`Duplicate evidence_sha256 in chain: ${shortHash(evHash)}`);
+          } else {
+            seenHashes.add(evHash);
+          }
+          if (!HEX64.test(prevHash)) {
+            broken.push(`${label}: missing or invalid prev_evidence_sha256`);
+          } else {
+            if (prevHash === evHash) {
+              broken.push(`Self-cycle detected at ${label}`);
+            }
+            if (parentUsage.has(prevHash)) {
+              broken.push(`Fork detected: ${label} and ${parentUsage.get(prevHash)} share parent ${shortHash(prevHash)}`);
+            } else {
+              parentUsage.set(prevHash, label);
+            }
+          }
+          if (typeof seq === "number" && Number.isInteger(seq) && HEX64.test(evHash) && HEX64.test(prevHash)) {
+            nodes.push({ seq, label, evHash, prevHash });
+          }
+        }
+        if (broken.length > 0) {
+          return { total: v1.length, linked: 0, broken, intact: false };
+        }
+        nodes.sort((x, y) => x.seq - y.seq);
+        let expectedPrev = GENESIS;
+        let expectedSeq = 0;
+        let linked = 0;
+        const visited = new Set();
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          if (n.seq <= expectedSeq) {
+            broken.push(`${n.label}: sequence_no ${n.seq} is not strictly increasing`);
+          }
+          if (i === 0 && n.prevHash !== GENESIS) {
+            broken.push(`${n.label}: genesis manifest must reference ${shortHash(GENESIS)}`);
+          } else if (i > 0 && n.prevHash !== expectedPrev) {
+            broken.push(`${n.label}: broken chain link (expected ${shortHash(expectedPrev)}, got ${shortHash(n.prevHash)})`);
+          }
+          if (visited.has(n.evHash)) {
+            broken.push(`Cycle detected at ${n.label}`);
+          }
+          visited.add(n.evHash);
+          if (i > 0 && n.prevHash === expectedPrev) linked++;
+          expectedPrev = n.evHash;
+          expectedSeq = n.seq;
+        }
+        return { total: v1.length, linked, broken, intact: broken.length === 0 && linked === v1.length - 1 };
+      }
+      function renderChecks() {
+        const target = $("checksList");
+        if (!state.artifacts.length) {
+          target.innerHTML = `<div class="empty"><div class="empty-mark">✓</div><h3>No checks to display yet</h3><p>Load a graceful or crash scenario result, an API verification receipt, or an AWS evidence manifest.</p></div>`;
+          $("checkSummary").textContent = "Load an artifact to calculate the checks that can be evaluated.";
+          $("checkStatus").className = "status-label neutral"; $("checkStatus").textContent = "NOT EVALUATED"; return;
+        }
+        const checks = [];
+        for (const a of state.artifacts) {
+          const d = a.data, c = a.classification;
+          if (a.cryptoHash) {
+            checks.push({
+              name: "Browser Web Crypto SHA-256 digest",
+              detail: a.cryptoHash.match
+                ? `Recomputed canonical SHA-256 (${shortHash(a.cryptoHash.computed)}) matches declared manifest hash.`
+                : `TAMPERING DETECTED: recomputed SHA-256 (${shortHash(a.cryptoHash.computed)}) does not match declared (${shortHash(a.cryptoHash.declared)}).`,
+              status: a.cryptoHash.match ? "REPORTED_PASS" : "REPORTED_FAIL",
+              source: a.name
+            });
+          }
+          if (c.type.includes("recovery result")) {
+            const expected = Number(d.expected_acknowledged_sequence), recovered = Number(d.recovered_watermark);
+            checks.push({name:`${d.scenario} recovery integrity`, detail:`The result reports ${d.integrity || "no integrity status"}. Recovered watermark ${Number.isFinite(recovered)?recovered:"not supplied"}; expected at least ${Number.isFinite(expected)?expected:"not supplied"}.`, status:c.status, source:a.name});
+          } else if (c.type === "API integrity receipt") {
+            checks.push({name:"Workload API integrity", detail:`${d.row_count ?? "Unknown row count"} records inspected; highest contiguous sequence ${d.highest_contiguous_sequence}.`, status:c.status, source:a.name});
+          } else if (c.type === "Pre-recovery cluster-state record") {
+            checks.push({name:"Pre-recovery cluster state", detail:`Observed '${d.cluster_state}', expected '${d.expected_cluster_state}'.`, status:c.status, source:a.name});
+          } else if (c.type === "RestoreProof v1 evidence manifest") {
+            const ch = d.checks || {};
+            checks.push({name: c.forgedPass ? "Forged verdict reconciliation" : "v1 Evidence verdict", detail: c.forgedPass ? `CONFLICT: file claims PASS but underlying checks failed (bad_checksums=${ch.pg_checksums_bad_checksums}, watermark=${ch.watermark_recovered_seq}/${ch.watermark_expected_seq}).` : `Verdict ${d.verdict}${d.failure_code ? ` (${d.failure_code})` : ""}; pg_checksums exit ${ch.pg_checksums_exit_code}; bad checksums ${ch.pg_checksums_bad_checksums}; amcheck heap rows ${ch.amcheck_heapam_rows ?? 0}.`, status: c.status, source: a.name});
+            const orphans = Array.isArray(ch.orphan_aws_resources) ? ch.orphan_aws_resources : [];
+            checks.push({name: "Orphan AWS resource audit", detail: orphans.length ? `Leaked resources reported: ${orphans.join(", ")}.` : "No orphan AWS resources reported in manifest.", status: orphans.length ? "REPORTED_FAIL" : "REPORTED_PASS", source: a.name});
+            if (d.rto_seconds !== undefined) checks.push({name: "Measured recovery time", detail: `Reported RTO: ${d.rto_seconds} seconds (${d.execution_mode === "synthetic_fixture" ? "synthetic fixture, not a live run" : "file-reported"}).`, status: "INFO", source: a.name});
+          } else if (c.type === "RestoreProof AWS manifest format") {
+            checks.push({name:"AWS evidence verdict", detail:`Manifest verdict ${d.verdict}; checksum ${d.checksum_status}; cleanup ${d.cleanup_status}.`, status:c.status, source:a.name});
+            const cleanup = String(d.cleanup_status || "").toUpperCase();
+            checks.push({name:"Cleanroom cleanup", detail:`The manifest records cleanup status '${d.cleanup_status || "not supplied"}'. This is a reported status, not an independent inventory audit by this viewer.`, status:["PASS","CLEAN","CLEANED","SUCCEEDED","COMPLETE","COMPLETED","CLEANUP_COMPLETE","CLEANUP_SUCCESS","CLEANUP_SUCCEEDED","VERIFIED_ZERO_ORPHANS","VERIFIED_CLEAN"].includes(cleanup) ? "REPORTED_PASS" : cleanup.includes("FAIL") || cleanup.includes("ORPHAN") ? "REPORTED_FAIL" : "REVIEW", source:a.name});
+            if (d.rto_seconds !== undefined) checks.push({name:"Measured recovery time", detail:`Reported RTO: ${d.rto_seconds} seconds. Compare this against the target defined in the run plan.`, status:"INFO", source:a.name});
+          }
+        }
+        const chainRes = verifyHashChain(state.artifacts);
+        if (chainRes) {
+          checks.push({
+            name: "Multi-run SHA-256 hash-chain continuity",
+            detail: chainRes.intact
+              ? `Verified ${chainRes.linked} unbroken previous_evidence_sha256 link(s) across ${chainRes.total} loaded v1 manifests.`
+              : chainRes.broken.length
+                ? `BROKEN CHAIN DETECTED: ${chainRes.broken.join("; ")}.`
+                : `Loaded ${chainRes.total} v1 manifests with no linked previous_evidence_sha256 references.`,
+            status: chainRes.intact ? "REPORTED_PASS" : chainRes.broken.length ? "REPORTED_FAIL" : "REVIEW",
+            source: "Loaded bundle"
+          });
+        }
+        const unique = new Map(); checks.forEach(c => unique.set(`${c.name}|${c.source}`,c));
+        const list = Array.from(unique.values());
+        if (!list.length) {
+          target.innerHTML = `<div class="empty"><div class="empty-mark">?</div><h3>Files loaded, but no known checks were found</h3><p>Inspect the raw JSON on the Evidence runs page. The viewer will not infer a pass from an unknown schema.</p></div>`;
+          $("checkSummary").textContent = `${state.artifacts.length} file(s) loaded; no recognised verification checks.`;
+          $("checkStatus").className = "status-label warn"; $("checkStatus").textContent = "REVIEW REQUIRED"; return;
+        }
+        target.innerHTML = list.map(c => `<div class="check-row"><div class="check-icon ${statusClass(c.status)}">${c.status === "PASS" || c.status === "REPORTED_PASS" ? "✓" : c.status === "FAIL" || c.status === "REPORTED_FAIL" ? "×" : c.status === "INFO" ? "i" : "!"}</div><div class="check-copy"><strong>${escapeHtml(c.name)}</strong><p>${escapeHtml(c.detail)} <span class="subtle">Source: ${escapeHtml(c.source)}</span></p></div><span class="tag">${escapeHtml(statusText(c.status))}</span></div>`).join("");
+        const fail = list.some(c => c.status === "FAIL" || c.status === "REPORTED_FAIL"), pass = list.some(c => c.status === "PASS" || c.status === "REPORTED_PASS");
+        $("checkSummary").textContent = `${list.length} checks derived from ${state.artifacts.length} file(s). Informational checks do not count as passes.`;
+        $("checkStatus").className = `status-label ${fail ? "fail" : pass ? "pass" : "warn"}`;
+        $("checkStatus").textContent = fail ? "FAILURES FOUND" : pass ? "CHECKS AVAILABLE" : "REVIEW REQUIRED";
+      }
+      function hasDuplicateJsonKeys(src) {
+        let i = 0, n = src.length;
+        const skipWs = () => { while (i < n && /\s/.test(src[i])) i++; };
+        const readStr = () => {
+          let out = ""; i++;
+          while (i < n) {
+            const c = src[i++];
+            if (c === "\\") { if (i < n) out += c + src[i++]; continue; }
+            if (c === '"') return JSON.parse('"' + out + '"');
+            out += c;
+          }
+          return null;
+        };
+        const scanVal = () => {
+          skipWs();
+          if (i >= n) return false;
+          const c = src[i];
+          if (c === "{") {
+            i++; const seen = new Set(); skipWs();
+            if (src[i] === "}") { i++; return false; }
+            while (i < n) {
+              skipWs(); if (src[i] !== '"') return false;
+              const k = readStr(); if (k === null) return false;
+              if (seen.has(k)) return true;
+              seen.add(k);
+              skipWs(); if (src[i] !== ":") return false; i++;
+              if (scanVal()) return true;
+              skipWs(); if (src[i] === ",") { i++; continue; }
+              if (src[i] === "}") { i++; return false; }
+              return false;
+            }
+          } else if (c === "[") {
+            i++; skipWs(); if (src[i] === "]") { i++; return false; }
+            while (i < n) {
+              if (scanVal()) return true;
+              skipWs(); if (src[i] === ",") { i++; continue; }
+              if (src[i] === "]") { i++; return false; }
+              return false;
+            }
+          } else if (c === '"') { readStr(); }
+          else { while (i < n && !/[,}\]\s]/.test(src[i])) i++; }
+          return false;
+        };
+        try { return scanVal(); } catch (_) { return false; }
+      }
+      async function importFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (!files.length) return;
+        let added = 0;
+        for (const file of files) {
+          const lower = file.name.toLowerCase();
+          const isPdf = lower.endsWith(".pdf") || file.type === "application/pdf";
+          const isJson = lower.endsWith(".json") || file.type === "application/json";
+          if (!isJson && !isPdf) { notify(`${file.name}: skipped (JSON or PDF files only)`); continue; }
+          if (isPdf) {
+            if (file.size > 25 * 1024 * 1024) { notify(`${file.name}: skipped (PDF larger than 25 MB)`); continue; }
+            try {
+              const buf = await file.arrayBuffer();
+              const header = new TextDecoder("ascii").decode(buf.slice(0, 5));
+              if (header !== "%PDF-") { notify(`${file.name}: rejected (missing %PDF- header)`); continue; }
+              let fileSha256 = "Unavailable (Web Crypto requires secure context)";
+              if (window.crypto && window.crypto.subtle) {
+                const digest = await window.crypto.subtle.digest("SHA-256", buf);
+                fileSha256 = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+              }
+              const pdfUrl = URL.createObjectURL(file);
+              const existingIdx = state.artifacts.findIndex(a => a.name === file.name);
+              if (existingIdx >= 0 && state.artifacts[existingIdx].pdfUrl) URL.revokeObjectURL(state.artifacts[existingIdx].pdfUrl);
+              const item = {
+                kind: "pdf", name: file.name, size: file.size, data: {}, fileSha256, pdfUrl,
+                classification: { type: "Supporting PDF document", source: "SUPPORTING PDF", status: "INFO", reason: "Local PDF document fingerprinted with Web Crypto SHA-256 for audit attachment. Does not replace a verified JSON recovery manifest.", evidenceLevel: "Supporting PDF" }
+              };
+              if (existingIdx >= 0) { state.artifacts[existingIdx] = item; } else { state.artifacts.push(item); }
+              added++;
+            } catch (error) { notify(`${file.name}: could not read PDF (${error.message})`); }
+            continue;
+          }
+          if (file.size > 5 * 1024 * 1024) { notify(`${file.name}: skipped (JSON larger than 5 MB)`); continue; }
+          try {
+            const text = await file.text();
+            if (hasDuplicateJsonKeys(text)) { notify(`${file.name}: rejected (duplicate JSON keys detected)`); continue; }
+            const data = JSON.parse(text);
+            const existingIdx = state.artifacts.findIndex(a => a.name === file.name);
+            const item = {kind:"json",name:file.name,size:file.size,data,classification:classifyArtifact(file.name,data)}; await verifyArtifactHash(item);
+            if (existingIdx >= 0) { state.artifacts[existingIdx] = item; } else { state.artifacts.push(item); }
+            added++;
+          } catch (error) { notify(`${file.name}: invalid JSON (${error.message})`); }
+        }
+        renderArtifacts();
+        if (added) notify(`${added} evidence file${added === 1 ? "" : "s"} loaded locally`);
+      }
+      function exportPdfReport() {
+        const target = $("printReport");
+        const now = new Date().toISOString();
+        const wsStatus = $("workspaceStatus").textContent;
+        const rows = state.artifacts.map(a => {
+          const sha = a.kind === "pdf" ? a.fileSha256 : (a.cryptoHash ? a.cryptoHash.computed : (a.data.evidence_sha256 || a.data.manifest_sha256 || "—"));
+          return `<tr><td>${escapeHtml(a.name)}</td><td>${escapeHtml(a.classification.type)}</td><td>${escapeHtml(statusText(a.classification.status))}</td><td><code>${escapeHtml(shortHash(sha))}</code></td></tr>`;
+        }).join("");
+        const checksHtml = $("checksList").innerText.split("\n").filter(Boolean).slice(0, 24).map(l => `<li>${escapeHtml(l)}</li>`).join("");
+        target.innerHTML = `
+          <h1>RestoreProof — Evidence Audit Report</h1>
+          <div class="print-meta">Generated UTC: ${escapeHtml(now)} · Overall Console Status: <strong>${escapeHtml(wsStatus)}</strong> · Files Loaded: ${state.artifacts.length}</div>
+          <div class="print-notice"><strong>Attestation Scope Notice:</strong> Generated locally inside your browser from user-selected files. Supporting PDFs are fingerprinted via Web Crypto SHA-256. Synthetic fixtures are never live AWS drills. Independently verify live manifests with <code>scripts/verify_evidence.py</code>.</div>
+          <h2>1. Loaded Evidence Artifacts (JSON &amp; PDF)</h2>
+          <table><thead><tr><th>File</th><th>Classification</th><th>Status</th><th>SHA-256</th></tr></thead><tbody>${rows}</tbody></table>
+          <h2>2. Derived Verification &amp; Hash-Chain Checks</h2>
+          <ul>${checksHtml}</ul>`;
+        window.print();
+      }
+      function copyVerifyCmd() {
+        const jsons = state.artifacts.filter(a => a.kind !== "pdf").map(a => a.name);
+        if (!jsons.length) return;
+        const cmd = `py scripts/verify_evidence.py ${jsons.join(" ")}`;
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(cmd).then(() => notify("CLI verify command copied")).catch(() => notify(cmd));
+        else notify(cmd);
+      }
+      function exportSummary() {
+        const summary = {console:"RestoreProof Evidence Console v1.2",exported_at_utc:new Date().toISOString(),notice:"Summary of files inspected locally; not a signed AWS attestation.",artifacts:state.artifacts.map(a=>({name:a.name,size_bytes:a.size,type:a.classification.type,source:a.classification.source,status:a.classification.status,run_id:a.data.run_id||null,verdict:a.data.verdict||a.data.integrity||null,manifest_sha256:a.data.manifest_sha256||null,chain_sha256:a.data.chain_sha256||null}))};
+        const blob = new Blob([JSON.stringify(summary,null,2)],{type:"application/json"});
+        const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href=url; link.download="restoreproof-review-summary.json"; link.click(); URL.revokeObjectURL(url); notify("Review summary exported");
+      }
+      function openTour(index=0) {
+        state.tourIndex = Math.max(0, Math.min(index, tourSteps.length-1)); state.lastFocus = document.activeElement;
+        $("tourBackdrop").classList.add("open"); $("tourBackdrop").setAttribute("aria-hidden","false"); renderTour(); $("tourNext").focus();
+      }
+      function closeTour() {
+        $("tourBackdrop").classList.remove("open"); $("tourBackdrop").setAttribute("aria-hidden","true");
+        if (state.lastFocus && state.lastFocus.focus) state.lastFocus.focus();
+        try { localStorage.setItem("restoreproof-tour-complete","true"); } catch (_) { /* optional */ }
+      }
+      function renderTour() {
+        const step = tourSteps[state.tourIndex], current = state.tourIndex+1, total=tourSteps.length;
+        $("tourOverline").textContent = step.overline; $("tourTitle").textContent=step.title; $("tourDescription").textContent=step.description;
+        $("tourPoints").innerHTML=step.points.map(p=>`<li>${escapeHtml(p)}</li>`).join("");
+        $("tourCount").textContent=`Step ${current} of ${total}`; $("tourProgress").style.width=`${current/total*100}%`;
+        $("tourBack").disabled=state.tourIndex===0; $("tourNext").textContent=current===total?"Finish":"Next";
+        navigate(step.page);
+      }
+      function tourNext() { if (state.tourIndex >= tourSteps.length-1) { closeTour(); return; } state.tourIndex++; renderTour(); }
+      function tourBack() { if (state.tourIndex > 0) { state.tourIndex--; renderTour(); } }
+      function copyCommand(button) {
+        const code = button.closest(".command-block").querySelector("code").textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(()=>notify("Command copied")).catch(()=>notify("Clipboard unavailable; select and copy the command."));
+        else notify("Clipboard unavailable; select and copy the command.");
+      }
+
+      // Navigation and mode controls
+      document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
+      document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go)));
+      $("beginnerMode").addEventListener("click",()=>setMode("beginner")); $("engineerMode").addEventListener("click",()=>setMode("engineer"));
+      $("tourButton").addEventListener("click",()=>openTour(0)); $("startTour").addEventListener("click",()=>openTour(0));
+      $("tourNext").addEventListener("click",tourNext); $("tourBack").addEventListener("click",tourBack); $("tourSkip").addEventListener("click",closeTour);
+      $("tourBackdrop").addEventListener("click",e=>{if(e.target === $("tourBackdrop")) closeTour();});
+      document.addEventListener("keydown",e=>{
+        if (!$("tourBackdrop").classList.contains("open")) return;
+        if (e.key === "Escape") { closeTour(); return; }
+        if (e.key === "Tab") {
+          const focusables = Array.from($("tourBackdrop").querySelectorAll('button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter(el=>!el.hasAttribute("hidden"));
+          if (!focusables.length) return;
+          const first=focusables[0], last=focusables[focusables.length-1];
+          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        }
+      });
+      $("mobileMenu").addEventListener("click",()=>$("sidebar").classList.toggle("open"));
+
+      // Evidence loading
+      $("chooseFiles").addEventListener("click",e=>{e.stopPropagation();$("evidenceFiles").click();});
+      $("dropZone").addEventListener("click",e=>{if(e.target.closest("button")) return;$("evidenceFiles").click();});
+      $("dropZone").addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("evidenceFiles").click();}});
+      $("evidenceFiles").addEventListener("change",e=>{importFiles(e.target.files);e.target.value="";});
+      ["dragenter","dragover"].forEach(type=>$("dropZone").addEventListener(type,e=>{e.preventDefault();$("dropZone").style.borderColor="#245bd7";$("dropZone").style.background="#f0f5ff";}));
+      ["dragleave","drop"].forEach(type=>$("dropZone").addEventListener(type,e=>{e.preventDefault();$("dropZone").style.borderColor="";$("dropZone").style.background="";}));
+      $("dropZone").addEventListener("drop",e=>importFiles(e.dataTransfer.files));
+      $("clearEvidence").addEventListener("click",()=>{state.artifacts=[];renderArtifacts();notify("Loaded evidence cleared from this browser tab");});
+      async function loadDemoBundle() {
+        const fixtures = [
+          { name: "01_synthetic_pass.json", data: {"schema_version": "restoreproof.evidence.v1", "execution_mode": "synthetic_fixture", "not_a_live_run": true, "run_id": "rp-synth-0001-pass", "sequence_no": 1, "prev_evidence_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "timestamp_ms": 1798056852000, "aws_region": "ap-south-1", "pg_major_version": 17, "rto_seconds": 148, "verdict": "PASS", "failure_code": null, "checks": {"pg_is_in_recovery_final": false, "cluster_state_post_shutdown": "shut down", "data_page_checksum_version": 1, "pg_checksums_exit_code": 0, "pg_checksums_bad_checksums": 0, "amcheck_bt_errors": 0, "amcheck_heapam_rows": 0, "watermark_expected_seq": 10042, "watermark_recovered_seq": 10042, "orphan_aws_resources": []}, "evidence_sha256": "8137ccfbdcd91a7f996f819f527df404e13121b04072aa0094e105285110b4aa"} },
+          { name: "03_synthetic_checksum_corruption.json", data: {"schema_version": "restoreproof.evidence.v1", "execution_mode": "synthetic_fixture", "not_a_live_run": true, "run_id": "rp-synth-0003-checksum-corruption", "sequence_no": 3, "prev_evidence_sha256": "8caaa1601af1205692a7a54c8a0f6701b3bade40e4d2431d341a0711613c0aea", "timestamp_ms": 1798064052000, "aws_region": "ap-south-1", "pg_major_version": 17, "rto_seconds": 171, "verdict": "FAIL", "failure_code": "CHECKSUM_CORRUPTION", "checks": {"pg_is_in_recovery_final": false, "cluster_state_post_shutdown": "shut down", "data_page_checksum_version": 1, "pg_checksums_exit_code": 1, "pg_checksums_bad_checksums": 3, "amcheck_bt_errors": 0, "amcheck_heapam_rows": 1, "watermark_expected_seq": 10042, "watermark_recovered_seq": 10042, "orphan_aws_resources": []}, "evidence_sha256": "29e1a612e1184928351154f13c4498acc7586e8df3d47bb67efaf1fd022bb191"} },
+          { name: "04_synthetic_tampered_forged_pass.json", data: {"schema_version": "restoreproof.evidence.v1", "execution_mode": "synthetic_fixture", "not_a_live_run": true, "run_id": "rp-synth-0004-tampered-forged-pass", "sequence_no": 3, "prev_evidence_sha256": "8caaa1601af1205692a7a54c8a0f6701b3bade40e4d2431d341a0711613c0aea", "timestamp_ms": 1798064052000, "aws_region": "ap-south-1", "pg_major_version": 17, "rto_seconds": 171, "verdict": "PASS", "failure_code": null, "checks": {"pg_is_in_recovery_final": false, "cluster_state_post_shutdown": "shut down", "data_page_checksum_version": 1, "pg_checksums_exit_code": 1, "pg_checksums_bad_checksums": 3, "amcheck_bt_errors": 0, "amcheck_heapam_rows": 1, "watermark_expected_seq": 10042, "watermark_recovered_seq": 10042, "orphan_aws_resources": []}, "evidence_sha256": "29e1a612e1184928351154f13c4498acc7586e8df3d47bb67efaf1fd022bb191"} }
+        ];
+        const loaded = [];
+        for (const f of fixtures) {
+          const copy = JSON.parse(JSON.stringify(f.data));
+          const text = JSON.stringify(copy);
+          const item = { name: f.name, size: text.length, data: copy, classification: classifyArtifact(f.name, copy) };
+          await verifyArtifactHash(item);
+          loaded.push(item);
+        }
+        state.artifacts = loaded;
+        renderArtifacts();
+        notify("Loaded 3 synthetic demo fixtures with live Web Crypto SHA-256 verification");
+      }
+      $("loadDemoBundle").addEventListener("click", loadDemoBundle);
+      $("artifactList").addEventListener("click", async e => {
+        const btn = e.target.closest(".tamper-test");
+        if (!btn) return;
+        const idx = Number(btn.dataset.tamperIdx);
+        const item = state.artifacts[idx];
+        if (!item) return;
+        item.data.rto_seconds = (Number(item.data.rto_seconds) || 100) + 1;
+        item.classification = classifyArtifact(item.name, item.data);
+        await verifyArtifactHash(item);
+        renderArtifacts();
+        notify(item.cryptoHash && !item.cryptoHash.match ? `Simulated 1-byte edit in ${item.name}: Web Crypto SHA-256 caught tampering!` : `Simulated 1-byte edit in ${item.name} (Web Crypto SHA-256 requires a secure browser context or manifest hash).`);
+      });
+      const pipeStages = {
+        "1": { title: "1. Source PostgreSQL 17 Workload", body: "Deterministic sequenced writes commit to PostgreSQL 17 with data checksums enabled and separate PGDATA and PGWAL volumes.", eng: "Engineer invariant: PGDATA=/pgdata-volume/cluster and POSTGRES_INITDB_WALDIR=/pgwal-volume/wal (0700 mode, child directories avoiding ext4 lost+found).", tag: "SOURCE PLANE" },
+        "2": { title: "2. Multi-Volume Crash-Consistent Snapshot Set", body: "RestoreProof records the committed watermark and captures an atomic point-in-time snapshot set covering PGDATA and PGWAL (excluding the root OS volume).", eng: "Engineer invariant: ec2:CreateSnapshots with ExcludeBootVolume=true, asynchronously polled by Step Functions (WaitForSnapshots -> CheckSnapshotStatus).", tag: "SNAPSHOT SET" },
+        "3": { title: "3. private, internet-isolated cleanroom Restoration", body: "Restored EBS volumes attach to a freshly baked, known-good validator instance inside an isolated VPC with no internet gateway or NAT.", eng: "Engineer invariant: Nitro NVMe serial matching (fail-closed), XFS nouuid fallback, IMDSv2 required (HopLimit=1), and SSM Agent >= 3.3.40.0 over PrivateLink.", tag: "CLEANROOM VPC" },
+        "4": { title: "4. WAL Replay, Watermark & Offline Checksums", body: "PostgreSQL 17 replays WAL to completion, proves every committed sequence is present, shuts down cleanly, and verifies every data page checksum offline.", eng: "Engineer invariant: poll pg_is_in_recovery() == false, assert LC_ALL=C pg_controldata == 'shut down' & checksum version == 1, run pg_checksums --check.", tag: "PG17 PROOF" },
+        "5": { title: "5. Immutable Evidence & Verified Teardown", body: "A canonical SHA-256 manifest is stored in an isolated S3 Object Lock vault, temporary cleanroom resources are destroyed, and a direct-API audit confirms zero leftovers.", eng: "Engineer invariant: separate Terraform state for S3 Object Lock + aws:PrincipalArn VPCE lock, failure-path cleanup, dedicated-role Orphan Reaper, and teardown_audit.py.", tag: "WORM VAULT" }
+      };
+      document.querySelectorAll(".pipe-btn").forEach(btn => btn.addEventListener("click", () => {
+        const info = pipeStages[btn.dataset.pipe];
+        if (!info) return;
+        document.querySelectorAll(".pipe-btn").forEach(b => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+        $("pipeDetailTitle").textContent = info.title;
+        $("pipeDetailBody").textContent = info.body;
+        $("pipeDetailEng").textContent = info.eng;
+        $("pipeDetailTag").textContent = info.tag;
+      }));
+      $("exportSummary").addEventListener("click",exportSummary);
+      $("exportPdfReport").addEventListener("click",exportPdfReport);
+      $("copyVerifyCmd").addEventListener("click",copyVerifyCmd);
+      $("sampleGuide").addEventListener("click",()=>{notify("In your project folder, open RestoreProof\\artifacts. Select the JSON result files created by run_scenario.py.");});
+      document.querySelectorAll(".copy-command").forEach(b=>b.addEventListener("click",()=>copyCommand(b)));
+
+      // Initial render
+      try { const saved=localStorage.getItem("restoreproof-console-mode"); if(saved==="engineer") setMode("engineer"); } catch (_) { /* optional */ }
+      renderArtifacts();
+      try { if(!localStorage.getItem("restoreproof-tour-seen")) { localStorage.setItem("restoreproof-tour-seen","true"); window.setTimeout(()=>openTour(0),650); } } catch (_) { /* private browsing */ }
+    })();
+  </script>
+</body>
+</html>

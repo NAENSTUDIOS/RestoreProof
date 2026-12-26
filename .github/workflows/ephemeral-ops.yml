@@ -1,0 +1,194 @@
+name: RestoreProof Ephemeral Deploy / Destroy (Manual Approval Gate)
+
+# Strictly manual workflow_dispatch — never runs on fork PRs.
+# Separates read-only plan role (AWS_TERRAFORM_PLAN_ROLE_ARN) from mutating apply/destroy role
+# (AWS_TERRAFORM_APPLY_ROLE_ARN) with native S3 lockfile remote state (`use_lockfile=true`).
+# All required Terraform variables are validated fail-closed before plan and apply.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "plan | apply | destroy"
+        required: true
+        default: "plan"
+        type: choice
+        options:
+          - plan
+          - apply
+          - destroy
+
+permissions: {}
+
+concurrency:
+  group: restoreproof-ephemeral-ops
+  cancel-in-progress: false
+
+jobs:
+  terraform-plan:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    environment: aws-ephemeral-plan
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (Node 24)
+
+      - name: Fail-Closed Preflight for Required Terraform Variables & Lockfiles
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_VAR_evidence_bucket_name: ${{ vars.RESTOREPROOF_EVIDENCE_BUCKET_NAME }}
+          TF_VAR_evidence_bucket_arn: ${{ vars.RESTOREPROOF_EVIDENCE_BUCKET_ARN }}
+          TF_VAR_validator_ami_id: ${{ vars.RESTOREPROOF_VALIDATOR_AMI_ID }}
+          TF_VAR_budget_alert_email: ${{ vars.RESTOREPROOF_BUDGET_ALERT_EMAIL }}
+        run: |
+          set -euo pipefail
+          for var_name in \
+            TF_STATE_BUCKET \
+            TF_VAR_evidence_bucket_name \
+            TF_VAR_evidence_bucket_arn \
+            TF_VAR_validator_ami_id \
+            TF_VAR_budget_alert_email; do
+            if [ -z "${!var_name:-}" ]; then
+              echo "ERROR: Required configuration variable ${var_name} is empty or unset." >&2
+              exit 1
+            fi
+          done
+          case "$TF_VAR_evidence_bucket_arn" in
+            arn:aws:s3:::*) ;;
+            *) echo "ERROR: TF_VAR_evidence_bucket_arn must start with arn:aws:s3:::" >&2; exit 1 ;;
+          esac
+          case "$TF_VAR_validator_ami_id" in
+            ami-*) ;;
+            *) echo "ERROR: TF_VAR_validator_ami_id must start with ami-" >&2; exit 1 ;;
+          esac
+          python3 scripts/generate_lockfiles.py --strict
+
+      - name: Configure AWS Credentials via OIDC (Read-Only Plan Role)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6 (Node 24)
+        with:
+          role-to-assume: ${{ vars.AWS_TERRAFORM_PLAN_ROLE_ARN }}
+          aws-region: ap-south-1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4 (Node 24)
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+
+      - name: Terraform Init (Remote S3 Lockfile State) & Save Plan
+        working-directory: infra/cleanroom
+        env:
+          ACTION: ${{ inputs.action }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_VAR_evidence_bucket_name: ${{ vars.RESTOREPROOF_EVIDENCE_BUCKET_NAME }}
+          TF_VAR_evidence_bucket_arn: ${{ vars.RESTOREPROOF_EVIDENCE_BUCKET_ARN }}
+          TF_VAR_validator_ami_id: ${{ vars.RESTOREPROOF_VALIDATOR_AMI_ID }}
+          TF_VAR_budget_alert_email: ${{ vars.RESTOREPROOF_BUDGET_ALERT_EMAIL }}
+        run: |
+          set -euo pipefail
+          terraform init -input=false \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -backend-config="key=restoreproof/cleanroom/terraform.tfstate" \
+            -backend-config="region=ap-south-1" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+          if [ "$ACTION" = "destroy" ]; then
+            terraform plan -destroy -input=false -no-color -out=tfplan
+          else
+            terraform plan -input=false -no-color -out=tfplan
+          fi
+
+      - name: Upload Saved Terraform Plan (Apply / Destroy Only)
+        if: ${{ inputs.action != 'plan' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (Node 24)
+        with:
+          name: cleanroom-tfplan
+          path: infra/cleanroom/tfplan
+          retention-days: 1
+
+  terraform-execute:
+    if: ${{ inputs.action != 'plan' }}
+    needs: [terraform-plan]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    environment: aws-ephemeral-drill
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (Node 24)
+
+      - name: Fail-Closed Preflight for Required Terraform Variables & Lockfiles
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_VAR_evidence_bucket_name: ${{ vars.RESTOREPROOF_EVIDENCE_BUCKET_NAME }}
+          TF_VAR_evidence_bucket_arn: ${{ vars.RESTOREPROOF_EVIDENCE_BUCKET_ARN }}
+          TF_VAR_validator_ami_id: ${{ vars.RESTOREPROOF_VALIDATOR_AMI_ID }}
+          TF_VAR_budget_alert_email: ${{ vars.RESTOREPROOF_BUDGET_ALERT_EMAIL }}
+        run: |
+          set -euo pipefail
+          for var_name in \
+            TF_STATE_BUCKET \
+            TF_VAR_evidence_bucket_name \
+            TF_VAR_evidence_bucket_arn \
+            TF_VAR_validator_ami_id \
+            TF_VAR_budget_alert_email; do
+            if [ -z "${!var_name:-}" ]; then
+              echo "ERROR: Required configuration variable ${var_name} is empty or unset." >&2
+              exit 1
+            fi
+          done
+          python3 scripts/generate_lockfiles.py --strict
+
+      - name: Download Saved Terraform Plan
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (Node 24)
+        with:
+          name: cleanroom-tfplan
+          path: infra/cleanroom
+
+      - name: Configure AWS Credentials via OIDC (Mutating Apply/Destroy Role)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6 (Node 24)
+        with:
+          role-to-assume: ${{ vars.AWS_TERRAFORM_APPLY_ROLE_ARN }}
+          aws-region: ap-south-1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4 (Node 24)
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+
+      - name: Apply Exact Reviewed Plan
+        working-directory: infra/cleanroom
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_VAR_evidence_bucket_name: ${{ vars.RESTOREPROOF_EVIDENCE_BUCKET_NAME }}
+          TF_VAR_evidence_bucket_arn: ${{ vars.RESTOREPROOF_EVIDENCE_BUCKET_ARN }}
+          TF_VAR_validator_ami_id: ${{ vars.RESTOREPROOF_VALIDATOR_AMI_ID }}
+          TF_VAR_budget_alert_email: ${{ vars.RESTOREPROOF_BUDGET_ALERT_EMAIL }}
+        run: |
+          set -euo pipefail
+          terraform init -input=false \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -backend-config="key=restoreproof/cleanroom/terraform.tfstate" \
+            -backend-config="region=ap-south-1" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+          terraform apply -input=false -no-color tfplan
+
+      - name: Setup Python for Direct-API Teardown Audit
+        if: ${{ inputs.action == 'destroy' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7 (Node 24)
+        with:
+          python-version: "3.12"
+
+      - name: Install Pinned boto3 for Teardown Audit
+        if: ${{ inputs.action == 'destroy' }}
+        run: pip install --no-cache-dir boto3==1.37.23
+
+      - name: Direct-API Teardown Audit (Destroy Mode)
+        if: ${{ inputs.action == 'destroy' }}
+        run: |
+          python3 scripts/teardown_audit.py --live --region ap-south-1 --project RestoreProof

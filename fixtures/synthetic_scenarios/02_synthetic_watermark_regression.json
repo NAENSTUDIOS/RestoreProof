@@ -1,0 +1,27 @@
+{
+  "schema_version": "restoreproof.evidence.v1",
+  "execution_mode": "synthetic_fixture",
+  "not_a_live_run": true,
+  "run_id": "rp-synth-0002-watermark-regression",
+  "sequence_no": 2,
+  "prev_evidence_sha256": "8137ccfbdcd91a7f996f819f527df404e13121b04072aa0094e105285110b4aa",
+  "timestamp_ms": 1798060452000,
+  "aws_region": "ap-south-1",
+  "pg_major_version": 17,
+  "rto_seconds": 162,
+  "verdict": "FAIL",
+  "failure_code": "WATERMARK_REGRESSION",
+  "checks": {
+    "pg_is_in_recovery_final": false,
+    "cluster_state_post_shutdown": "shut down",
+    "data_page_checksum_version": 1,
+    "pg_checksums_exit_code": 0,
+    "pg_checksums_bad_checksums": 0,
+    "amcheck_bt_errors": 0,
+    "amcheck_heapam_rows": 0,
+    "watermark_expected_seq": 10042,
+    "watermark_recovered_seq": 10039,
+    "orphan_aws_resources": []
+  },
+  "evidence_sha256": "8caaa1601af1205692a7a54c8a0f6701b3bade40e4d2431d341a0711613c0aea"
+}

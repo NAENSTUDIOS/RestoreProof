@@ -1,0 +1,78 @@
+name: RestoreProof CI (Local Offline & Structural Verification — Zero AWS Calls)
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-verification:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (Node 24)
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7 (Node 24)
+        with:
+          python-version: "3.12"
+
+      - name: Install offline test & audit dependencies
+        run: pip install --quiet -r requirements-dev.txt
+
+      - name: Compile Python sources
+        run: python3 -m compileall -q app lambdas scripts tests
+
+      - name: Run full offline unit, control-plane, structural, policy, verifier & UI parity tests
+        run: python3 -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Run Policy-as-Code & Structural Graph Audit
+        run: |
+          python3 scripts/structural_audit.py
+          python3 scripts/iac_policy_audit.py
+
+      - name: Check supply-chain lockfile inventory (strict gate enforced before live AWS deploy)
+        run: python3 scripts/generate_lockfiles.py
+
+      - name: Verify synthetic chaos evidence chain & tamper detection
+        run: |
+          python3 scripts/verify_evidence.py \
+            fixtures/synthetic_scenarios/01_synthetic_pass.json \
+            fixtures/synthetic_scenarios/02_synthetic_watermark_regression.json \
+            fixtures/synthetic_scenarios/03_synthetic_checksum_corruption.json
+          set +e
+          python3 scripts/verify_evidence.py fixtures/synthetic_scenarios/04_synthetic_tampered_forged_pass.json
+          rc=$?
+          set -e
+          test "$rc" -eq 3
+
+      - name: ShellCheck static analysis
+        run: shellcheck -S warning scripts/check_mounts.sh scripts/restoreproof_validate.sh db/init/010_roles_and_schema.sh
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4 (Node 24)
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+
+      - name: Terraform Format & Offline Validation (All Three Roots)
+        run: |
+          terraform fmt -check -recursive infra/
+          terraform -chdir=infra/bootstrap-oidc init -backend=false -input=false
+          terraform -chdir=infra/bootstrap-oidc validate
+          terraform -chdir=infra/evidence init -backend=false -input=false
+          terraform -chdir=infra/evidence validate
+          terraform -chdir=infra/cleanroom init -backend=false -input=false
+          terraform -chdir=infra/cleanroom validate
+
+      - name: Structural IaC Security & Lint Gate (Checkov + TFLint)
+        run: |
+          pip install --quiet checkov==3.2.389
+          checkov -d infra/ --framework terraform --compact --quiet --soft-fail-on LOW
+          curl -s https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
+          tflint --chdir=infra/bootstrap-oidc
+          tflint --chdir=infra/evidence
+          tflint --chdir=infra/cleanroom

@@ -1,0 +1,161 @@
+name: ${COMPOSE_PROJECT_NAME:-restoreproof}
+
+services:
+  db:
+    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE=postgres:17-bookworm@sha256:<verified-digest> in .env (obtain via docker manifest inspect postgres:17-bookworm)}
+    environment:
+      POSTGRES_DB: restoreproof
+      POSTGRES_USER: restoreproof_bootstrap
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?Copy .env.example to .env and set POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+      POSTGRES_INITDB_WALDIR: /pgwal-volume/wal
+      PGDATA: /pgdata-volume/cluster
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Copy .env.example to .env and set APP_DB_PASSWORD}
+    volumes:
+      - pgdata:/pgdata-volume
+      - pgwal:/pgwal-volume
+      - ./db/init/010_roles_and_schema.sh:/docker-entrypoint-initdb.d/010_roles_and_schema.sh:ro
+      - ./scripts/check_mounts.sh:/usr/local/bin/check_restoreproof_mounts.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U restoreproof_bootstrap -d restoreproof -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    stop_grace_period: 30s
+    restart: "no"
+    networks: [local-only]
+
+  api:
+    image: ${API_IMAGE:-restoreproof-api:local}
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: restoreproof
+      DB_USER: restoreproof_app
+      DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
+      APP_ENV: local
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: "no"
+    networks: [local-only]
+
+  # Restored database: uses a COPY of the two local Docker volumes.
+  # This is a local WAL-recovery exercise, NOT an EBS snapshot simulator.
+  restored-db:
+    profiles: [restore]
+    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE=postgres:17-bookworm@sha256:<verified-digest> in .env (obtain via docker manifest inspect postgres:17-bookworm)}
+    environment:
+      POSTGRES_DB: restoreproof
+      POSTGRES_USER: restoreproof_bootstrap
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?Set POSTGRES_SUPERUSER_PASSWORD}
+      PGDATA: /pgdata-volume/cluster
+    volumes:
+      - restored_pgdata:/pgdata-volume
+      - restored_pgwal:/pgwal-volume
+      - ./scripts/check_mounts.sh:/usr/local/bin/check_restoreproof_mounts.sh:ro
+    command: ["postgres", "-c", "listen_addresses=*", "-c", "log_checkpoints=on", "-c", "log_min_messages=info"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U restoreproof_bootstrap -d restoreproof -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    restart: "no"
+    networks: [local-only]
+
+  restored-api:
+    profiles: [restore]
+    image: ${API_IMAGE:-restoreproof-api:local}
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      DB_HOST: restored-db
+      DB_PORT: "5432"
+      DB_NAME: restoreproof
+      DB_USER: restoreproof_app
+      DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
+      APP_ENV: local-restore
+    depends_on:
+      restored-db:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:8001:8000"
+    restart: "no"
+    networks: [local-only]
+
+  # Copies both stopped source volumes into local recovery volumes.
+  # Only used by scripts/run_scenario.py, after db is stopped or SIGKILLed.
+  volume-copier:
+    profiles: [tools]
+    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE=postgres:17-bookworm@sha256:<verified-digest> in .env (obtain via docker manifest inspect postgres:17-bookworm)}
+    entrypoint: ["/bin/bash", "-lc"]
+    environment:
+      EXPECTED_CLUSTER_STATE: ${EXPECTED_CLUSTER_STATE:-}
+    command:
+      - |
+        set -euo pipefail
+        test -d /source-pgdata/cluster
+        test -d /source-pgwal/wal
+        rm -rf /restore-pgdata/cluster /restore-pgwal/wal
+        mkdir -p /restore-pgdata/cluster /restore-pgwal/wal
+        cp -a /source-pgdata/cluster/. /restore-pgdata/cluster/
+        cp -a /source-pgwal/wal/. /restore-pgwal/wal/
+        cluster_state=$(pg_controldata /restore-pgdata/cluster | awk -F: '/Database cluster state/ {gsub(/^[ \t]+/, "", $2); print $2}')
+        if [[ -n "${EXPECTED_CLUSTER_STATE:-}" && "$cluster_state" != "$EXPECTED_CLUSTER_STATE" ]]; then
+          echo "Unexpected pre-recovery cluster state: '$cluster_state'; expected '$EXPECTED_CLUSTER_STATE'" >&2
+          exit 3
+        fi
+        printf '{"cluster_state":"%s","expected_cluster_state":"%s"}\n' "$cluster_state" "${EXPECTED_CLUSTER_STATE:-not_asserted}" > /artifacts/copied-cluster-state.json
+        # A copied crash-state cluster can contain the source container's stale postmaster.pid.
+        # The scenario runner guarantees the source DB is stopped before this clone is made.
+        rm -f /restore-pgdata/cluster/postmaster.pid
+        data_uid_gid=$(stat -c '%u:%g' /source-pgdata/cluster)
+        wal_uid_gid=$(stat -c '%u:%g' /source-pgwal/wal)
+        chown -R "$data_uid_gid" /restore-pgdata/cluster
+        chown -R "$wal_uid_gid" /restore-pgwal/wal
+        chmod 0700 /restore-pgdata/cluster /restore-pgwal/wal
+        echo "Copied stopped local PGDATA and PGWAL volumes."
+    volumes:
+      - pgdata:/source-pgdata:ro
+      - pgwal:/source-pgwal:ro
+      - restored_pgdata:/restore-pgdata
+      - restored_pgwal:/restore-pgwal
+      - ./artifacts:/artifacts
+    restart: "no"
+    networks: [local-only]
+
+volumes:
+  pgdata:
+    name: ${COMPOSE_PROJECT_NAME:-restoreproof}_pgdata
+  pgwal:
+    name: ${COMPOSE_PROJECT_NAME:-restoreproof}_pgwal
+  restored_pgdata:
+    name: ${COMPOSE_PROJECT_NAME:-restoreproof}_restored_pgdata
+  restored_pgwal:
+    name: ${COMPOSE_PROJECT_NAME:-restoreproof}_restored_pgwal
+
+networks:
+  local-only:
+    internal: true

@@ -1,0 +1,9 @@
+.git
+artifacts
+infra
+tests
+docs
+web
+.env
+__pycache__
+*.pyc

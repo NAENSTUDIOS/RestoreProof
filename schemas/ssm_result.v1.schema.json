@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://restoreproof.local/schemas/ssm_result.v1.schema.json",
+  "title": "RestoreProof Stage 1 Cleanroom Validator SSM Result Contract",
+  "description": "Strict schema produced by scripts/restoreproof_validate.sh inside the private, internet-isolated cleanroom validator and validated fail-closed by lambdas/orchestrator.py. Contains only facts the validator can establish directly.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "run_id",
+    "recovered_watermark",
+    "expected_watermark",
+    "recovered_row_count",
+    "contiguous_rows_verified",
+    "payload_hashes_verified",
+    "payload_hash_mismatch_count",
+    "pg_is_in_recovery_final",
+    "data_page_checksum_version",
+    "pg_checksums_exit_code",
+    "pg_checksums_bad_checksums",
+    "checksum_status",
+    "amcheck_status",
+    "amcheck_bt_errors",
+    "amcheck_heapam_rows",
+    "cluster_state_post_shutdown",
+    "log_s3_key",
+    "log_uploaded",
+    "evidence_provenance",
+    "pg_crash_recovery_seconds",
+    "validation_scan_seconds"
+  ],
+  "properties": {
+    "schema_version": { "const": "restoreproof.ssm_result.v1" },
+    "status": { "type": "string", "enum": ["PASS", "FAIL"] },
+    "run_id": { "type": "string", "pattern": "^[a-zA-Z0-9._-]+$", "minLength": 1, "maxLength": 128 },
+    "recovered_watermark": { "type": "integer", "minimum": 0 },
+    "expected_watermark": { "type": "integer", "minimum": 0 },
+    "recovered_row_count": { "type": "integer", "minimum": 0 },
+    "contiguous_rows_verified": { "type": "boolean" },
+    "payload_hashes_verified": { "type": "boolean" },
+    "payload_hash_mismatch_count": { "type": "integer", "minimum": 0 },
+    "pg_is_in_recovery_final": { "type": "boolean" },
+    "data_page_checksum_version": { "type": "integer", "minimum": 0 },
+    "pg_checksums_exit_code": { "type": "integer", "minimum": 0 },
+    "pg_checksums_bad_checksums": { "type": "integer", "minimum": 0 },
+    "checksum_status": { "type": "string", "enum": ["PASS", "FAIL", "PASSED", "FAILED", "NOT_RUN", "NOT_APPLICABLE", "PARTIAL_COVERAGE"] },
+    "amcheck_status": { "type": "string", "enum": ["PASS", "FAIL", "PASSED", "FAILED", "NOT_RUN", "NOT_APPLICABLE", "PARTIAL_COVERAGE"] },
+    "amcheck_bt_errors": { "type": "integer", "minimum": 0 },
+    "amcheck_heapam_rows": { "type": "integer", "minimum": 0 },
+    "cluster_state_post_shutdown": { "type": "string", "minLength": 1 },
+    "log_s3_key": { "type": "string", "minLength": 1 },
+    "log_uploaded": { "type": "boolean" },
+    "evidence_provenance": { "type": "string", "const": "aws_cleanroom_ssm_validator" },
+    "checksum_stderr_preview": { "type": "string" },
+    "preflight_mounts_verified_before_pg_start": { "type": "boolean" },
+    "stale_pid_action": { "type": "string", "enum": ["NONE", "REMOVED_STALE_PID", "CONFLICT_LIVE_PID"] },
+    "durability_settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fsync", "synchronous_commit", "full_page_writes", "wal_sync_method", "data_checksums"],
+      "properties": {
+        "fsync": { "type": "string" },
+        "synchronous_commit": { "type": "string" },
+        "full_page_writes": { "type": "string" },
+        "wal_sync_method": { "type": "string" },
+        "data_checksums": { "type": "string" }
+      }
+    },
+    "integrity_layers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["semantic", "structural_pg_amcheck", "physical_pg_checksums"],
+      "properties": {
+        "semantic": { "type": "string", "enum": ["PASSED", "FAILED", "NOT_RUN", "NOT_APPLICABLE", "PARTIAL_COVERAGE"] },
+        "structural_pg_amcheck": { "type": "string", "enum": ["PASSED", "FAILED", "NOT_RUN", "NOT_APPLICABLE", "PARTIAL_COVERAGE"] },
+        "physical_pg_checksums": { "type": "string", "enum": ["PASSED", "FAILED", "NOT_RUN", "NOT_APPLICABLE", "PARTIAL_COVERAGE"] }
+      }
+    },
+    "pg_crash_recovery_seconds": { "type": ["number", "null"], "minimum": 0 },
+    "validation_scan_seconds": { "type": ["number", "null"], "minimum": 0 }
+  }
+}

@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from scripts.client import atomic_json_write, request_json  # noqa: E402
+
+
+def run(command: list[str], *, check: bool = True, capture: bool = False) -> subprocess.CompletedProcess:
+    print("+", " ".join(command), flush=True)
+    return subprocess.run(
+        command,
+        cwd=ROOT,
+        check=check,
+        text=True,
+        stdout=subprocess.PIPE if capture else None,
+        stderr=subprocess.STDOUT if capture else None,
+    )
+
+
+def compose(*args: str, check: bool = True, capture: bool = False) -> subprocess.CompletedProcess:
+    return run(["docker", "compose", *args], check=check, capture=capture)
+
+
+def wait_health(url: str, timeout: int = 90) -> None:
+    deadline = time.time() + timeout
+    last_error: Exception | None = None
+    while time.time() < deadline:
+        try:
+            request_json(url)
+            return
+        except Exception as exc:  # noqa: BLE001
+            last_error = exc
+            time.sleep(2)
+    raise RuntimeError(f"Service did not become healthy: {url}; last_error={last_error}")
+
+
+def append_batch(api: str, run_id: str, seed: str, count: int) -> dict:
+    return request_json(
+        f"{api}/v1/runs/{run_id}/append",
+        {"batch_id": str(uuid.uuid4()), "count": count, "seed": seed},
+    )
+
+
+def restore_and_verify(run_id: str, api_port: int, expected_ack: int, mode: str) -> dict:
+    # Do not overwrite recovery volumes while a previous restored-db container is mounted.
+    compose("--profile", "restore", "stop", "restored-api", "restored-db", check=False)
+    compose("--profile", "restore", "rm", "-f", "restored-api", "restored-db", check=False)
+    expected_cluster_state = "shut down" if mode == "graceful" else "in production"
+    compose("--profile", "tools", "run", "--rm", "--no-deps", "-e", f"EXPECTED_CLUSTER_STATE={expected_cluster_state}", "volume-copier")
+    cluster_state_path = ROOT / "artifacts" / "copied-cluster-state.json"
+    cluster_state_record = json.loads(cluster_state_path.read_text(encoding="utf-8"))
+    if cluster_state_record.get("cluster_state") != expected_cluster_state:
+        raise RuntimeError(f"Unexpected source cluster state before recovery: {cluster_state_record}")
+    compose("--profile", "restore", "up", "-d", "--wait", "restored-db", "restored-api")
+    api = f"http://127.0.0.1:{api_port}"
+    wait_health(f"{api}/health")
+    compose("--profile", "restore", "exec", "-T", "restored-db", "/usr/local/bin/check_restoreproof_mounts.sh")
+    result = request_json(f"{api}/v1/runs/{run_id}/verify")
+    if result["integrity"] != "INTEGRITY_OK":
+        raise RuntimeError(f"Recovered database failed integrity: {result}")
+    if result["highest_contiguous_sequence"] < expected_ack:
+        raise RuntimeError(
+            f"Recovered watermark {result['highest_contiguous_sequence']} is below acknowledged {expected_ack}"
+        )
+    evidence = {
+        "scenario": mode,
+        "run_id": run_id,
+        "expected_acknowledged_sequence": expected_ack,
+        "recovered_watermark": result["highest_contiguous_sequence"],
+        "chain_sha256": result["chain_sha256"],
+        "integrity": result["integrity"],
+        "pre_recovery_cluster_state": cluster_state_record["cluster_state"],
+        "note": "Local Docker-volume recovery exercise; not an AWS EBS multi-volume snapshot test.",
+    }
+    (ROOT / "artifacts" / f"{mode}-scenario-result.json").write_text(
+        json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    print(json.dumps(evidence, indent=2, sort_keys=True))
+    return evidence
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run local graceful-stop or forced-crash WAL-recovery scenario.")
+    parser.add_argument("mode", choices=["graceful", "crash"])
+    parser.add_argument("--baseline-count", type=int, default=200)
+    parser.add_argument("--seed", default="restoreproof-scenario-seed-v1")
+    parser.add_argument("--crash-after-seconds", type=float, default=3.0)
+    args = parser.parse_args()
+    if args.baseline_count < 1 or args.baseline_count > 500:
+        parser.error("--baseline-count must be between 1 and 500")
+
+    compose("up", "-d", "--build", "--wait", "db", "api")
+    wait_health("http://127.0.0.1:8000/health")
+    compose("exec", "-T", "db", "/usr/local/bin/check_restoreproof_mounts.sh")
+    run_id = str(uuid.uuid4())
+    baseline = append_batch("http://127.0.0.1:8000", run_id, args.seed, args.baseline_count)
+    expected_ack = int(baseline["highest_contiguous_sequence"])
+
+    if args.mode == "graceful":
+        compose("stop", "-t", "30", "db")
+    else:
+        receipt_path = ROOT / "artifacts" / "crash-writer-ack.json"
+        if receipt_path.exists():
+            receipt_path.unlink()
+        writer = subprocess.Popen(
+            [
+                sys.executable,
+                str(ROOT / "scripts" / "stress_writer.py"),
+                "--run-id", run_id,
+                "--seed", args.seed,
+                "--receipt", str(receipt_path.relative_to(ROOT)),
+            ],
+            cwd=ROOT,
+        )
+        try:
+            time.sleep(args.crash_after_seconds)
+            compose("kill", "-s", "SIGKILL", "db")
+        finally:
+            if writer.poll() is None:
+                writer.terminate()
+                try:
+                    writer.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    writer.kill()
+                    writer.wait(timeout=5)
+        if receipt_path.exists():
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            expected_ack = max(expected_ack, int(receipt["highest_contiguous_sequence"]))
+
+    restore_and_verify(run_id, 8001, expected_ack, args.mode)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
