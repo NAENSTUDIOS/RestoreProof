@@ -18,12 +18,60 @@ import math
 import os
 import shlex
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
 if not _LOGGER.handlers:
     logging.basicConfig(level=logging.INFO)
 
+
+def _ecmascript_number_text(value: int | float) -> str:
+    """Render a finite Python number with ECMAScript/JSON.stringify number spelling."""
+    if type(value) is int:
+        return str(value)
+    if not math.isfinite(value):
+        raise ValueError("Canonical JSON does not permit NaN or Infinity.")
+    if value == 0:
+        return "0"
+    absolute = abs(value)
+    text = repr(value).lower()
+    if 1e-6 <= absolute < 1e21:
+        fixed = format(Decimal(text), "f")
+        return fixed.rstrip("0").rstrip(".") if "." in fixed else fixed
+    if "e" not in text:
+        return text
+    mantissa, exponent = text.split("e", 1)
+    exponent_value = int(exponent)
+    return f"{mantissa}e{'+' if exponent_value >= 0 else '-'}{abs(exponent_value)}"
+
+
+def _canonical_json_text(value: Any) -> str:
+    """Serialize JSON with ECMAScript number spelling and UTF-16 key ordering."""
+    if value is None:
+        return "null"
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if type(value) is int or type(value) is float:
+        return _ecmascript_number_text(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    if isinstance(value, list):
+        return "[" + ",".join(_canonical_json_text(item) for item in value) + "]"
+    if isinstance(value, dict):
+        if any(not isinstance(key, str) for key in value):
+            raise TypeError("Canonical JSON object keys must be strings.")
+        keys = sorted(value, key=lambda key: key.encode("utf-16-be", "surrogatepass"))
+        return "{" + ",".join(
+            json.dumps(key, ensure_ascii=False) + ":" + _canonical_json_text(value[key]) for key in keys
+        ) + "}"
+    raise TypeError(f"Unsupported canonical JSON value type: {type(value).__name__}")
+
+
+def _canonical_json_bytes(value: Any) -> bytes:
+    return _canonical_json_text(value).encode("utf-8")
 
 def _log_json(event_name: str, **fields: Any) -> None:
     """Emit structured JSON log line for CloudWatch Logs Insights."""
@@ -489,9 +537,7 @@ def verify_s3_evidence_version(
     parsed = _strict_json_loads(raw.decode("utf-8"))
     embedded_sha = parsed.get("evidence_sha256") or parsed.get("manifest_sha256")
     canonical_body = {k: v for k, v in parsed.items() if k not in {"evidence_sha256", "manifest_sha256", "signature"}}
-    canonical_bytes = json.dumps(
-        canonical_body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
-    ).encode("utf-8")
+    canonical_bytes = _canonical_json_bytes(canonical_body)
     recomputed_sha = hashlib.sha256(canonical_bytes).hexdigest()
     verified = (recomputed_sha == expected_sha256) and (embedded_sha == expected_sha256)
 
@@ -1056,9 +1102,7 @@ def build_evidence_manifest(
             checksum_status == "PASS" and pg_checksums_exit_code == 0 and pg_checksums_bad_checksums == 0
         ) else "FAILED",
     }
-    canonical = json.dumps(
-        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
-    ).encode("utf-8")
+    canonical = _canonical_json_bytes(body)
     digest = hashlib.sha256(canonical).hexdigest()
     body["evidence_sha256"] = digest
     body["manifest_sha256"] = digest
@@ -1597,9 +1641,7 @@ def dispatch_action(
 
         # Recompute canonical evidence_sha256 & manifest_sha256 over the complete deterministic payload
         manifest_for_hash = {k: v for k, v in manifest.items() if k not in {"evidence_sha256", "manifest_sha256", "signature"}}
-        canonical_manifest_bytes = json.dumps(
-            manifest_for_hash, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
-        ).encode("utf-8")
+        canonical_manifest_bytes = _canonical_json_bytes(manifest_for_hash)
         canonical_sha = hashlib.sha256(canonical_manifest_bytes).hexdigest()
         manifest["evidence_sha256"] = canonical_sha
         manifest["manifest_sha256"] = canonical_sha
@@ -1628,7 +1670,7 @@ def dispatch_action(
                 existing_parsed = _strict_json_loads(existing_raw.decode("utf-8"))
                 existing_for_hash = {k: v for k, v in existing_parsed.items() if k not in {"evidence_sha256", "manifest_sha256", "signature"}}
                 existing_canonical_sha = hashlib.sha256(
-                    json.dumps(existing_for_hash, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+                    _canonical_json_bytes(existing_for_hash)
                 ).hexdigest()
                 if existing_canonical_sha == canonical_sha:
                     idempotent_existing = True
