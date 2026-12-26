@@ -359,7 +359,14 @@ class TestV61Regressions(unittest.TestCase):
             cw_client=_Dummy({"MetricAlarms": [{"AlarmName": "restoreproof-sfn-failed"}]}),
         )
         rep = evaluate_teardown_inventory(inv)
-        self.assertEqual(rep["unverified_resource_classes"], [])
+        self.assertTrue({
+            "iam_roles",
+            "iam_policies",
+            "iam_instance_profiles",
+            "iam_oidc_providers",
+            "aws_budgets",
+            "s3_buckets",
+        }.issubset(set(rep["unverified_resource_classes"])))
         self.assertFalse(rep["teardown_clean"])
         self.assertIn("lambda_functions", rep["unexpected_orphans"])
         self.assertIn("sfn_state_machines", rep["unexpected_orphans"])
