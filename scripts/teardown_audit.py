@@ -13,20 +13,35 @@ from pathlib import Path
 from typing import Any
 
 ALL_RESOURCE_CLASSES = (
+    # Regional EC2/VPC/EBS inventory
     "ec2_instances",
     "ebs_volumes",
     "ebs_snapshots",
     "vpcs",
+    "subnets",
+    "route_tables",
+    "internet_gateways",
+    "security_groups",
+    "network_acls",
     "vpc_endpoints",
     "elastic_ips",
     "nat_gateways",
     "amis",
     "network_interfaces",
+    # Regional control plane
     "lambda_functions",
     "sfn_state_machines",
     "eventbridge_rules",
+    "eventbridge_targets",
     "cloudwatch_log_groups",
     "cloudwatch_alarms",
+    # Account/global control plane and storage
+    "iam_roles",
+    "iam_policies",
+    "iam_instance_profiles",
+    "iam_oidc_providers",
+    "aws_budgets",
+    "s3_buckets",
 )
 
 
@@ -73,9 +88,62 @@ def evaluate_teardown_inventory(
 
 
 def _paginate(client: Any, op_name: str, **kwargs: Any) -> list[dict[str, Any]]:
+    """Read every page using a botocore paginator or the operation's explicit continuation token."""
     if hasattr(client, "get_paginator"):
         return list(client.get_paginator(op_name).paginate(**kwargs))
-    return [getattr(client, op_name)(**kwargs)]
+
+    method = getattr(client, op_name)
+    pages: list[dict[str, Any]] = []
+    params = dict(kwargs)
+    seen_tokens: set[str] = set()
+    while True:
+        page = method(**params)
+        pages.append(page)
+        token_key = next(
+            (key for key in ("NextToken", "NextMarker", "NextContinuationToken", "nextToken", "next_marker") if page.get(key)),
+            None,
+        )
+        if token_key is None:
+            break
+        token = str(page[token_key])
+        if token in seen_tokens:
+            raise RuntimeError(f"{op_name} returned a repeated pagination token; refusing an incomplete inventory.")
+        seen_tokens.add(token)
+        request_key = {
+            "NextToken": "NextToken",
+            "NextMarker": "Marker",
+            "NextContinuationToken": "ContinuationToken",
+            "nextToken": "nextToken",
+            "next_marker": "Marker",
+        }[token_key]
+        params[request_key] = token
+    return pages
+
+
+def _is_not_found(exc: Exception, *codes: str) -> bool:
+    code = str(getattr(exc, "response", {}).get("Error", {}).get("Code", ""))
+    message = str(exc)
+    return any(code == expected or expected in message for expected in codes)
+
+
+def _tag_map(tags: list[dict[str, Any]] | None) -> dict[str, str]:
+    return {
+        str(tag["Key"]): str(tag["Value"])
+        for tag in (tags or [])
+        if isinstance(tag, dict) and "Key" in tag and "Value" in tag
+    }
+
+
+def _include_named_or_tagged(
+    name: str,
+    tags: list[dict[str, Any]] | None,
+    project: str,
+    include_untagged: bool,
+) -> bool:
+    if include_untagged:
+        return True
+    tag_values = _tag_map(tags)
+    return tag_values.get("Project") == project or project.lower() in name.lower()
 
 
 def collect_live_direct_inventory(
@@ -89,8 +157,18 @@ def collect_live_direct_inventory(
     events_client: Any | None = None,
     logs_client: Any | None = None,
     cw_client: Any | None = None,
+    iam_client: Any | None = None,
+    s3_client: Any | None = None,
+    budgets_client: Any | None = None,
+    sts_client: Any | None = None,
 ) -> dict[str, list[str]]:
-    """Query paginated direct EC2 + control-plane AWS service APIs (RP6-14)."""
+    """Query complete paginated regional and global control-plane inventory.
+
+    Project-only mode selects project-tagged/named resources. --include-untagged expands
+    the inventory to every resource in the selected region plus account-global IAM/Budgets.
+    IAM and S3 objects are explicit declared exceptions at the CLI boundary; they are never
+    silently ignored merely because they are long-lived.
+    """
     boto3_mod = None
     if ec2_client is None:
         import boto3  # noqa: PLC0415
@@ -98,129 +176,209 @@ def collect_live_direct_inventory(
         boto3_mod = boto3
         ec2_client = boto3.client("ec2", region_name=region)
 
-    proj_filter = [] if include_untagged else [{"Name": "tag:Project", "Values": [project]}]
-    name_prefix = project.lower()
-
-    instances: list[str] = []
-    for page in _paginate(
-        ec2_client,
-        "describe_instances",
-        Filters=[*proj_filter, {"Name": "instance-state-name", "Values": ["pending", "running", "stopping", "stopped"]}],
-    ):
-        for res in page.get("Reservations", []):
-            for inst in res.get("Instances", []):
-                instances.append(inst["InstanceId"])
-
-    volumes: list[str] = []
-    for page in _paginate(ec2_client, "describe_volumes", Filters=proj_filter):
-        for v in page.get("Volumes", []):
-            if v.get("State") not in {"deleting", "deleted"}:
-                volumes.append(v["VolumeId"])
-
-    snapshots: list[str] = []
-    for page in _paginate(ec2_client, "describe_snapshots", OwnerIds=["self"], Filters=proj_filter):
-        for s in page.get("Snapshots", []):
-            snapshots.append(s["SnapshotId"])
-
-    vpcs: list[str] = []
-    if hasattr(ec2_client, "describe_vpcs") or hasattr(ec2_client, "get_paginator"):
-        for page in _paginate(ec2_client, "describe_vpcs", Filters=proj_filter):
-            for vpc in page.get("Vpcs", []):
-                if not vpc.get("IsDefault", False):
-                    vpcs.append(vpc["VpcId"])
-
-    vpces: list[str] = []
-    for page in _paginate(ec2_client, "describe_vpc_endpoints", Filters=proj_filter):
-        for ep in page.get("VpcEndpoints", []):
-            if ep.get("State") not in {"deleted", "deleting"}:
-                vpces.append(ep["VpcEndpointId"])
-
-    eips: list[str] = []
-    for page in _paginate(ec2_client, "describe_addresses", Filters=proj_filter):
-        for a in page.get("Addresses", []):
-            if "AllocationId" in a:
-                eips.append(a["AllocationId"])
-
-    nat_gws: list[str] = []
-    for page in _paginate(ec2_client, "describe_nat_gateways", Filter=proj_filter):
-        for n in page.get("NatGateways", []):
-            if n.get("State") not in {"deleted", "deleting"}:
-                nat_gws.append(n["NatGatewayId"])
-
-    amis: list[str] = []
-    for page in _paginate(ec2_client, "describe_images", Owners=["self"], Filters=proj_filter):
-        for img in page.get("Images", []):
-            amis.append(img["ImageId"])
-
-    enis: list[str] = []
-    for page in _paginate(ec2_client, "describe_network_interfaces", Filters=proj_filter):
-        for eni in page.get("NetworkInterfaces", []):
-            enis.append(eni["NetworkInterfaceId"])
-
-    inventory: dict[str, list[str]] = {
-        "ec2_instances": instances,
-        "ebs_volumes": volumes,
-        "ebs_snapshots": snapshots,
-        "vpcs": vpcs,
-        "vpc_endpoints": vpces,
-        "elastic_ips": eips,
-        "nat_gateways": nat_gws,
-        "amis": amis,
-        "network_interfaces": enis,
-    }
-
-    # Control-plane services (auto-instantiated in live boto3 mode, or injected in tests)
     if boto3_mod is not None:
         lambda_client = lambda_client or boto3_mod.client("lambda", region_name=region)
         sfn_client = sfn_client or boto3_mod.client("stepfunctions", region_name=region)
         events_client = events_client or boto3_mod.client("events", region_name=region)
         logs_client = logs_client or boto3_mod.client("logs", region_name=region)
         cw_client = cw_client or boto3_mod.client("cloudwatch", region_name=region)
+        iam_client = iam_client or boto3_mod.client("iam")
+        s3_client = s3_client or boto3_mod.client("s3")
+        budgets_client = budgets_client or boto3_mod.client("budgets", region_name="us-east-1")
+        sts_client = sts_client or boto3_mod.client("sts", region_name=region)
 
+    proj_filter = [] if include_untagged else [{"Name": "tag:Project", "Values": [project]}]
+    name_prefix = project.lower()
+    inventory: dict[str, list[str]] = {}
+
+    # --- EC2 / EBS / VPC ---
+    instances: list[str] = []
+    for page in _paginate(
+        ec2_client,
+        "describe_instances",
+        Filters=[*proj_filter, {"Name": "instance-state-name", "Values": ["pending", "running", "stopping", "stopped"]}],
+    ):
+        for reservation in page.get("Reservations", []):
+            for instance in reservation.get("Instances", []):
+                instances.append(instance["InstanceId"])
+    inventory["ec2_instances"] = instances
+
+    volumes: list[str] = []
+    for page in _paginate(ec2_client, "describe_volumes", Filters=proj_filter):
+        for volume in page.get("Volumes", []):
+            if volume.get("State") not in {"deleting", "deleted"}:
+                volumes.append(volume["VolumeId"])
+    inventory["ebs_volumes"] = volumes
+
+    snapshots: list[str] = []
+    for page in _paginate(ec2_client, "describe_snapshots", OwnerIds=["self"], Filters=proj_filter):
+        for snapshot in page.get("Snapshots", []):
+            snapshots.append(snapshot["SnapshotId"])
+    inventory["ebs_snapshots"] = snapshots
+
+    resource_specs = (
+        ("vpcs", "describe_vpcs", "Vpcs", "VpcId", lambda item: not item.get("IsDefault", False)),
+        ("subnets", "describe_subnets", "Subnets", "SubnetId", lambda _item: True),
+        ("route_tables", "describe_route_tables", "RouteTables", "RouteTableId", lambda _item: True),
+        ("internet_gateways", "describe_internet_gateways", "InternetGateways", "InternetGatewayId", lambda _item: True),
+        ("security_groups", "describe_security_groups", "SecurityGroups", "GroupId", lambda item: item.get("GroupName") != "default"),
+        ("network_acls", "describe_network_acls", "NetworkAcls", "NetworkAclId", lambda item: not item.get("IsDefault", False)),
+        ("vpc_endpoints", "describe_vpc_endpoints", "VpcEndpoints", "VpcEndpointId", lambda item: item.get("State") not in {"deleted", "deleting"}),
+        ("nat_gateways", "describe_nat_gateways", "NatGateways", "NatGatewayId", lambda item: item.get("State") not in {"deleted", "deleting"}),
+    )
+    for class_name, operation, response_key, id_key, predicate in resource_specs:
+        found: list[str] = []
+        request = {"Filter": proj_filter} if operation == "describe_nat_gateways" else {"Filters": proj_filter}
+        for page in _paginate(ec2_client, operation, **request):
+            for item in page.get(response_key, []):
+                if predicate(item):
+                    found.append(item[id_key])
+        inventory[class_name] = found
+
+    eips: list[str] = []
+    for page in _paginate(ec2_client, "describe_addresses", Filters=proj_filter):
+        for address in page.get("Addresses", []):
+            if "AllocationId" in address:
+                eips.append(address["AllocationId"])
+    inventory["elastic_ips"] = eips
+
+    amis: list[str] = []
+    for page in _paginate(ec2_client, "describe_images", Owners=["self"], Filters=proj_filter):
+        for image in page.get("Images", []):
+            amis.append(image["ImageId"])
+    inventory["amis"] = amis
+
+    enis: list[str] = []
+    for page in _paginate(ec2_client, "describe_network_interfaces", Filters=proj_filter):
+        for eni in page.get("NetworkInterfaces", []):
+            enis.append(eni["NetworkInterfaceId"])
+    inventory["network_interfaces"] = enis
+
+    # --- Regional AWS control plane ---
     if lambda_client is not None:
-        fns: list[str] = []
+        functions: list[str] = []
         for page in _paginate(lambda_client, "list_functions"):
-            for fn in page.get("Functions", []):
-                fname = fn.get("FunctionName", "")
-                if include_untagged or name_prefix in fname.lower():
-                    fns.append(fname)
-        inventory["lambda_functions"] = fns
+            for function in page.get("Functions", []):
+                name = function.get("FunctionName", "")
+                if include_untagged or name_prefix in name.lower():
+                    functions.append(name)
+        inventory["lambda_functions"] = functions
 
     if sfn_client is not None:
-        sms: list[str] = []
+        state_machines: list[str] = []
         for page in _paginate(sfn_client, "list_state_machines"):
-            for sm in page.get("stateMachines", []):
-                sname = sm.get("name", "")
-                if include_untagged or name_prefix in sname.lower():
-                    sms.append(sm.get("stateMachineArn", sname))
-        inventory["sfn_state_machines"] = sms
+            for machine in page.get("stateMachines", []):
+                name = machine.get("name", "")
+                if include_untagged or name_prefix in name.lower():
+                    state_machines.append(machine.get("stateMachineArn", name))
+        inventory["sfn_state_machines"] = state_machines
 
     if events_client is not None:
         rules: list[str] = []
+        targets: list[str] = []
         for page in _paginate(events_client, "list_rules"):
-            for r in page.get("Rules", []):
-                rname = r.get("Name", "")
-                if include_untagged or name_prefix in rname.lower():
-                    rules.append(rname)
+            for rule in page.get("Rules", []):
+                rule_name = rule.get("Name", "")
+                if not (include_untagged or name_prefix in rule_name.lower()):
+                    continue
+                rules.append(rule_name)
+                for target_page in _paginate(events_client, "list_targets_by_rule", Rule=rule_name):
+                    for target in target_page.get("Targets", []):
+                        target_id = str(target.get("Id", ""))
+                        target_arn = str(target.get("Arn", ""))
+                        targets.append(f"{rule_name}/{target_id}:{target_arn}")
         inventory["eventbridge_rules"] = rules
+        inventory["eventbridge_targets"] = targets
 
     if logs_client is not None:
-        lgs: list[str] = []
+        log_groups: list[str] = []
         for page in _paginate(logs_client, "describe_log_groups"):
-            for lg in page.get("logGroups", []):
-                lname = lg.get("logGroupName", "")
-                if include_untagged or name_prefix in lname.lower():
-                    lgs.append(lname)
-        inventory["cloudwatch_log_groups"] = lgs
+            for group in page.get("logGroups", []):
+                name = group.get("logGroupName", "")
+                if include_untagged or name_prefix in name.lower():
+                    log_groups.append(name)
+        inventory["cloudwatch_log_groups"] = log_groups
 
     if cw_client is not None:
         alarms: list[str] = []
         for page in _paginate(cw_client, "describe_alarms"):
-            for al in page.get("MetricAlarms", []):
-                aname = al.get("AlarmName", "")
-                if include_untagged or name_prefix in aname.lower():
-                    alarms.append(aname)
+            for alarm in page.get("MetricAlarms", []):
+                name = alarm.get("AlarmName", "")
+                if include_untagged or name_prefix in name.lower():
+                    alarms.append(name)
         inventory["cloudwatch_alarms"] = alarms
+
+    # --- Account-global IAM ---
+    if iam_client is not None:
+        roles: list[str] = []
+        for page in _paginate(iam_client, "list_roles"):
+            for role in page.get("Roles", []):
+                name = role.get("RoleName", "")
+                tags = role.get("Tags", [])
+                if _include_named_or_tagged(name, tags, project, include_untagged):
+                    roles.append(name)
+        inventory["iam_roles"] = roles
+
+        policies: list[str] = []
+        for page in _paginate(iam_client, "list_policies", Scope="Local"):
+            for policy in page.get("Policies", []):
+                name = policy.get("PolicyName", "")
+                if include_untagged or name_prefix in name.lower():
+                    policies.append(policy.get("Arn", name))
+        inventory["iam_policies"] = policies
+
+        profiles: list[str] = []
+        for page in _paginate(iam_client, "list_instance_profiles"):
+            for profile in page.get("InstanceProfiles", []):
+                name = profile.get("InstanceProfileName", "")
+                if include_untagged or name_prefix in name.lower():
+                    profiles.append(name)
+        inventory["iam_instance_profiles"] = profiles
+
+        providers: list[str] = []
+        for page in _paginate(iam_client, "list_open_id_connect_providers"):
+            for provider in page.get("OpenIDConnectProviderList", []):
+                arn = provider.get("Arn", "")
+                if include_untagged or "token.actions.githubusercontent.com" in arn.lower():
+                    providers.append(arn)
+        inventory["iam_oidc_providers"] = providers
+
+    # --- Account-global AWS Budgets ---
+    if budgets_client is not None and sts_client is not None:
+        account_id = sts_client.get_caller_identity()["Account"]
+        budgets: list[str] = []
+        for page in _paginate(budgets_client, "describe_budgets", AccountId=account_id, MaxResults=100):
+            for budget in page.get("Budgets", []):
+                name = budget.get("BudgetName", "")
+                if include_untagged or name_prefix in name.lower():
+                    budgets.append(name)
+        inventory["aws_budgets"] = budgets
+
+    # --- Regional S3 buckets (the ListBuckets API is global; resolve each bucket's region) ---
+    if s3_client is not None:
+        buckets: list[str] = []
+        for page in _paginate(s3_client, "list_buckets"):
+            for bucket in page.get("Buckets", []):
+                name = bucket.get("Name", "")
+                location = s3_client.get_bucket_location(Bucket=name).get("LocationConstraint")
+                bucket_region = "us-east-1" if location is None else "eu-west-1" if location == "EU" else location
+                if bucket_region != region:
+                    continue
+                if include_untagged:
+                    buckets.append(name)
+                    continue
+                if name_prefix in name.lower():
+                    buckets.append(name)
+                    continue
+                try:
+                    tagset = s3_client.get_bucket_tagging(Bucket=name).get("TagSet", [])
+                except Exception as exc:  # noqa: BLE001
+                    if _is_not_found(exc, "NoSuchTagSet", "NoSuchTagSetError"):
+                        continue
+                    raise
+                if _tag_map(tagset).get("Project") == project:
+                    buckets.append(name)
+        inventory["s3_buckets"] = buckets
 
     return inventory
 
