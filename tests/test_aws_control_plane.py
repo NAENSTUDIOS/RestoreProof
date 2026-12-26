@@ -577,6 +577,145 @@ class TestRestoreProofControlPlane(unittest.TestCase):
             dirty_file.write_text(json.dumps({"network_interfaces": ["eni-leak"]}), encoding="utf-8")
             self.assertEqual(teardown_main(["--inventory-json", str(dirty_file)]), 2)
 
+    def test_teardown_inventory_covers_vpc_iam_budgets_s3_and_eventbridge_targets(self) -> None:
+        class _PagedClient:
+            def __init__(self, pages: dict[str, list[dict]]) -> None:
+                self.pages = pages
+
+            def get_paginator(self, operation: str):
+                class _Paginator:
+                    def paginate(_self, **_kwargs):
+                        return iter(self.pages.get(operation, [{}]))
+                return _Paginator()
+
+        class _EC2(_PagedClient):
+            def __init__(self) -> None:
+                super().__init__({
+                    "describe_instances": [{"Reservations": []}],
+                    "describe_volumes": [{"Volumes": []}],
+                    "describe_snapshots": [{"Snapshots": []}],
+                    "describe_vpcs": [{"Vpcs": [{"VpcId": "vpc-rp", "IsDefault": False}]}],
+                    "describe_subnets": [
+                        {"Subnets": [{"SubnetId": "subnet-rp-1"}]},
+                        {"Subnets": [{"SubnetId": "subnet-rp-2"}]},
+                    ],
+                    "describe_route_tables": [{"RouteTables": [{"RouteTableId": "rtb-rp"}]}],
+                    "describe_internet_gateways": [{"InternetGateways": [{"InternetGatewayId": "igw-rp"}]}],
+                    "describe_security_groups": [{"SecurityGroups": [{"GroupId": "sg-rp", "GroupName": "restoreproof"}]}],
+                    "describe_network_acls": [{"NetworkAcls": [{"NetworkAclId": "acl-rp", "IsDefault": False}]}],
+                    "describe_vpc_endpoints": [{"VpcEndpoints": []}],
+                    "describe_nat_gateways": [{"NatGateways": []}],
+                    "describe_addresses": [{"Addresses": []}],
+                    "describe_images": [{"Images": []}],
+                    "describe_network_interfaces": [{"NetworkInterfaces": []}],
+                })
+
+        class _Events(_PagedClient):
+            def __init__(self) -> None:
+                super().__init__({
+                    "list_rules": [{"Rules": [{"Name": "RestoreProof-Reaper"}]}],
+                    "list_targets_by_rule": [{"Targets": [{"Id": "reaper-target", "Arn": "arn:aws:lambda:ap-south-1:123456789012:function:RestoreProofReaper"}]}],
+                })
+
+        class _IAM(_PagedClient):
+            def __init__(self) -> None:
+                super().__init__({
+                    "list_roles": [{"Roles": [{"RoleName": "RestoreProofRole", "Tags": []}, {"RoleName": "UnrelatedRole", "Tags": []}]}],
+                    "list_policies": [{"Policies": [{"PolicyName": "RestoreProofPolicy", "Arn": "arn:aws:iam::123456789012:policy/RestoreProofPolicy"}]}],
+                    "list_instance_profiles": [{"InstanceProfiles": [{"InstanceProfileName": "RestoreProofProfile"}]}],
+                    "list_open_id_connect_providers": [{"OpenIDConnectProviderList": [{"Arn": "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"}]}],
+                })
+
+        class _Lambda(_PagedClient):
+            def __init__(self) -> None:
+                super().__init__({"list_functions": [{"Functions": [{"FunctionName": "RestoreProofReaper"}]}]})
+
+        class _SFN(_PagedClient):
+            def __init__(self) -> None:
+                super().__init__({"list_state_machines": [{"stateMachines": [{"name": "RestoreProofDrill", "stateMachineArn": "arn:aws:states:ap-south-1:123456789012:stateMachine:RestoreProofDrill"}]}]})
+
+        class _Logs(_PagedClient):
+            def __init__(self) -> None:
+                super().__init__({"describe_log_groups": [{"logGroups": [{"logGroupName": "/aws/lambda/RestoreProofReaper"}]}]})
+
+        class _CW(_PagedClient):
+            def __init__(self) -> None:
+                super().__init__({"describe_alarms": [{"MetricAlarms": [{"AlarmName": "RestoreProofAlarm"}]}]})
+
+        class _Budgets(_PagedClient):
+            def __init__(self) -> None:
+                super().__init__({"describe_budgets": [{"Budgets": [{"BudgetName": "RestoreProofMonthly"}]}]})
+
+        class _STS:
+            def get_caller_identity(self) -> dict:
+                return {"Account": "123456789012"}
+
+        class _S3:
+            def list_buckets(self) -> dict:
+                return {"Buckets": [{"Name": "restoreproof-evidence"}, {"Name": "unrelated-bucket"}]}
+
+            def get_bucket_location(self, Bucket: str) -> dict:
+                return {"LocationConstraint": "ap-south-1" if Bucket == "restoreproof-evidence" else "us-east-1"}
+
+            def get_bucket_tagging(self, Bucket: str) -> dict:
+                return {"TagSet": [{"Key": "Project", "Value": "RestoreProof"}]}
+
+        inventory = collect_live_direct_inventory(
+            "ap-south-1",
+            "RestoreProof",
+            ec2_client=_EC2(),
+            lambda_client=_Lambda(),
+            sfn_client=_SFN(),
+            events_client=_Events(),
+            logs_client=_Logs(),
+            cw_client=_CW(),
+            iam_client=_IAM(),
+            s3_client=_S3(),
+            budgets_client=_Budgets(),
+            sts_client=_STS(),
+        )
+        self.assertEqual(inventory["subnets"], ["subnet-rp-1", "subnet-rp-2"])
+        self.assertEqual(inventory["route_tables"], ["rtb-rp"])
+        self.assertEqual(inventory["internet_gateways"], ["igw-rp"])
+        self.assertEqual(inventory["security_groups"], ["sg-rp"])
+        self.assertEqual(inventory["network_acls"], ["acl-rp"])
+        self.assertEqual(inventory["eventbridge_targets"], [
+            "RestoreProof-Reaper/reaper-target:arn:aws:lambda:ap-south-1:123456789012:function:RestoreProofReaper"
+        ])
+        self.assertEqual(inventory["iam_roles"], ["RestoreProofRole"])
+        self.assertEqual(inventory["iam_policies"], ["arn:aws:iam::123456789012:policy/RestoreProofPolicy"])
+        self.assertEqual(inventory["iam_instance_profiles"], ["RestoreProofProfile"])
+        self.assertEqual(inventory["iam_oidc_providers"], ["arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"])
+        self.assertEqual(inventory["aws_budgets"], ["RestoreProofMonthly"])
+        self.assertEqual(inventory["s3_buckets"], ["restoreproof-evidence"])
+        self.assertTrue(set(ALL_RESOURCE_CLASSES).issubset(inventory))
+
+    def test_teardown_pagination_fallback_uses_next_token_and_rejects_token_cycles(self) -> None:
+        from scripts.teardown_audit import _paginate
+
+        class TokenClient:
+            def __init__(self) -> None:
+                self.calls = []
+
+            def list_items(self, **kwargs):
+                self.calls.append(dict(kwargs))
+                token = kwargs.get("NextToken")
+                if token is None:
+                    return {"Items": ["one"], "NextToken": "page-2"}
+                return {"Items": ["two"]}
+
+        client = TokenClient()
+        pages = _paginate(client, "list_items")
+        self.assertEqual([p["Items"][0] for p in pages], ["one", "two"])
+        self.assertEqual(client.calls, [{}, {"NextToken": "page-2"}])
+
+        class CyclingClient:
+            def list_items(self, **kwargs):
+                return {"Items": [], "NextToken": "repeat"}
+
+        with self.assertRaisesRegex(RuntimeError, "repeated pagination token"):
+            _paginate(CyclingClient(), "list_items")
+
     def test_teardown_audit_is_not_clean_when_any_resource_class_is_unverified(self) -> None:
         report = evaluate_teardown_inventory({"ec2_instances": []})
         self.assertFalse(report["teardown_clean"])
