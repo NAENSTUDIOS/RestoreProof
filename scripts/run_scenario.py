@@ -35,15 +35,27 @@ def api_request(service: str, path: str, payload: dict | None = None, timeout: i
     This avoids dependence on runner-host port forwarding while retaining loopback-only
     published ports for interactive local use.
     """
-    script = (
-        "import json,sys,urllib.error,urllib.request; "
-        "url=sys.argv[1]; raw=sys.stdin.read(); "
-        "data=raw.encode('utf-8') if raw else None; "
-        "req=urllib.request.Request(url,data=data,headers={'Content-Type':'application/json'} if data else {},"
-        "method='POST' if data else 'GET'); "
-        "exec('try:\\n with urllib.request.urlopen(req,timeout=15) as r: print(r.read().decode(\\'utf-8\\'))"
-        "\\nexcept urllib.error.HTTPError as e:\\n print(e.read().decode(\\'utf-8\\'),file=sys.stderr); sys.exit(1)')"
-    )
+    script = """
+import sys
+import urllib.error
+import urllib.request
+
+url = sys.argv[1]
+raw = sys.stdin.read()
+data = raw.encode("utf-8") if raw else None
+request = urllib.request.Request(
+    url,
+    data=data,
+    headers={"Content-Type": "application/json"} if data is not None else {},
+    method="POST" if data is not None else "GET",
+)
+try:
+    with urllib.request.urlopen(request, timeout=15) as response:
+        sys.stdout.write(response.read().decode("utf-8"))
+except urllib.error.HTTPError as exc:
+    sys.stderr.write(exc.read().decode("utf-8", errors="replace"))
+    raise SystemExit(1)
+"""
     proc = subprocess.run(
         ["docker", "compose", "exec", "-T", service, "python", "-c", script, f"http://127.0.0.1:8000{path}"],
         cwd=ROOT,
