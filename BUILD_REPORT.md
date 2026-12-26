@@ -3,7 +3,7 @@
 **Project:** RestoreProof — PostgreSQL 17 crash-consistent multi-volume EBS recovery assurance  
 **Region:** `ap-south-1` (Mumbai)  
 **Target completion:** January 30, 2027  
-**Baseline:** RC4 `main` commit `df70af4744467b41bbfa8054568a005202bfb8b2` (unchanged)  
+**Baseline artifact/version:** `v6.2-Hardening-RC4`; **Baseline `main` commit:** `df70af4744467b41bbfa8054568a005202bfb8b2` (unchanged)  
 **Engineering branch:** `chatgpt/rc5-engineering`  
 **Current source/workflow candidate at latest green hosted run:** `80a06756ee9c4b0dafcd93dd02a2377b8c0a39bc`  
 **Latest exact-head hosted CI:** [Run 51997126886](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/51997126886) — SUCCESS  
