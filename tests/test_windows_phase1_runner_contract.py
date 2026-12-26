@@ -35,7 +35,7 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         self.assertIn("3\\.2\\.389", self.source)
 
     def test_docker_project_and_image_are_unique_and_cleanup_is_scoped(self) -> None:
-        self.assertIn('("restoreproof-p1-" + ([guid]::NewGuid()', self.source)
+        self.assertIn('$projectName = "restoreproof-p1-" + ([guid]::NewGuid()', self.source)
         self.assertIn('$env:COMPOSE_PROJECT_NAME = $projectName', self.source)
         self.assertIn('$env:API_IMAGE = "restoreproof-api:" + $projectName', self.source)
         self.assertIn('label=com.docker.compose.project=$projectName', self.source)
