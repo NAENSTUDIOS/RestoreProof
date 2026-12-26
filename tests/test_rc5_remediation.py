@@ -378,10 +378,7 @@ class RC5LockfileValidationTests(unittest.TestCase):
             (root / "packer").mkdir(parents=True)
             pkr = root / "packer" / "validator-ami.pkr.hcl"
             pkr.write_text(
-                'packer {\n required_plugins {\n amazon = {\n source = "github.com/hashicorp/amazon"\n version = "= 1.3.3"\n }\n }\n}\n'
-                'variable "aws_cli_version" { default = "2.44.5" }\n'
-                'variable "aws_cli_zip_sha256" { default = "6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b" }\n'
-                'variable "postgres_image" { default = "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85" }\n',
+                "packer {\n  required_plugins {\n    amazon = {\n      source = \"github.com/hashicorp/amazon\"\n      version = \"= 1.3.3\"\n    }\n  }\n}\nvariable \"aws_cli_version\" {\n  default = \"2.44.5\"\n}\nvariable \"aws_cli_zip_sha256\" {\n  default = \"6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b\"\n}\nvariable \"postgres_image\" {\n  default = \"postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85\"\n}\nbuild {\n  sources = [\"source.amazon-ebs.validator\"]\n  provisioner \"shell\" {\n    inline = [\n      \"echo ${var.aws_cli_zip_sha256} | sha256sum -c -\",\n      \"aws ${var.aws_cli_version}\",\n      \"docker pull ${var.postgres_image}\"\n    ]\n  }\n}\n",
                 encoding="utf-8",
             )
             (root / "requirements.lock").write_text("fastapi==0.115.0 --hash=sha256:" + "a" * 64 + "\n", encoding="utf-8")
