@@ -15,6 +15,11 @@ $transcriptPath = Join-Path $artifactDir "phase1-transcript.txt"
 $reportPath = Join-Path $artifactDir "phase1-report.json"
 $zipPath = Join-Path $env:TEMP ("restoreproof-awscli-v2.44.5-" + $PID + ".zip")
 $projectName = "restoreproof-p1-" + ([guid]::NewGuid().ToString("N").Substring(0, 8))
+$script:TerraformExe = $null
+$script:PackerExe = $null
+$script:ShellCheckExe = $null
+$script:TFLintExe = $null
+$script:BashExe = $null
 
 $script:GateResults = @()
 $script:FailureMessage = $null
@@ -117,6 +122,69 @@ function Invoke-Gate {
     }
 }
 
+function Install-VerifiedZipTool {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][string]$Uri,
+        [Parameter(Mandatory = $true)][string]$ExpectedSha256,
+        [Parameter(Mandatory = $true)][string]$Destination,
+        [Parameter(Mandatory = $true)][string]$ExecutableName
+    )
+
+    $executable = Join-Path $Destination $ExecutableName
+    if (Test-Path -LiteralPath $executable -PathType Leaf) {
+        return $executable
+    }
+    if (Test-Path -LiteralPath $Destination) {
+        throw ("The isolated tool directory exists but '" + $ExecutableName + "' is missing: " + $Destination + ". Preserve it and resolve it before retrying.")
+    }
+
+    $downloadPath = Join-Path $env:TEMP ("restoreproof-" + $Name + "-" + $PID + ".zip")
+    try {
+        Write-Host ("Downloading pinned " + $Name + " from its official release URL.")
+        Invoke-WebRequest -Uri $Uri -OutFile $downloadPath -UseBasicParsing
+        $actualSha256 = (Get-FileHash -Path $downloadPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actualSha256 -ne $ExpectedSha256.ToLowerInvariant()) {
+            throw ($Name + " SHA-256 mismatch. Expected " + $ExpectedSha256 + "; received " + $actualSha256 + ".")
+        }
+
+        New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+        Expand-Archive -LiteralPath $downloadPath -DestinationPath $Destination -Force
+        if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
+            throw ($Name + " archive did not contain the expected executable '" + $ExecutableName + "'.")
+        }
+        return $executable
+    }
+    finally {
+        if (Test-Path -LiteralPath $downloadPath) {
+            Remove-Item -LiteralPath $downloadPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Get-GitBashExecutable {
+    $bashCommand = Get-Command "bash" -ErrorAction SilentlyContinue
+    if ($null -ne $bashCommand -and $bashCommand.Source) {
+        return $bashCommand.Source
+    }
+
+    $gitCommand = Get-Command "git" -ErrorAction SilentlyContinue
+    if ($null -eq $gitCommand -or -not $gitCommand.Source) {
+        throw "Git for Windows is required because the local validation gate uses Bash."
+    }
+    $gitRoot = Split-Path (Split-Path $gitCommand.Source -Parent) -Parent
+    $candidates = @(
+        (Join-Path $gitRoot "bin/bash.exe"),
+        (Join-Path $gitRoot "usr/bin/bash.exe")
+    )
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            return $candidate
+        }
+    }
+    throw "Git is present but its bundled Bash executable was not found. Install Git for Windows with Bash components."
+}
+
 function Get-DockerProjectResources {
     param(
         [Parameter(Mandatory = $true)]
@@ -144,7 +212,9 @@ try {
     Write-Host "Per-run evidence directory: $artifactDir"
     Write-Host "Safety: no AWS CLI command, AWS SDK call, Terraform apply/destroy, Packer build or AWS deployment is performed."
     Write-Host "The AWS CLI ZIP step below downloads and hashes the official installer archive only."
-    Write-Host "Python runtime/development dependencies use the ignored .venv; Checkov uses a separate ignored .tools/checkov-venv so it cannot alter test dependencies."
+    Write-Host "Python project dependencies and Checkov use separate ignored virtual environments."
+    Write-Host "Terraform, Packer, ShellCheck and TFLint are checksum-verified portable tools under ignored .tools/."
+    Write-Host "No global Python packages, system PATH entries, or AWS operations are changed."
 
     Invoke-Gate -Name "Repository identity and clean-worktree preflight" -Action {
         $top = (& git rev-parse --show-toplevel 2>&1 | Out-String).Trim()
@@ -177,7 +247,7 @@ try {
     }
 
     Invoke-Gate -Name "Toolchain preflight" -Action {
-        $requiredTools = @("git", "py", "terraform", "packer", "docker", "bash", "shellcheck", "tflint")
+        $requiredTools = @("git", "py", "docker")
         foreach ($tool in $requiredTools) {
             if ($null -eq (Get-Command $tool -ErrorAction SilentlyContinue)) {
                 throw "Required tool '$tool' is not on PATH. Install the documented toolchain, then rerun this script."
@@ -220,27 +290,50 @@ try {
             "-m", "pip", "install", "--disable-pip-version-check", "checkov==3.2.389"
         )
 
-        $tf = Invoke-NativeCaptured -Label "Terraform version" -Executable "terraform" -Arguments @("version")
-        if ($tf.Output -notmatch "Terraform v1\.10\.5") { throw "Terraform 1.10.5 is required to match hosted CI." }
+        $toolsBin = Join-Path $repoRoot ".tools/bin"
+        $script:TerraformExe = Install-VerifiedZipTool -Name "terraform-1.10.5" -Uri "https://releases.hashicorp.com/terraform/1.10.5/terraform_1.10.5_windows_amd64.zip" -ExpectedSha256 "4e2c6b7232aa30026baf9fe575f1bf4006c2a0cbbcdcbd244573dc188b439239" -Destination (Join-Path $toolsBin "terraform-1.10.5") -ExecutableName "terraform.exe"
+        $script:PackerExe = Install-VerifiedZipTool -Name "packer-1.16.3" -Uri "https://releases.hashicorp.com/packer/1.16.3/packer_1.16.3_windows_amd64.zip" -ExpectedSha256 "257bb1af9ff9771aaa5542ee764c439d0983b6e28d6ae2f6e0e3b586489bc108" -Destination (Join-Path $toolsBin "packer-1.16.3") -ExecutableName "packer.exe"
+        $script:ShellCheckExe = Install-VerifiedZipTool -Name "shellcheck-0.10.0" -Uri "https://github.com/koalaman/shellcheck/releases/download/v0.10.0/shellcheck-v0.10.0.zip" -ExpectedSha256 "eb6cd53a54ea97a56540e9d296ce7e2fa68715aa507ff23574646c1e12b2e143" -Destination (Join-Path $toolsBin "shellcheck-0.10.0") -ExecutableName "shellcheck.exe"
+
+        $tflintManifestPath = Join-Path $env:TEMP ("restoreproof-tflint-checksums-" + $PID + ".txt")
+        Invoke-WebRequest -Uri "https://github.com/terraform-linters/tflint/releases/download/v0.66.0/checksums.txt" -OutFile $tflintManifestPath -UseBasicParsing
+        $manifestHash = (Get-FileHash -Path $tflintManifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($manifestHash -ne "d69beed409567ffb05b76bb62c9bdea57b8bc97dd46d02378bbf017c54846e40") {
+            throw "TFLint release checksum manifest does not match the pinned upstream manifest digest."
+        }
+        $tflintLine = @(Get-Content -LiteralPath $tflintManifestPath | Where-Object { $_ -match "^([0-9a-f]{64})\s+\*?tflint_windows_amd64\.zip$" })
+        if ($tflintLine.Count -ne 1) { throw "Pinned TFLint manifest did not contain exactly one Windows AMD64 archive checksum." }
+        $tflintSha256 = [regex]::Match($tflintLine[0], "^([0-9a-f]{64})").Groups[1].Value
+        if ($tflintSha256 -ne "e3acd1d89c735ce6e09108c9277f26076ebeb385c1f77a73c1cbf1826ed626a7") {
+            throw "TFLint Windows AMD64 artifact checksum differs from the reviewed release pin."
+        }
+        $script:TFLintExe = Install-VerifiedZipTool -Name "tflint-0.66.0" -Uri "https://github.com/terraform-linters/tflint/releases/download/v0.66.0/tflint_windows_amd64.zip" -ExpectedSha256 $tflintSha256 -Destination (Join-Path $toolsBin "tflint-0.66.0") -ExecutableName "tflint.exe"
+        Remove-Item -LiteralPath $tflintManifestPath -Force -ErrorAction SilentlyContinue
+
+        $script:BashExe = Get-GitBashExecutable
+        $tf = Invoke-NativeCaptured -Label "Terraform version" -Executable $script:TerraformExe -Arguments @("version")
+        if ($tf.Output -notmatch "Terraform v1\.10\.5") { throw "Portable Terraform 1.10.5 verification failed." }
         $script:ToolVersions.terraform = (($tf.Output -split "\r?\n")[0]).Trim()
 
-        $pk = Invoke-NativeCaptured -Label "Packer version" -Executable "packer" -Arguments @("version")
-        if ($pk.Output -notmatch "Packer v1\.16\.3") { throw "Packer 1.16.3 is required to match hosted CI." }
+        $pk = Invoke-NativeCaptured -Label "Packer version" -Executable $script:PackerExe -Arguments @("version")
+        if ($pk.Output -notmatch "Packer v1\.16\.3") { throw "Portable Packer 1.16.3 verification failed." }
         $script:ToolVersions.packer = (($pk.Output -split "\r?\n")[0]).Trim()
+
+        $sc = Invoke-NativeCaptured -Label "ShellCheck version" -Executable $script:ShellCheckExe -Arguments @("--version")
+        if ($sc.Output -notmatch "0\.10\.0") { throw "Portable ShellCheck 0.10.0 verification failed." }
+        $script:ToolVersions.shellcheck = (($sc.Output -split "\r?\n" | Where-Object { $_ -match "version:" } | Select-Object -First 1)).Trim()
+
+        $tl = Invoke-NativeCaptured -Label "TFLint version" -Executable $script:TFLintExe -Arguments @("--version")
+        if ($tl.Output -notmatch "0\.66\.0") { throw "Portable TFLint 0.66.0 verification failed." }
+        $script:ToolVersions.tflint = (($tl.Output -split "\r?\n")[0]).Trim()
+        $script:ToolVersions.bash_path = $script:BashExe
 
         $dc = Invoke-NativeCaptured -Label "Docker Compose version" -Executable "docker" -Arguments @("compose", "version")
         if ($dc.Output -notmatch "Docker Compose version v?2\.") { throw "Docker Compose v2 is required." }
         $script:ToolVersions.docker_compose = (($dc.Output -split "\r?\n")[0]).Trim()
 
-        $sh = Invoke-NativeCaptured -Label "Bash version" -Executable "bash" -Arguments @("--version")
+        $sh = Invoke-NativeCaptured -Label "Bash version" -Executable $script:BashExe -Arguments @("--version")
         $script:ToolVersions.bash = (($sh.Output -split "\r?\n")[0]).Trim()
-
-        $sc = Invoke-NativeCaptured -Label "ShellCheck version" -Executable "shellcheck" -Arguments @("--version")
-        $script:ToolVersions.shellcheck = (($sc.Output -split "\r?\n" | Where-Object { $_ -match "version:" } | Select-Object -First 1)).Trim()
-
-        $tl = Invoke-NativeCaptured -Label "TFLint version" -Executable "tflint" -Arguments @("--version")
-        if ($tl.Output -notmatch "0\.66\.0") { throw "TFLint 0.66.0 is required to match hosted CI." }
-        $script:ToolVersions.tflint = (($tl.Output -split "\r?\n")[0]).Trim()
 
         $ck = Invoke-NativeCaptured -Label "Checkov version" -Executable $script:CheckovExe -Arguments @("--version")
         if ($ck.Output -notmatch "3\.2\.389") { throw "Checkov 3.2.389 is required to match hosted CI." }
@@ -285,11 +378,11 @@ try {
     }
 
     Invoke-Gate -Name "Gate B — Terraform format and offline validation of all roots" -Action {
-        Invoke-Native -Label "Terraform format check" -Executable "terraform" -Arguments @("fmt", "-check", "-recursive", "infra/")
+        Invoke-Native -Label "Terraform format check" -Executable $script:TerraformExe -Arguments @("fmt", "-check", "-recursive", "infra/")
         $roots = @("infra/bootstrap-oidc", "infra/evidence", "infra/cleanroom")
         foreach ($root in $roots) {
-            Invoke-Native -Label ("Terraform backend-free init: " + $root) -Executable "terraform" -Arguments @("-chdir=" + $root, "init", "-backend=false", "-input=false", "-lockfile=readonly")
-            Invoke-Native -Label ("Terraform validate: " + $root) -Executable "terraform" -Arguments @("-chdir=" + $root, "validate")
+            Invoke-Native -Label ("Terraform backend-free init: " + $root) -Executable $script:TerraformExe -Arguments @("-chdir=" + $root, "init", "-backend=false", "-input=false", "-lockfile=readonly")
+            Invoke-Native -Label ("Terraform validate: " + $root) -Executable $script:TerraformExe -Arguments @("-chdir=" + $root, "validate")
         }
     }
 
@@ -305,9 +398,9 @@ try {
         Write-Host ("AWS CLI installer ZIP SHA-256: " + $actualSha)
         if ($actualSha -ne $expectedSha) { throw "AWS CLI installer archive SHA-256 does not match the committed pin." }
 
-        Invoke-Native -Label "Packer plugin initialization" -Executable "packer" -Arguments @("init", "packer/validator-ami.pkr.hcl")
-        Invoke-Native -Label "Packer format check" -Executable "packer" -Arguments @("fmt", "-check", "packer/validator-ami.pkr.hcl")
-        Invoke-Native -Label "Packer static validation (synthetic AMI ID only; no build)" -Executable "packer" -Arguments @(
+        Invoke-Native -Label "Packer plugin initialization" -Executable $script:PackerExe -Arguments @("init", "packer/validator-ami.pkr.hcl")
+        Invoke-Native -Label "Packer format check" -Executable $script:PackerExe -Arguments @("fmt", "-check", "packer/validator-ami.pkr.hcl")
+        Invoke-Native -Label "Packer static validation (synthetic AMI ID only; no build)" -Executable $script:PackerExe -Arguments @(
             "validate",
             "-var=source_ami_id=ami-0123456789abcdef0",
             "-var=source_ami_owner=137112412989",
@@ -327,12 +420,12 @@ try {
         foreach ($relativeFile in $shellFiles) {
             $portablePath = $relativeFile.Replace("\", "/")
             $fileName = Split-Path $relativeFile -Leaf
-            Invoke-Native -Label ("Bash syntax: " + $fileName) -Executable "bash" -Arguments @("-n", $portablePath)
-            Invoke-Native -Label ("ShellCheck: " + $fileName) -Executable "shellcheck" -Arguments @("-S", "warning", $portablePath)
+            Invoke-Native -Label ("Bash syntax: " + $fileName) -Executable $script:BashExe -Arguments @("-n", $portablePath)
+            Invoke-Native -Label ("ShellCheck: " + $fileName) -Executable $script:ShellCheckExe -Arguments @("-S", "warning", $portablePath)
         }
 
         foreach ($root in @("infra/bootstrap-oidc", "infra/evidence", "infra/cleanroom")) {
-            Invoke-Native -Label ("TFLint: " + $root) -Executable "tflint" -Arguments @("--chdir=" + $root)
+            Invoke-Native -Label ("TFLint: " + $root) -Executable $script:TFLintExe -Arguments @("--chdir=" + $root)
         }
         Invoke-Native -Label "Checkov Terraform security scan" -Executable $script:CheckovExe -Arguments @(
             "-d", "infra/", "--framework", "terraform", "--compact", "--quiet", "--soft-fail-on", "LOW"
@@ -514,8 +607,10 @@ finally {
         [Environment]::SetEnvironmentVariable($name, $originalEnv[$name], "Process")
     }
 
-    if (Test-Path -LiteralPath $zipPath) {
-        Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
+    foreach ($temporaryPath in @($zipPath, $tflintManifestPath)) {
+        if ($null -ne $temporaryPath -and (Test-Path -LiteralPath $temporaryPath)) {
+            Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction SilentlyContinue
+        }
     }
 
     $requiredLocalGatePatterns = @("Gate A —*", "Gate B —*", "Gate C —*", "Gate D —*", "Gate E —*")

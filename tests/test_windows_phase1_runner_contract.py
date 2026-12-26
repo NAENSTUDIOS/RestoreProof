@@ -58,6 +58,10 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         self.assertIn("Packer v1\\.16\\.3", self.source)
         self.assertIn("0\\.66\\.0", self.source)
         self.assertIn("3\\.2\\.389", self.source)
+        self.assertIn('Install-VerifiedZipTool -Name "terraform-1.10.5"', self.source)
+        self.assertIn('Install-VerifiedZipTool -Name "packer-1.16.3"', self.source)
+        self.assertIn('Install-VerifiedZipTool -Name "shellcheck-0.10.0"', self.source)
+        self.assertIn('Install-VerifiedZipTool -Name "tflint-0.66.0"', self.source)
 
     def test_docker_project_and_image_are_unique_and_cleanup_is_scoped(self) -> None:
         self.assertIn('$projectName = "restoreproof-p1-" + ([guid]::NewGuid()', self.source)
@@ -93,6 +97,16 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         self.assertIn("*.tfstate.*", self.gitignore)
         self.assertIn("*.tfplan", self.gitignore)
         self.assertNotIn(".terraform.lock.hcl", self.gitignore)
+
+    def test_portable_tool_installation_is_hash_pinned_and_local(self) -> None:
+        self.assertIn("function Install-VerifiedZipTool", self.source)
+        self.assertIn("$actualSha256 -ne $ExpectedSha256.ToLowerInvariant()", self.source)
+        self.assertIn("e3acd1d89c735ce6e09108c9277f26076ebeb385c1f77a73c1cbf1826ed626a7", self.source)
+        self.assertIn("d69beed409567ffb05b76bb62c9bdea57b8bc97dd46d02378bbf017c54846e40", self.source)
+        self.assertIn("eb6cd53a54ea97a56540e9d296ce7e2fa68715aa507ff23574646c1e12b2e143", self.source)
+        self.assertIn("4e2c6b7232aa30026baf9fe575f1bf4006c2a0cbbcdcbd244573dc188b439239", self.source)
+        self.assertIn("257bb1af9ff9771aaa5542ee764c439d0983b6e28d6ae2f6e0e3b586489bc108", self.source)
+        self.assertIn('Join-Path $repoRoot ".tools/bin"', self.source)
 
     def test_report_requires_each_local_gate_a_through_e_to_pass(self) -> None:
         self.assertIn(
