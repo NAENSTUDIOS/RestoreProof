@@ -716,6 +716,28 @@ class TestRestoreProofControlPlane(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "repeated pagination token"):
             _paginate(CyclingClient(), "list_items")
 
+        class MarkerClient:
+            def __init__(self) -> None:
+                self.calls = []
+
+            def list_items(self, **kwargs):
+                self.calls.append(dict(kwargs))
+                if "Marker" not in kwargs:
+                    return {"Items": ["first"], "IsTruncated": True, "Marker": "marker-2"}
+                return {"Items": ["second"], "IsTruncated": False}
+
+        marker_client = MarkerClient()
+        marker_pages = _paginate(marker_client, "list_items")
+        self.assertEqual([p["Items"][0] for p in marker_pages], ["first", "second"])
+        self.assertEqual(marker_client.calls, [{}, {"Marker": "marker-2"}])
+
+        class TruncatedWithoutMarker:
+            def list_items(self, **_kwargs):
+                return {"Items": [], "IsTruncated": True}
+
+        with self.assertRaisesRegex(RuntimeError, "IsTruncated=true without a continuation Marker"):
+            _paginate(TruncatedWithoutMarker(), "list_items")
+
     def test_teardown_audit_is_not_clean_when_any_resource_class_is_unverified(self) -> None:
         report = evaluate_teardown_inventory({"ec2_instances": []})
         self.assertFalse(report["teardown_clean"])
