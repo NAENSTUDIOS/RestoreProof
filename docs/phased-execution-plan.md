@@ -20,13 +20,13 @@ The project is at **65/100 weighted completion points**. This is a project-manag
 | Documentation, runbooks and review templates | 10/10 |
 | **Completed baseline** | **65/65** |
 
-Latest verified repository facts at the current candidate head:
+Latest verified repository facts (source candidate and branch documentation head):
 - Preserved `main` and `integration/rc5` baseline: `df70af4744467b41bbfa8054568a005202bfb8b2` (RC4; unchanged).
-- ChatGPT engineering branch head: `833aa4317ee247a6ef2fa310952c06f18f9be362`.
-- Latest exact-head GitHub Actions run [#52003518182](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52003518182): completed successfully on that exact code candidate; both jobs passed.
-- Offline suite in the hosted job log: 158 tests, zero failures, zero errors and zero skips.
-- Hosted PostgreSQL 17 graceful and forced-crash/WAL recovery passed; row integrity, online `pg_amcheck`, offline checksums and cleanup steps passed.
-- ChatGPT PR #2 is open, draft and unmerged, targeting `integration/rc5`. No review submissions or review comments are recorded yet.
+- Source-code candidate containing the 17 tracked defect closures: `833aa4317ee247a6ef2fa310952c06f18f9be362`.
+- Current ChatGPT engineering branch head: `8c5a67ba3b50378e673ee3d772099d7d940b852f`. The three commits after the source-code candidate changed documentation and phase tracking only; no application, Lambda, script, Terraform, Packer, workflow, state-machine or test source changed.
+- Latest exact branch-head GitHub Actions run [#52004270352](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52004270352): SUCCESS on `8c5a67ba3b50378e673ee3d772099d7d940b852f`; both `offline-verification` and PostgreSQL 17 recovery jobs completed successfully.
+- Source-code candidate run [#52003518182](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52003518182): 158 tests, zero failures, zero errors and zero skips; hosted PostgreSQL 17 graceful and forced-crash/WAL recovery, integrity checks and cleanup passed.
+- ChatGPT PR #2 is open, draft and unmerged, targeting `integration/rc5`. Independent reviewer submissions remain pending.
 - Gemini branch head: `dbc6460293a5ac30688ad71f48342d5236ddf21a`; its current diff from RC4 contains the Gemini mandate document only. No Gemini implementation PR or independent review result is recorded yet.
 
 These results do **not** prove a live AWS EBS snapshot/restore, Nitro NVMe mapping, a real regional AMI, Windows workstation parity, independent Board approval, or live teardown.
@@ -41,6 +41,7 @@ These results do **not** prove a live AWS EBS snapshot/restore, Nitro NVMe mappi
 6. **AWS actions require a separate approval.** AWS API reads (including SSM/EC2 AMI discovery), Terraform apply/destroy, Packer build, IAM changes, deployments and live drills are not authorized by this plan.
 7. **Keep evidence and source separate.** Hosted Linux tests, local Windows tests, static validation, live AWS evidence, Scorecard A and Scorecard B are distinct evidence classes.
 8. **No feature expansion during closure.** Fix defects and gaps required by acceptance criteria; do not add unrelated features or redesign the agreed architecture.
+9. **Owner execution is deferred to the final handoff.** The owner has requested no interim terminal actions. ChatGPT completes repository-side engineering, documentation and hosted verification first, then provides one consolidated owner execution package. This sequencing choice does not waive Windows, AWS, reviewer or approval gates and does not convert pending evidence into a pass.
 
 ## 3. Remaining phase map
 
@@ -71,7 +72,7 @@ Tasks:
 
 **Acceptance:** every applicable check exits successfully on the designated workstation; Packer static validation uses only a syntax-valid placeholder AMI ID in this phase. Any mismatch is fixed on the feature branch, then the entire relevant test set and exact-head CI are rerun. This phase cannot be marked complete by hosted CI alone.
 
-**Execution boundary:** ChatGPT cannot operate the owner's Windows desktop. The owner must run these workstation-only commands and provide their output; ChatGPT then reviews the evidence and resolves any source defect.
+**Execution boundary and timing:** ChatGPT cannot operate the owner's Windows desktop. The owner has directed that all local execution be deferred until the final consolidated handoff. ChatGPT will prepare the complete run-once procedure and resolve repository-side defects first. Phase 1 remains open until the owner later runs the workstation-only checks and records their actual results; this deferral is not a waiver.
 
 ### Phase 2 — Regional AMI identity and Packer validation (5 points)
 

@@ -5,8 +5,10 @@
 **Target completion:** January 30, 2027  
 **Baseline artifact/version:** `v6.2-Hardening-RC4`; **Baseline `main` commit:** `df70af4744467b41bbfa8054568a005202bfb8b2` (unchanged)  
 **Engineering branch:** `chatgpt/rc5-engineering`  
-**Current source/workflow candidate at latest green hosted run:** `833aa4317ee247a6ef2fa310952c06f18f9be362`  
-**Latest exact-head hosted CI:** [Run 52003518182](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52003518182) — SUCCESS  
+**Source-code candidate (17 tracked defect closures):** `833aa4317ee247a6ef2fa310952c06f18f9be362`  
+**Current branch head (documentation/phase tracking only):** `8c5a67ba3b50378e673ee3d772099d7d940b852f`  
+**Latest exact branch-head hosted CI:** [Run 52004270352](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52004270352) — SUCCESS; both jobs passed  
+**Source-code candidate CI:** [Run 52003518182](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52003518182) — SUCCESS; 158 tests, 0 failures/errors/skips  
 **PR:** [#2 — Draft RC5](https://github.com/NAENSTUDIOS/RestoreProof/pull/2), open/draft/unmerged.
 
 ## Executive status

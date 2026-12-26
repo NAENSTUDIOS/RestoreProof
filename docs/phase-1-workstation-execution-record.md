@@ -1,14 +1,14 @@
 # RestoreProof — Phase 1 Workstation Execution Record
 
 **Phase:** 1 — Designated Windows workstation parity  
-**Status:** IN PROGRESS — workstation evidence pending  
+**Status:** IN PROGRESS — owner execution deferred until final consolidated handoff; workstation evidence pending  
 **Opened:** 27 December 2026  
 **Region context:** ap-south-1 (Mumbai); no AWS operations in this phase  
 **Repository:** NAENSTUDIOS/RestoreProof  
 **Branch:** `chatgpt/rc5-engineering`  
 **Baseline code candidate:** `833aa4317ee247a6ef2fa310952c06f18f9be362`  
-**Current branch head when Phase 1 opened:** `6222e46ee9e7040d266a75f392a2645274a220cb`  
-**Hosted CI prerequisite:** [Run #144](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52003939861) — SUCCESS on the current branch head at phase opening.
+**Current branch head when Phase 1 opened:** `8c5a67ba3b50378e673ee3d772099d7d940b852f`  
+**Hosted CI prerequisite:** [Run #145](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52004270352) — SUCCESS on the exact branch head at phase opening (`8c5a67ba3b50378e673ee3d772099d7d940b852f`); both jobs passed.
 
 ## Scope and safety boundary
 
@@ -32,11 +32,17 @@ A blank result is NOT RUN. Hosted Linux evidence must not be copied into a works
 | C | Packer 1.16.3 init/fmt/static validate; pinned AWS CLI ZIP SHA-256; immutable PostgreSQL image digest | NOT RUN | Pending terminal output |
 | D | Bash syntax, ShellCheck, TFLint x3, Checkov | NOT RUN | Pending terminal output |
 | E | Docker Desktop PostgreSQL 17 graceful + forced-crash recovery, row parity, pg_amcheck, pg_checksums, cleanup | NOT RUN | Pending terminal output |
-| F | Exact-head GitHub CI on the branch after any workstation-driven fixes | PASS AT PHASE OPENING — Run #144; re-check after any new commit | [Run #144](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52003939861) |
+| F | Exact-head GitHub CI on the branch after any workstation-driven fixes | PASS AT PHASE OPENING — Run #145 on `8c5a67ba3b50378e673ee3d772099d7d940b852f`; re-check after any new commit | [Run #145](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52004270352) |
+
+## Owner execution timing
+
+The owner has explicitly requested that no workstation commands be run during this engineering-preparation stage. All local execution is deferred until the final consolidated implementation handoff. ChatGPT will complete repository-side work and hosted verification first.
+
+This does not change the gate criteria: Gates A–E remain **NOT RUN on the designated Windows workstation**. Hosted Linux results are supporting evidence only and must not be copied into the workstation evidence fields.
 
 ## Execution order
 
-Run from PowerShell at the repository root on the designated Windows machine. Record tool versions first, then execute A → B → C → D → E. Stop at the first failed gate and preserve its full error output; do not skip ahead or hide failures.
+The PowerShell procedure below is retained for the final owner execution window; it is not an instruction to run the gates now. At handoff, run from the repository root on the designated Windows machine. Record tool versions first, then execute A → B → C → D → E. Stop at the first failed gate and preserve its full error output; do not skip ahead or hide failures.
 
 ### Initial identity and environment capture
 
