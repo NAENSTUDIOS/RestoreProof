@@ -99,17 +99,21 @@ class EvidenceConsoleContractTests(unittest.TestCase):
         end = HTML.index("</script>", start)
         schema = json.loads(HTML[start:end])
 
+        type_start = HTML.index("function jsonSchemaTypeMatches(")
+        type_end = HTML.index(chr(10) + "      }", type_start) + len(chr(10) + "      }")
+        fn_type = HTML[type_start:type_end]
         fn_start = HTML.index("function validateJsonSchema(")
-        fn_end = HTML.index("\\n      }", fn_start) + len("\\n      }")
+        fn_end = HTML.index(chr(10) + "      }", fn_start) + len(chr(10) + "      }")
         fn_schema = HTML[fn_start:fn_end]
         stage_start = HTML.index("function validateStage2Manifest(")
-        stage_end = HTML.index("\\n      }", stage_start) + len("\\n      }")
+        stage_end = HTML.index(chr(10) + "      }", stage_start) + len(chr(10) + "      }")
         fn_stage2 = HTML[stage_start:stage_end]
 
         fixture = json.loads((ROOT / "fixtures" / "synthetic_scenarios" / "01_synthetic_pass.json").read_text(encoding="utf-8"))
         js = f"""
 const payload = JSON.parse(process.argv[1]);
 const STAGE2_SCHEMA = payload.schema;
+{fn_type}
 {fn_schema}
 {fn_stage2}
 const copy = value => JSON.parse(JSON.stringify(value));
