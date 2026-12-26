@@ -27,6 +27,7 @@ from lambdas.orphan_reaper import (
     lambda_handler as reaper_handler,
 )
 from scripts.teardown_audit import (
+    ALL_RESOURCE_CLASSES,
     build_ami_deregister_request,
     collect_live_direct_inventory,
     evaluate_teardown_inventory,
@@ -213,7 +214,7 @@ class _FakeS3:
         key = kwargs["Key"]
         if key not in self.store:
             raise KeyError(f"NoSuchKey: {key}")
-        return {"Body": io.BytesIO(self.store[key]), "VersionId": "v-fake-001"}
+        return {"Body": io.BytesIO(self.store[key]), "VersionId": "v-fake-001", "ETag": '"fake-etag"'}
 
     def put_object(self, **kwargs):
         self.puts.append(kwargs)
@@ -550,7 +551,9 @@ class TestRestoreProofControlPlane(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             clean_file = Path(tmp) / "clean.json"
-            clean_file.write_text(json.dumps({"ec2_instances": [], "s3_buckets": ["rp-ev"]}), encoding="utf-8")
+            complete_inventory = {resource_type: [] for resource_type in ALL_RESOURCE_CLASSES}
+            complete_inventory["s3_buckets"] = ["rp-ev"]
+            clean_file.write_text(json.dumps(complete_inventory), encoding="utf-8")
             self.assertEqual(teardown_main(["--inventory-json", str(clean_file), "--declared-exception", "rp-ev"]), 0)
             dirty_file = Path(tmp) / "dirty.json"
             dirty_file.write_text(json.dumps({"network_interfaces": ["eni-leak"]}), encoding="utf-8")
