@@ -70,7 +70,7 @@ The RC4 independent review identified six additional issues. The following code 
 | `python -m unittest discover -s tests -p "test_*.py" -v` | PASS | `137` passed; 0 failed; 0 errors; 0 skipped |
 | `python scripts/generate_lockfiles.py --strict` | PENDING | Exit `1`: Python dependency lock and 3 Terraform provider lockfiles are not present. The Packer Amazon plugin is pinned in the template; no `.packer.lock.hcl` is required. |
 
-**Boundary:** No AWS API calls, AWS credentials, Terraform apply/destroy, Packer build, or live recovery drill were performed. Connected Workstation Gates A–G remain open. Design Freeze remains NOT APPROVED.
+**Boundary:** No AWS API calls, AWS credentials, Terraform apply/destroy, Packer build, or live recovery drill were performed. Hosted CI Gate F passed; connected workstation Gates A–E and formal Gate G remain open. Design Freeze remains NOT APPROVED.
 
 
 ## Latest GitHub-Hosted CI Verification (zero AWS operations)
