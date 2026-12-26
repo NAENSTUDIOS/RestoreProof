@@ -27,4 +27,4 @@ unit:
 	$(PYTHON) -m unittest discover -s tests -p 'test_*.py' -v
 
 checksums:
-	$(PYTHON) scripts/pg_checksums.py db
+	$(PYTHON) scripts/pg_checksums.py restored-db
