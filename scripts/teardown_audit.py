@@ -20,8 +20,11 @@ ALL_RESOURCE_CLASSES = (
     "vpcs",
     "subnets",
     "route_tables",
+    "route_table_associations",
     "internet_gateways",
     "security_groups",
+    "default_security_groups",
+    "security_group_rules",
     "network_acls",
     "vpc_endpoints",
     "elastic_ips",
@@ -234,14 +237,38 @@ def collect_live_direct_inventory(
         ("vpc_endpoints", "describe_vpc_endpoints", "VpcEndpoints", "VpcEndpointId", lambda item: item.get("State") not in {"deleted", "deleting"}),
         ("nat_gateways", "describe_nat_gateways", "NatGateways", "NatGatewayId", lambda item: item.get("State") not in {"deleted", "deleting"}),
     )
+    route_table_associations: list[str] = []
+    scoped_security_group_ids: list[str] = []
+    default_security_groups: list[str] = []
     for class_name, operation, response_key, id_key, predicate in resource_specs:
         found: list[str] = []
         request = {"Filter": proj_filter} if operation == "describe_nat_gateways" else {"Filters": proj_filter}
         for page in _paginate(ec2_client, operation, **request):
             for item in page.get(response_key, []):
+                if class_name == "security_groups" and item.get("GroupName") == "default":
+                    default_security_groups.append(item[id_key])
+                    continue
                 if predicate(item):
                     found.append(item[id_key])
+                    if class_name == "route_tables":
+                        route_table_associations.extend(
+                            assoc["RouteTableAssociationId"]
+                            for assoc in item.get("Associations", [])
+                            if assoc.get("RouteTableAssociationId")
+                        )
+                    elif class_name == "security_groups":
+                        scoped_security_group_ids.append(item[id_key])
         inventory[class_name] = found
+
+    inventory["route_table_associations"] = route_table_associations
+    inventory["default_security_groups"] = default_security_groups
+
+    group_rule_ids: list[str] = []
+    group_rule_kwargs = {} if include_untagged else {"Filters": [{"Name": "group-id", "Values": scoped_security_group_ids + default_security_groups}]}
+    for page in _paginate(ec2_client, "describe_security_group_rules", **group_rule_kwargs):
+        for rule in page.get("SecurityGroupRules", []):
+            group_rule_ids.append(rule["SecurityGroupRuleId"])
+    inventory["security_group_rules"] = group_rule_ids
 
     eips: list[str] = []
     for page in _paginate(ec2_client, "describe_addresses", Filters=proj_filter):
