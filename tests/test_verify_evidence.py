@@ -49,6 +49,7 @@ class VerifyEvidenceTests(unittest.TestCase):
         data["checks"]["orphan_aws_resources"] = ["vpce-0deadbeef12345678"]
         data["verdict"] = "PASS"
         data["evidence_sha256"] = compute_evidence_sha256(data)
+        data["manifest_sha256"] = data["evidence_sha256"]
         res = verify_manifest_dict(data)
         self.assertEqual(res["status"], "FORGED_VERDICT")
         self.assertEqual(res["exit_code"], 2)
