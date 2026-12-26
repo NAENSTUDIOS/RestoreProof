@@ -394,7 +394,7 @@ def _valid_packer_artifact_pins(path: Path) -> bool:
     version_values = _assignment_values(variables["aws_cli_version"], "default")
     digest_values = _assignment_values(variables["aws_cli_zip_sha256"], "default")
     postgres_values = _assignment_values(variables["postgres_image"], "default")
-    if len(version_values) != 1 or not re.fullmatch(r"2\\.\\d+\\.\\d+", version_values[0]):
+    if len(version_values) != 1 or not re.fullmatch(r"2\.\d+\.\d+", version_values[0]):
         return False
     if len(digest_values) != 1 or not re.fullmatch(r"[0-9a-f]{64}", digest_values[0]):
         return False
