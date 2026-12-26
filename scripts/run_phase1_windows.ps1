@@ -14,6 +14,7 @@ New-Item -ItemType Directory -Path $artifactDir -Force | Out-Null
 $transcriptPath = Join-Path $artifactDir "phase1-transcript.txt"
 $reportPath = Join-Path $artifactDir "phase1-report.json"
 $zipPath = Join-Path $env:TEMP ("restoreproof-awscli-v2.44.5-" + $PID + ".zip")
+$tflintManifestPath = $null
 $projectName = "restoreproof-p1-" + ([guid]::NewGuid().ToString("N").Substring(0, 8))
 $script:TerraformExe = $null
 $script:PackerExe = $null
@@ -131,37 +132,54 @@ function Install-VerifiedZipTool {
         [Parameter(Mandatory = $true)][string]$ExecutableName
     )
 
-    $executable = Join-Path $Destination $ExecutableName
-    if (Test-Path -LiteralPath $executable -PathType Leaf) {
-        return $executable
-    }
-    if (Test-Path -LiteralPath $Destination) {
-        throw ("The isolated tool directory exists but '" + $ExecutableName + "' is missing: " + $Destination + ". Preserve it and resolve it before retrying.")
-    }
+    $cacheRoot = Join-Path $repoRoot ".tools/cache"
+    $archiveCache = Join-Path $cacheRoot ($Name + ".zip")
+    $stagingRoot = Join-Path $env:TEMP ("restoreproof-" + $Name + "-staging-" + $PID)
+    $stagingExecutable = Join-Path $stagingRoot $ExecutableName
+    $destinationExecutable = Join-Path $Destination $ExecutableName
+    $downloadPath = Join-Path $env:TEMP ("restoreproof-" + $Name + "-download-" + $PID + ".zip")
 
-    $downloadPath = Join-Path $env:TEMP ("restoreproof-" + $Name + "-" + $PID + ".zip")
+    New-Item -ItemType Directory -Path $cacheRoot -Force | Out-Null
     try {
-        Write-Host ("Downloading pinned " + $Name + " from its official release URL.")
-        Invoke-WebRequest -Uri $Uri -OutFile $downloadPath -UseBasicParsing
-        $actualSha256 = (Get-FileHash -Path $downloadPath -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($actualSha256 -ne $ExpectedSha256.ToLowerInvariant()) {
-            throw ($Name + " SHA-256 mismatch. Expected " + $ExpectedSha256 + "; received " + $actualSha256 + ".")
+        if (-not (Test-Path -LiteralPath $archiveCache -PathType Leaf)) {
+            Write-Host ("Downloading pinned " + $Name + " from its official release URL.")
+            Invoke-WebRequest -Uri $Uri -OutFile $downloadPath -UseBasicParsing
+            $downloadSha256 = (Get-FileHash -Path $downloadPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($downloadSha256 -ne $ExpectedSha256.ToLowerInvariant()) {
+                throw ($Name + " downloaded archive SHA-256 mismatch. Expected " + $ExpectedSha256 + "; received " + $downloadSha256 + ".")
+            }
+            Move-Item -LiteralPath $downloadPath -Destination $archiveCache
+        }
+
+        $cachedSha256 = (Get-FileHash -Path $archiveCache -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($cachedSha256 -ne $ExpectedSha256.ToLowerInvariant()) {
+            throw ($Name + " cached archive SHA-256 mismatch. Refusing to use modified cached content.")
+        }
+
+        if (Test-Path -LiteralPath $stagingRoot) {
+            Remove-Item -LiteralPath $stagingRoot -Recurse -Force
+        }
+        New-Item -ItemType Directory -Path $stagingRoot -Force | Out-Null
+        Expand-Archive -LiteralPath $archiveCache -DestinationPath $stagingRoot -Force
+        if (-not (Test-Path -LiteralPath $stagingExecutable -PathType Leaf)) {
+            throw ($Name + " verified archive did not contain the expected executable '" + $ExecutableName + "'.")
         }
 
         New-Item -ItemType Directory -Path $Destination -Force | Out-Null
-        Expand-Archive -LiteralPath $downloadPath -DestinationPath $Destination -Force
-        if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
-            throw ($Name + " archive did not contain the expected executable '" + $ExecutableName + "'.")
+        Copy-Item -LiteralPath $stagingExecutable -Destination $destinationExecutable -Force
+        if (-not (Test-Path -LiteralPath $destinationExecutable -PathType Leaf)) {
+            throw ($Name + " executable was not materialized from its verified archive.")
         }
-        return $executable
+        return $destinationExecutable
     }
     finally {
-        if (Test-Path -LiteralPath $downloadPath) {
-            Remove-Item -LiteralPath $downloadPath -Force -ErrorAction SilentlyContinue
+        foreach ($temporaryPath in @($downloadPath, $stagingRoot)) {
+            if (Test-Path -LiteralPath $temporaryPath) {
+                Remove-Item -LiteralPath $temporaryPath -Recurse -Force -ErrorAction SilentlyContinue
+            }
         }
     }
 }
-
 function Get-GitBashExecutable {
     $bashCommand = Get-Command "bash" -ErrorAction SilentlyContinue
     if ($null -ne $bashCommand -and $bashCommand.Source) {
@@ -607,10 +625,11 @@ finally {
         [Environment]::SetEnvironmentVariable($name, $originalEnv[$name], "Process")
     }
 
-    foreach ($temporaryPath in @($zipPath, $tflintManifestPath)) {
-        if ($null -ne $temporaryPath -and (Test-Path -LiteralPath $temporaryPath)) {
-            Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction SilentlyContinue
-        }
+    if (Test-Path -LiteralPath $zipPath) {
+        Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
+    }
+    if ($null -ne $tflintManifestPath -and (Test-Path -LiteralPath $tflintManifestPath)) {
+        Remove-Item -LiteralPath $tflintManifestPath -Force -ErrorAction SilentlyContinue
     }
 
     $requiredLocalGatePatterns = @("Gate A —*", "Gate B —*", "Gate C —*", "Gate D —*", "Gate E —*")
