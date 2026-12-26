@@ -47,11 +47,9 @@ foreach ($root in $roots) {
 }
 ```
 
-### Gate C — Packer init/validate only
+### Gate C — Packer static init/validate only (no AWS calls)
 
-First resolve and record a real AL2023 ARM64 AMI ID for `ap-south-1`, owner `137112412989`. AWS publishes `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64` as a regional latest-image parameter. Resolving it with AWS CLI is an AWS Systems Manager API read; do not perform that read until explicitly approved. Pin the returned AMI ID in the validation command rather than leaving a dynamic reference.
-
-Download the pinned AWS CLI installer for the version defined in `packer/validator-ami.pkr.hcl`, calculate its SHA-256, and pass the real value:
+Use a syntax-valid placeholder AMI ID for this workstation-only template check. This matches hosted CI and does **not** assert that the image exists in AWS.
 
 ```powershell
 $awsCliVersion = "2.44.5"
@@ -65,7 +63,7 @@ if ($awsCliSha256 -ne $pinnedAwsCliSha256) { throw "AWS CLI archive digest diffe
 packer init packer/validator-ami.pkr.hcl
 packer fmt -check packer/validator-ami.pkr.hcl
 packer validate `
-  -var="source_ami_id=<pinned-ap-south-1-al2023-arm64-ami-id>" `
+  -var="source_ami_id=ami-0123456789abcdef0" `
   -var="source_ami_owner=137112412989" `
   -var="aws_cli_version=$awsCliVersion" `
   -var="aws_cli_zip_sha256=$pinnedAwsCliSha256" `
@@ -73,7 +71,7 @@ packer validate `
   packer/validator-ami.pkr.hcl
 ```
 
-Acceptance: Packer validation succeeds with the real region-specific AMI ID, official owner, actual downloaded AWS CLI ZIP digest, and the immutable PostgreSQL digest. **Do not run `packer build`.**
+Acceptance: initialization, formatting and static validation succeed; the AWS CLI archive digest matches the committed pin; the PostgreSQL digest matches the committed pin. No AWS API call, AMI build or deployment occurs.
 
 ### Gate D — Bash, ShellCheck, TFLint and Checkov
 
@@ -114,7 +112,37 @@ Acceptance for both scenarios: `INTEGRITY_OK`, expected/recovered watermark equa
 
 Push the feature branch and verify the exact latest commit has both jobs green: `offline-verification` and `PostgreSQL 17 Graceful + Forced-Crash Recovery (Zero AWS)`. Keep PR #2 draft and unmerged until the owner explicitly decides otherwise.
 
-## Phase 2 — six-role Principal Engineering Review Board (Gate G)
+## Phase 2 — real regional AMI pin and Packer validation (explicit AWS-read approval required)
+
+This phase is separate from the offline workstation checks above. **Do not run these AWS CLI reads until the owner explicitly approves them.**
+
+After approval, in PowerShell:
+
+```powershell
+$region = "ap-south-1"
+$parameter = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
+$sourceAmiId = aws ssm get-parameter --name $parameter --region $region --query "Parameter.Value" --output text
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($sourceAmiId)) { throw "Could not resolve the regional AL2023 ARM64 AMI" }
+
+$image = aws ec2 describe-images --image-ids $sourceAmiId --region $region --query "Images[0].{ImageId:ImageId,OwnerId:OwnerId,Architecture:Architecture,Name:Name,State:State}" --output json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw "Could not verify the regional AMI" }
+if ($image.OwnerId -ne "137112412989" -or $image.Architecture -ne "arm64" -or $image.State -ne "available") { throw "AMI owner, architecture or state is not acceptable" }
+$image | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 .\artifacts\regional-ami-verification.json
+
+packer validate `
+  -var="source_ami_id=$sourceAmiId" `
+  -var="source_ami_owner=137112412989" `
+  -var="aws_cli_version=2.44.5" `
+  -var="aws_cli_zip_sha256=6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b" `
+  -var="postgres_image=postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85" `
+  packer/validator-ami.pkr.hcl
+```
+
+Record the source parameter, AMI ID, owner, architecture, image name, state, region and lookup time. Commit the verified non-secret AMI record and validation evidence on the feature branch. Do **not** run `packer build`.
+
+Acceptance: the regional AMI is available, ARM64, owned by `137112412989`, pinned in the phase evidence, and Packer static validation succeeds with that real ID. If approval is absent or the image fails any check, this phase remains BLOCKED; never guess an AMI ID.
+
+## Phase 3 — six-role Principal Engineering Review Board (Gate G)
 
 Do not invent or average scores. Obtain six independent written assessments of **Scorecard A — Design & Implementation Readiness**. Each role must score strictly above 9.2/10:
 
@@ -127,7 +155,9 @@ Do not invent or average scores. Obtain six independent written assessments of *
 
 Scorecard B — Live AWS Operational Readiness must be recorded separately and cannot be passed using local Docker recovery or static IaC checks. It needs the single authorized live drill, its evidence and teardown proof. Design Freeze requires every Scorecard A reviewer above 9.2 and Gates A–F genuinely passed; Board approval and owner approval must be recorded.
 
-## Phase 3 — gated AWS execution runbook (human approval only)
+## Phase 4 — gated AWS execution runbook (human approval only)
+
+The live AWS work inside this runbook is further controlled by Phases 4–7 in `docs/phased-execution-plan.md`; complete the cost/authorization gate before the first resource-changing action.
 
 > **Do not start this phase now.** It requires Design Freeze plus explicit owner authorization for AWS API calls and spend. No command below has been executed by this engineering agent.
 

@@ -61,13 +61,13 @@ Tasks:
 1. Confirm the repository is on `chatgpt/rc5-engineering` and record the exact commit SHA.
 2. Run `py scripts/generate_lockfiles.py --strict`; require `all_present: true` and `all_valid: true`.
 3. Run `terraform fmt -check -recursive infra/`, then `terraform init -backend=false -input=false` and `terraform validate` for `infra/bootstrap-oidc`, `infra/evidence` and `infra/cleanroom`.
-4. Run Packer 1.16.3 `init`, `fmt -check` and static `validate` using the approved real AMI input from Phase 2. Do not run `packer build`.
+4. Run Packer 1.16.3 `init`, `fmt -check` and static `validate` with a syntax-valid placeholder AMI ID, matching the hosted CI validation pattern. This is a template check only; do not call AWS and do not run `packer build`.
 5. Run Bash syntax, ShellCheck, TFLint and Checkov using the documented Windows/WSL/Git Bash toolchain.
 6. Run the PostgreSQL 17 Docker Desktop graceful and forced-crash scenarios; require `INTEGRITY_OK`, matching watermarks, `pg_amcheck_status=PASS`, contiguous sequence, row SHA-256 parity, zero payload mismatches and zero bad `pg_checksums`.
 7. Run the documented Docker cleanup and verify no project containers, network or volumes remain.
 8. Attach redacted terminal output and tool versions to the phase record; do not expose credentials or secrets.
 
-**Acceptance:** every applicable check exits successfully on the designated workstation; any mismatch is fixed on the feature branch, then the entire relevant test set and exact-head CI are rerun. This phase cannot be marked complete by hosted CI alone.
+**Acceptance:** every applicable check exits successfully on the designated workstation; Packer static validation uses only a syntax-valid placeholder AMI ID in this phase. Any mismatch is fixed on the feature branch, then the entire relevant test set and exact-head CI are rerun. This phase cannot be marked complete by hosted CI alone.
 
 **Execution boundary:** ChatGPT cannot operate the owner's Windows desktop. The owner must run these workstation-only commands and provide their output; ChatGPT then reviews the evidence and resolves any source defect.
 
