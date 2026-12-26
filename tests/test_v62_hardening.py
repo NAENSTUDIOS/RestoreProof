@@ -570,11 +570,21 @@ class TestV62HardeningSuite(unittest.TestCase):
         class EmptyLeaseS3:
             def list_objects_v2(self, **_k: Any) -> dict[str, Any]:
                 return {"IsTruncated": False, "Contents": []}
+
+        class EmptySFN:
+            def list_executions(self, **_kwargs: Any) -> dict[str, Any]:
+                return {"executions": []}
+
+            def describe_execution(self, **_kwargs: Any) -> dict[str, Any]:
+                raise AssertionError("No RUNNING executions should be described")
+
         os.environ["LEASE_BUCKET"] = "rp-evidence"
+        os.environ["STATE_MACHINE_ARN"] = "arn:aws:states:ap-south-1:123:stateMachine:rp"
         try:
-            res = orphan_reaper.lambda_handler({}, None, ec2_client=DeniedEC2(), sfn_client=None, s3_client=EmptyLeaseS3())
+            res = orphan_reaper.lambda_handler({}, None, ec2_client=DeniedEC2(), sfn_client=EmptySFN(), s3_client=EmptyLeaseS3())
         finally:
             os.environ.pop("LEASE_BUCKET", None)
+            os.environ.pop("STATE_MACHINE_ARN", None)
         self.assertEqual(res["cleanup_status"], "UNKNOWN")
         self.assertEqual(res["status"], "FAILED")
         self.assertEqual(res["reaped"], [])
