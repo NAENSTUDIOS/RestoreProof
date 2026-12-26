@@ -282,6 +282,13 @@ class RC5LeaseAndSSMContractTests(unittest.TestCase):
             with self.subTest(schema_value=bad), self.assertRaises(jsonschema.ValidationError):
                 jsonschema.validate({**base, "pg_crash_recovery_seconds": bad}, schema)
 
+    def test_packer_template_escapes_literal_rpm_queryformat_directives_and_pins_cli_version(self) -> None:
+        template = (ROOT / "packer" / "validator-ami.pkr.hcl").read_text(encoding="utf-8")
+        self.assertIn('required_version = ">= 1.16.3"', template)
+        self.assertIn('default     = "1.16.3"', template)
+        self.assertIn("%%{VERSION}", template)
+        self.assertNotIn("%{VERSION}", template.replace("%%{VERSION}", ""))
+
     def test_lockfile_checker_rejects_selected_provider_version_outside_constraint(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
