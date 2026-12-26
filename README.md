@@ -1,8 +1,8 @@
-# RestoreProof (`v6.2-Hardening-RC4`)
+# RestoreProof (`v6.2-Hardening-RC5` engineering candidate)
 
-**PostgreSQL 17 crash-consistent multi-volume EBS backup & private, internet-isolated cleanroom restore verification** for AWS `ap-south-1` (Mumbai), hardened through the Principal Engineering Review Board (`v6.1-RC1` → `v6.2-Hardening-RC4`, including all 9 RC3 independent audit closures `RP-RC3-001`..`RP-RC3-009`).
+**PostgreSQL 17 crash-consistent multi-volume EBS backup & private, internet-isolated cleanroom restore verification** for AWS `ap-south-1` (Mumbai), baseline preserved from `v6.2-Hardening-RC4` (RC4 archive SHA-256: `1383ccd732206a96cd3d53227eff59bc361298ee4e2ef6a219d8c0e00405fbdc`). RC5 engineering changes address the six independently identified RC4 defects while re-verifying the nine RC3 audit closures.
 
-> **Release status:** Offline design and implementation verification passes (`128/128` unit/regression tests, `29/29` ASL states reachable, `24/24` static IaC policy checks). **Design Freeze and AWS deployment are NOT yet approved** until Connected Workstation Gates A–G (real lockfiles, Terraform/Packer/TFLint/Checkov/ShellCheck, Docker Compose PostgreSQL 17 integration, and GitHub Actions CI) pass on a connected workstation. Target completion date: **January 30, 2027**.
+> **Release status:** Offline engineering verification currently passes (`137/137` unit/regression tests, `29/29` ASL states reachable, `24/24` static IaC policy checks). **Design Freeze and AWS deployment are NOT yet approved** until Connected Workstation Gates A–G (real lockfiles, Terraform/Packer/TFLint/Checkov/ShellCheck, Docker Compose PostgreSQL 17 integration, and GitHub Actions CI) pass on a connected workstation. Target completion date: **January 30, 2027**.
 
 RestoreProof proves recoverability—not just backup existence—by verifying separate `PGDATA`/`PGWAL` mount boundaries, Nitro NVMe EBS device resolution, contiguous row counts and canonical 64-hex `payload_sha256` integrity (`scripts/verify_row_stream.py`) across graceful and forced-crash recovery, online `pg_amcheck`, `pg_is_in_recovery()` completion, offline `pg_checksums --check`, strict two-stage schemas (`restoreproof.ssm_result.v1` and `restoreproof.evidence.v1` with `additionalProperties: false`), S3 Object Lock (`GOVERNANCE`) with future `RetainUntilDate` verification, durable S3 run leases with two-factor expired-lease orphan recovery, and paginated direct-API teardown audits including ENIs and `--include-untagged`.
 
@@ -25,7 +25,7 @@ RestoreProof/
 ├── .github/workflows/           # Node 24 SHA-pinned CI + dual-role OIDC ephemeral-ops (separate plan/apply roles + S3 use_lockfile=true)
 ├── web/index.html               # Static Evidence Console (Web Crypto SHA-256 + Ed25519 signature verification + duplicate-key rejection + interactive pipeline)
 ├── docs/                        # architecture.md, threat-model.md, cost-model.md, compliance-and-benchmark.md, adr/, jan20-execution-playbook.md, runbook-teardown.md
-└── tests/                       # 128 offline unit, control-plane, verifier, policy, RC2/RC3/RC4 hardening, and Node-vs-Python parity tests
+└── tests/                       # 137 offline unit, control-plane, verifier, policy, RC2/RC3/RC4/RC5 hardening, and Node-vs-Python parity tests
 ```
 
 ## 1. Run Offline Verification First (₹0, Zero AWS Credentials)
@@ -73,7 +73,7 @@ docker compose --profile restore --profile tools down -v
 
 1. **Generate & Verify Supply-Chain Lockfiles (Connected Workstation Gate A):**
    - `py scripts/generate_lockfiles.py --apply`
-   - `py scripts/generate_lockfiles.py --strict` (verifies non-empty `--hash=sha256:` in `requirements.lock`, AWS provider hashes in all 3 `.terraform.lock.hcl` files, and `packer/.packer.lock.hcl`)
+   - `py scripts/generate_lockfiles.py --strict` (verifies non-empty `--hash=sha256:` in `requirements.lock`, AWS provider hashes in all 3 `.terraform.lock.hcl` files, and the exact Packer Amazon plugin source/version pin in `packer/validator-ami.pkr.hcl`; Packer plugin initialization is verified with `packer init`, not a Terraform-style lockfile)
 2. **Run Real Tooling Gates (Gates B–G):** `terraform validate` (all 3 roots), `packer validate`, `tflint`, `checkov`, `shellcheck`, Docker Compose PostgreSQL 17 integration, and GitHub Actions CI.
 3. **Gated AWS Execution (Only After Design Freeze & Explicit Authorization):**
    - Provision `infra/bootstrap-oidc/` and `infra/evidence/` (S3 remote state with `use_lockfile=true`).
@@ -85,7 +85,7 @@ docker compose --profile restore --profile tools down -v
 
 ## Documentation
 
-- [`BUILD_REPORT.md`](BUILD_REPORT.md) — `v6.2-Hardening-RC4` offline verification report, RC3 audit closure matrix (`RP-RC3-001`..`RP-RC3-009`), and pending Connected Workstation Gates
+- [`BUILD_REPORT.md`](BUILD_REPORT.md) — `v6.2-Hardening-RC4` baseline and RC5 engineering verification report, RC3 audit closure matrix (`RP-RC3-001`..`RP-RC3-009`), and pending Connected Workstation Gates
 - [`docs/jan20-execution-playbook.md`](docs/jan20-execution-playbook.md) — Connected workstation validation, GitHub CI, and gated AWS drill runbook (target completion: January 30, 2027)
 - [`docs/compliance-and-benchmark.md`](docs/compliance-and-benchmark.md) — AWS Backup comparison, SOC 2 / ISO 27001 / NIST CSF 2.0 / MITRE T1490 / RBI mapping, and Nitro/PG17 traps
 - [`docs/adr/`](docs/adr/) — Four numbered Architecture Decision Records (`ADR-001` through `ADR-004`)

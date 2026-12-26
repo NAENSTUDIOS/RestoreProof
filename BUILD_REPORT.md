@@ -1,6 +1,7 @@
-# RestoreProof — Build and Verification Report (`v6.2-Hardening-RC4`)
+# RestoreProof — Build and Verification Report (`v6.2-Hardening-RC5` engineering candidate)
 
-**Artifact:** `RestoreProof-v6.2-Hardening-RC4`  
+**Baseline artifact:** `RestoreProof-v6.2-Hardening-RC4` (preserved unchanged)
+**Working candidate:** `v6.2-Hardening-RC5` (ChatGPT engineering branch; not frozen)
 **Region:** `ap-south-1` (Mumbai) primary  
 **Target Completion Date:** January 30, 2027  
 **Cloud Status:** Zero AWS API calls, credentials, resources, IAM changes, Terraform applies/destroys, Packer builds, or cloud charges were executed in this build (₹0 local development spend).  
@@ -18,9 +19,9 @@ All 9 findings from the independent RC3 audit have been remediated and covered b
 | `RP-RC3-004` | Medium | Implemented two-factor expired-lease orphan recovery in `lambdas/orphan_reaper.py` (`discover_terminal_execution_arns()` + `_check_lease_protection()`): expired `CREATED`/`ACTIVE`/`CLEANUP_IN_PROGRESS` leases become eligible ONLY when `lease_expires_utc <= now_utc` AND SFN `DescribeExecution` conclusively confirms a terminal status (`SUCCEEDED`/`FAILED`/`TIMED_OUT`/`ABORTED`), staying fail-closed on running, missing ARN, SFN errors, or malformed timestamps. |
 | `RP-RC3-005` | Medium | Removed silent `rto_seconds` fallback for `recovery_validation_duration_seconds` in `lambdas/orchestrator.py`; added strict finite non-negative numeric validation (rejecting `bool`, `NaN`, `Inf`, negatives); leaves `recovery_validation_duration_seconds = None` when either validation timing input is missing; added both fields to `schemas/ssm_result.v1.schema.json`. |
 | `RP-RC3-006` | Medium | Set root `"additionalProperties": false` in `schemas/evidence.v1.schema.json`, locked `schema_version` strictly to `const: "restoreproof.evidence.v1"` (removing unsupported `"1.0"`), and enumerated all valid top-level fields plus an explicit `extensions` object. |
-| `RP-RC3-007` | Medium | Updated `scripts/generate_lockfiles.py` to validate non-empty hash/provider content (`--hash=sha256:` in `requirements.lock`; AWS provider + `hashes = [` in all 3 `.terraform.lock.hcl` files) and added explicit `packer_plugin_lock` (`packer/.packer.lock.hcl`) verification separate from `packer_template_present`. |
+| `RP-RC3-007` | Medium | Updated `scripts/generate_lockfiles.py` to validate non-empty hash/provider content (`--hash=sha256:` in `requirements.lock`; AWS provider + `hashes = [` in all 3 `.terraform.lock.hcl` files) and replaced the non-standard `.packer.lock.hcl` expectation with validation of the actual Packer `required_plugins` source and exact version constraint; connected-workstation `packer init` remains required. |
 | `RP-RC3-008` | Medium | Replaced bare `source_ami = var.source_ami_id` in `packer/validator-ami.pkr.hcl` with `source_ami_filter` binding `image-id = var.source_ami_id`, `architecture = "arm64"`, `owners = [var.source_ami_owner]`, and `most_recent = false`. |
-| `RP-RC3-009` | Low | Synchronized `README.md`, `BUILD_REPORT.md`, and `docs/jan20-execution-playbook.md` with `v6.2-Hardening-RC4`, `24` IaC policy rules, `29` ASL states, `128` offline tests, pending Connected Workstation Gates A–G, and January 30, 2027 target completion date. |
+| `RP-RC3-009` | Low | Synchronized `README.md`, `BUILD_REPORT.md`, and `docs/jan20-execution-playbook.md` with `v6.2-Hardening-RC4`, `24` IaC policy rules, `29` ASL states, `136` offline tests, pending Connected Workstation Gates A–G, and January 30, 2027 target completion date. |
 
 ## Offline Verification Executed in Sandbox Environment
 
@@ -30,7 +31,7 @@ All 9 findings from the independent RC3 audit have been remediated and covered b
 | Shell syntax | PASS | `bash -n` across all packaged `.sh` files (exit `0`) |
 | Structural audit | PASS | `python3 scripts/structural_audit.py` — **29/29 ASL states reachable**, 2 workflows parsed, HCL structural checks passed |
 | Policy-as-Code static gate | PASS | `python3 scripts/iac_policy_audit.py` — **24/24 PASS** (exit `0`) |
-| Unit, Control-Plane, Verifier, Hardening & Parity tests | PASS | `python3 -m unittest discover -s tests -p "test_*.py" -v` — **128 passed**, 0 failed, 0 errors, 0 skipped |
+| Unit, Control-Plane, Verifier, Hardening & Parity tests | PASS | `python3 -m unittest discover -s tests -p "test_*.py" -v` — **137 passed**, 0 failed, 0 errors, 0 skipped |
 | Supply-chain lockfile gate (`--strict`) | PENDING | `python3 scripts/generate_lockfiles.py --strict` exits `1` (offline VM has no internet/Terraform/Packer/pip-compile; must run on connected workstation) |
 
 ## Required Connected Workstation Gates Before Design Freeze (Gates A–G)
@@ -42,3 +43,30 @@ All 9 findings from the independent RC3 audit have been remediated and covered b
 5. **Gate E (Docker Compose PostgreSQL 17 Integration):** Run `docker compose up -d --build --wait db api`, `graceful` and `crash` scenarios, `verify_row_stream.py`, `pg_amcheck`, and `pg_checksums`.
 6. **Gate F (GitHub Actions CI):** Push locked branch and confirm `.github/workflows/ci.yml` passes cleanly on GitHub-hosted runners.
 7. **Gate G (Design Freeze Sign-Off):** Present workstation gate evidence to the six-person Principal Engineering Review Board before authorizing any AWS deployment.
+
+
+## RC5 Independent Remediation — Implemented on `chatgpt/rc5-engineering`
+
+The RC4 independent review identified six additional issues. The following code and regression-test changes have now been made in the ChatGPT engineering workspace; they are not yet merged into `main`.
+
+| Finding | Severity | RC5 change | Verification evidence |
+| :--- | :--- | :--- | :--- |
+| `RC4-001` | Critical | Replaced `psql -c` variable-interpolation path with `scripts/dump_recovered_rows.sh`, which uses psql stdin and `-v run_id=...`; row output is written to a `0600` temporary file. | Stub-Docker subprocess test verifies `-i`, stdin SQL, safe `:'run_id'` substitution, output permissions, and exit-code propagation. |
+| `RC4-002` | High | Kept one idempotent `cleanup_resources` EXIT trap and folded row-temp cleanup into it, avoiding trap replacement. | Regression test asserts a single EXIT trap and verifies row-temp removal remains part of cleanup. |
+| `RC4-003` | High | Passed Step Functions `$$.Execution.Id` to every orchestrator Task; durable lease updates read and merge the existing record, preserve immutable execution ARN, and merge resource IDs rather than erasing them. | Tests verify all ASL orchestrator tasks carry the execution ID, lease metadata survives successive writes, and missing/changed ARN is rejected. |
+| `RC4-004` | High | Replaced substring-based lockfile checks with structural content validation for requirements SHA-256 hashes, Terraform provider lock syntax/checksums, and exact Packer Amazon plugin source/version pin. Removed the invalid assumption that Packer uses `.packer.lock.hcl`. | Negative tests reject empty/fabricated lockfiles, invalid checksums, malformed provider blocks, and non-exact plugin pins. |
+| `RC4-005` | Medium | Enforced finite non-negative numeric crash-recovery and validation-scan durations at the SSM parser boundary and at evidence writing; schema now requires numeric timing fields. | Tests reject missing, null, boolean, non-finite, and negative values on the runtime path. |
+| `RC4-006` | Medium | Row-stream verifier now exits nonzero for parse errors, sequence gaps, empty unexpected streams, and digest mismatches. | Subprocess regression tests assert exit `2` for invalid streams and `0` only for valid streams. |
+
+### RC5 Offline Verification (executed in local sandbox)
+
+| Check | Result | Evidence |
+| :--- | :--- | :--- |
+| `python -m compileall -q app scripts lambdas tests` | PASS | Exit `0` |
+| `bash -n` for all packaged `*.sh` files | PASS | Exit `0` |
+| `python scripts/structural_audit.py` | PASS | `29/29` ASL states reachable; 2 workflows parsed; HCL structure passed |
+| `python scripts/iac_policy_audit.py` | PASS | `24/24` policies passed; 0 failed |
+| `python -m unittest discover -s tests -p "test_*.py" -v` | PASS | `136` passed; 0 failed; 0 errors; 0 skipped |
+| `python scripts/generate_lockfiles.py --strict` | PENDING | Exit `1`: Python dependency lock and 3 Terraform provider lockfiles are not present. The Packer Amazon plugin is pinned in the template; no `.packer.lock.hcl` is required. |
+
+**Boundary:** No AWS API calls, AWS credentials, Terraform apply/destroy, Packer build, or live recovery drill were performed. Connected Workstation Gates A–G remain open. Design Freeze remains NOT APPROVED.

@@ -1,4 +1,4 @@
-# RestoreProof — Connected Workstation & Gated AWS Execution Playbook (`v6.2-Hardening-RC4`)
+# RestoreProof — Connected Workstation & Gated AWS Execution Playbook (`v6.2-Hardening-RC5` candidate; RC4 preserved baseline)
 
 This playbook takes `RestoreProof-v6.2-Hardening-RC4.zip` from an offline-verified release candidate through **Connected Workstation Gates A–G**, **Design Freeze**, and (only after explicit authorization) the gated `ap-south-1` AWS drill. Target portfolio completion date: **January 30, 2027**.
 
@@ -17,7 +17,7 @@ This playbook takes `RestoreProof-v6.2-Hardening-RC4.zip` from an offline-verifi
    py scripts/generate_lockfiles.py --apply
    py scripts/generate_lockfiles.py --strict
    ```
-   Confirm exit `0` with `"all_present": true` and `"all_valid": true` (`requirements.lock` with `--hash=sha256:`, all 3 `.terraform.lock.hcl` files with AWS provider hashes, and `packer/.packer.lock.hcl`).
+   Confirm exit `0` with `"all_present": true` and `"all_valid": true` (`requirements.lock` with `--hash=sha256:`, all 3 `.terraform.lock.hcl` files with AWS provider hashes, and the exact Amazon plugin `source` and `version` pin in `packer/validator-ami.pkr.hcl` (Packer plugin initialization is checked with `packer init`; no Terraform-style `.packer.lock.hcl` is used)).
 3. **Gates B–D — Real IaC, Packer & Shell Tooling Validation:**
    ```powershell
    for d in infra/bootstrap-oidc infra/evidence infra/cleanroom; do
@@ -35,7 +35,7 @@ This playbook takes `RestoreProof-v6.2-Hardening-RC4.zip` from an offline-verifi
    py scripts/iac_policy_audit.py
    py -m unittest discover -s tests -p "test_*.py" -v
    ```
-   Confirm **29/29** ASL states reachable, **24/24** IaC policy checks passing, and **128/128** unit/regression tests passing.
+   Confirm **29/29** ASL states reachable, **24/24** IaC policy checks passing, and **137/137** unit/regression tests passing.
 5. **Gate E — Local Docker Compose PostgreSQL 17 Crash-Recovery Harness:**
    ```powershell
    .\scripts\run_local_demo.ps1
@@ -44,8 +44,8 @@ This playbook takes `RestoreProof-v6.2-Hardening-RC4.zip` from an offline-verifi
 
 ## Phase 2: GitHub CI Verification (Gate F — ₹0, Zero AWS)
 
-1. Push the locked repository (`requirements.lock`, all 3 `.terraform.lock.hcl` files, `packer/.packer.lock.hcl`) to GitHub.
-2. Verify `.github/workflows/ci.yml` passes all automated gates: **128+ tests**, **24/24 Policy-as-Code**, **29/29 Structural ASL Graph**, **ShellCheck**, **Terraform Validate**, **Checkov**, and **TFLint**.
+1. Push the repository with `requirements.lock`, all 3 `.terraform.lock.hcl` files, and the exact Amazon plugin `source` and `version` pin in `packer/validator-ami.pkr.hcl` to GitHub.
+2. Verify `.github/workflows/ci.yml` passes all automated gates: **137+ tests**, **24/24 Policy-as-Code**, **29/29 Structural ASL Graph**, **ShellCheck**, **Terraform Validate**, **Checkov**, and **TFLint**.
 
 ## Phase 3: Gated AWS Drill (`ap-south-1` Mumbai — Only After Design Freeze Approval)
 

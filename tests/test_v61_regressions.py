@@ -111,6 +111,8 @@ class TestV61Regressions(unittest.TestCase):
             "amcheck_heapam_rows": 0,
             "log_s3_key": "ssm-logs/run-1/validation.log",
             "evidence_provenance": "aws_cleanroom_ssm_validator",
+            "pg_crash_recovery_seconds": 4.0,
+            "validation_scan_seconds": 6.0,
         }
         # Valid passes
         parsed = parse_ssm_compact_result(json.dumps(base), "", expected_run_id="run-1", expected_watermark=100)
@@ -151,8 +153,10 @@ class TestV61Regressions(unittest.TestCase):
         script = (ROOT / "scripts" / "restoreproof_validate.sh").read_text(encoding="utf-8")
         # RP-RC3-001: restoreproof_validate.sh must NOT use pipe+heredoc stdin collision; it invokes verify_row_stream.py --input
         self.assertNotIn("<<'PYVERIFY'", script)
+        self.assertIn("dump_recovered_rows.sh", script)
         self.assertIn("verify_row_stream.py", script)
         self.assertIn("--input", script)
+        self.assertEqual(len(re.findall(r"(?m)^trap .* EXIT$", script)), 1, "cleanup_resources EXIT trap must not be replaced")
         verifier = ROOT / "scripts" / "verify_row_stream.py"
         self.assertTrue(verifier.exists())
 
@@ -170,7 +174,9 @@ class TestV61Regressions(unittest.TestCase):
         # Mutate payload value while keeping the valid 64-hex stored hash h2 -> MUST FAIL
         p2_mutated = {**p2, "value": "tampered-value"}
         mutated_tsv = f"1\t{json.dumps(p1)}\t{h1}\n2\t{json.dumps(p2_mutated)}\t{h2}\n"
-        out_bad = json.loads(subprocess.check_output(["python3", str(verifier), "2"], input=mutated_tsv, text=True))
+        bad_proc = subprocess.run(["python3", str(verifier), "2"], input=mutated_tsv, text=True, capture_output=True)
+        self.assertEqual(bad_proc.returncode, 2)
+        out_bad = json.loads(bad_proc.stdout)
         self.assertFalse(out_bad["payload_hashes_verified"])
         self.assertEqual(out_bad["payload_hash_mismatch_count"], 1)
 

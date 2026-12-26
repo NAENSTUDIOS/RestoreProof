@@ -8,7 +8,7 @@ packer {
   required_version = ">= 1.11.0"
   required_plugins {
     amazon = {
-      version = "~> 1.3.3"
+      version = "= 1.3.3"
       source  = "github.com/hashicorp/amazon"
     }
   }
@@ -131,6 +131,11 @@ build {
     destination = "/tmp/verify_row_stream.py"
   }
 
+  provisioner "file" {
+    source      = "${path.root}/../scripts/dump_recovered_rows.sh"
+    destination = "/tmp/dump_recovered_rows.sh"
+  }
+
   provisioner "shell" {
     inline = [
       "set -euo pipefail",
@@ -153,8 +158,9 @@ build {
       "sudo install -m 0755 /tmp/resolve_ebs_device.py /usr/local/bin/resolve_ebs_device.py",
       "sudo install -m 0755 /tmp/check_mounts.sh /usr/local/bin/check_restoreproof_mounts.sh",
       "sudo install -m 0755 /tmp/verify_row_stream.py /usr/local/bin/verify_row_stream.py",
-      "rm -f /tmp/restoreproof_validate.sh /tmp/resolve_ebs_device.py /tmp/check_mounts.sh /tmp/verify_row_stream.py",
-      "bash -n /usr/local/bin/restoreproof_validate.sh /usr/local/bin/check_restoreproof_mounts.sh",
+      "sudo install -m 0755 /tmp/dump_recovered_rows.sh /usr/local/bin/dump_recovered_rows.sh",
+      "rm -f /tmp/restoreproof_validate.sh /tmp/resolve_ebs_device.py /tmp/check_mounts.sh /tmp/verify_row_stream.py /tmp/dump_recovered_rows.sh",
+      "bash -n /usr/local/bin/restoreproof_validate.sh /usr/local/bin/check_restoreproof_mounts.sh /usr/local/bin/dump_recovered_rows.sh",
       "python3 -m py_compile /usr/local/bin/resolve_ebs_device.py /usr/local/bin/verify_row_stream.py",
       "python3 /usr/local/bin/resolve_ebs_device.py --help >/dev/null",
       # Pull immutable SHA-256 pinned PostgreSQL 17 image
@@ -201,6 +207,7 @@ manifest = {
         "resolve_ebs_device.py": _sha256("/usr/local/bin/resolve_ebs_device.py"),
         "check_restoreproof_mounts.sh": _sha256("/usr/local/bin/check_restoreproof_mounts.sh"),
         "verify_row_stream.py": _sha256("/usr/local/bin/verify_row_stream.py"),
+        "dump_recovered_rows.sh": _sha256("/usr/local/bin/dump_recovered_rows.sh"),
     },
     "build_timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
 }

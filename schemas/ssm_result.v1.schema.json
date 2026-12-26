@@ -77,7 +77,7 @@
         "physical_pg_checksums": { "type": "string", "enum": ["PASSED", "FAILED", "NOT_RUN", "NOT_APPLICABLE", "PARTIAL_COVERAGE"] }
       }
     },
-    "pg_crash_recovery_seconds": { "type": ["number", "null"], "minimum": 0 },
-    "validation_scan_seconds": { "type": ["number", "null"], "minimum": 0 }
+    "pg_crash_recovery_seconds": { "type": "number", "minimum": 0 },
+    "validation_scan_seconds": { "type": "number", "minimum": 0 }
   }
 }

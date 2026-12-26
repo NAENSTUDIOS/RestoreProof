@@ -17,7 +17,7 @@ import logging
 import math
 import os
 import shlex
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
@@ -127,7 +127,12 @@ def _persist_run_lease(
     resource_ids: dict[str, Any] | None = None,
     require_durable: bool = True,
 ) -> str | None:
-    """Persist durable run ownership lease to S3 `leases/<run_id>.json` (RC2-01 / RP-RC3-002)."""
+    """Persist a merged durable lease without dropping execution/resource ownership metadata.
+
+    Existing lease state is read before every update. The execution ARN is immutable for a
+    run_id, and resource IDs are merged so a later heartbeat/state transition cannot erase
+    snapshots or cleanroom resources discovered by an earlier transition.
+    """
     bucket = (cfg.get("LEASE_BUCKET") or cfg.get("EVIDENCE_BUCKET") or "").strip()
     if not s3_client or not bucket or not run_id or not hasattr(s3_client, "put_object"):
         if require_durable:
@@ -136,7 +141,66 @@ def _persist_run_lease(
                 "is unavailable; refusing unleased AWS mutation (RP-RC3-002)."
             )
         return None
-    from datetime import timedelta  # noqa: PLC0415
+    if not hasattr(s3_client, "get_object"):
+        raise RuntimeError(
+            "Durable run lease update failed: S3 get_object is required to preserve execution and resource ownership metadata."
+        )
+
+    key = f"leases/{run_id}.json"
+    existing: dict[str, Any] = {}
+    try:
+        response = s3_client.get_object(Bucket=bucket, Key=key)
+    except Exception as exc:  # noqa: BLE001
+        if not _is_no_such_key(exc):
+            if not require_durable:
+                _log_json("best_effort_lease_update_skipped", run_id=run_id, state=state, reason="lease_read_failed", error=str(exc))
+                return None
+            raise RuntimeError(f"Unable to read existing durable run lease s3://{bucket}/{key}: {exc}") from exc
+    else:
+        body = response.get("Body") if isinstance(response, dict) else None
+        if body is None:
+            raise RuntimeError(f"Existing durable run lease s3://{bucket}/{key} has no Body")
+        raw = body.read() if hasattr(body, "read") else body
+        if isinstance(raw, bytes):
+            raw_text = raw.decode("utf-8")
+        elif isinstance(raw, str):
+            raw_text = raw
+        else:
+            raise RuntimeError(f"Existing durable run lease s3://{bucket}/{key} has an unsupported Body type")
+        existing = _strict_json_loads(raw_text)
+        if existing.get("run_id") != run_id:
+            raise RuntimeError(
+                f"Durable run lease identity mismatch at s3://{bucket}/{key}: "
+                f"stored run_id={existing.get('run_id')!r}, requested run_id={run_id!r}"
+            )
+        if existing.get("schema_version") != "restoreproof.run_lease.v1":
+            raise RuntimeError(f"Unsupported durable run lease schema at s3://{bucket}/{key}")
+
+    previous_arn = existing.get("execution_arn", "")
+    incoming_arn = execution_arn.strip() if isinstance(execution_arn, str) else ""
+    if previous_arn and incoming_arn and previous_arn != incoming_arn:
+        raise RuntimeError(
+            f"Refusing to change immutable execution_arn for run_id={run_id}: "
+            f"existing={previous_arn!r}, incoming={incoming_arn!r}"
+        )
+    effective_execution_arn = incoming_arn or (previous_arn if isinstance(previous_arn, str) else "")
+    if not effective_execution_arn:
+        if not require_durable:
+            _log_json("best_effort_lease_update_skipped", run_id=run_id, state=state, reason="execution_arn_missing")
+            return None
+        raise RuntimeError(
+            f"Durable run lease for run_id={run_id} has no Step Functions execution ARN; "
+            "refusing to create or update an ownership record that the reaper cannot resolve."
+        )
+
+    previous_resources = existing.get("resource_ids")
+    if previous_resources is not None and not isinstance(previous_resources, dict):
+        raise RuntimeError(f"Durable run lease resource_ids is malformed for run_id={run_id}")
+    merged_resources = dict(previous_resources or {})
+    if resource_ids is not None:
+        if not isinstance(resource_ids, dict):
+            raise ValueError("resource_ids must be a dictionary when provided")
+        merged_resources.update(resource_ids)
 
     now = datetime.now(timezone.utc)
     expires = now + timedelta(seconds=3600)
@@ -145,13 +209,12 @@ def _persist_run_lease(
         "schema_version": "restoreproof.run_lease.v1",
         "run_id": run_id,
         "state": state,
-        "execution_arn": execution_arn,
-        "resource_ids": resource_ids or {},
+        "execution_arn": effective_execution_arn,
+        "resource_ids": merged_resources,
         "heartbeat_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "lease_expires_utc": expires.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "reaper_eligible": reaper_eligible,
     }
-    key = f"leases/{run_id}.json"
     s3_client.put_object(
         Bucket=bucket,
         Key=key,
@@ -745,6 +808,14 @@ def parse_ssm_compact_result(
         if not _is_strict_bool(parsed.get(field)):
             raise ValueError(f"Field {field!r} must be a strict bool; got {parsed.get(field)!r}")
 
+    required_timing_fields = ("pg_crash_recovery_seconds", "validation_scan_seconds")
+    for field in required_timing_fields:
+        value = parsed.get(field)
+        if not _is_valid_non_negative_number(value):
+            raise ValueError(
+                f"Field {field!r} must be a finite non-negative number (not bool/null); got {value!r}"
+            )
+
     if parsed["status"] not in {"PASS", "FAIL"}:
         raise ValueError(f"Invalid SSM status {parsed['status']!r}; expected 'PASS' or 'FAIL'")
     if parsed["checksum_status"] not in {"PASS", "FAIL"}:
@@ -1040,6 +1111,7 @@ def dispatch_action(
             cfg,
             run_id,
             "ACTIVE",
+            execution_arn=exec_arn,
             resource_ids={
                 "validator_instance_id": instance_id,
                 "validator_root_volume_id": root_vol_id,
@@ -1176,7 +1248,15 @@ def dispatch_action(
     if action == "cleanup_cleanroom":
         targets = extract_cleanup_targets(event)
         if targets.get("run_id"):
-            _persist_run_lease(s3_client, cfg, targets.get("run_id"), "CLEANUP_IN_PROGRESS", resource_ids=targets, require_durable=False)
+            _persist_run_lease(
+                s3_client,
+                cfg,
+                targets.get("run_id"),
+                "CLEANUP_IN_PROGRESS",
+                execution_arn=str(event.get("execution_arn") or ""),
+                resource_ids=targets,
+                require_durable=False,
+            )
         deleted_instances: list[str] = []
         deleted_volumes: list[str] = []
         deleted_snapshots: list[str] = []
@@ -1288,7 +1368,15 @@ def dispatch_action(
                     raise
 
         if len(remaining) == 0 and targets.get("run_id"):
-            _persist_run_lease(s3_client, cfg, targets.get("run_id"), "CLEANUP_VERIFIED", resource_ids=targets, require_durable=False)
+            _persist_run_lease(
+                s3_client,
+                cfg,
+                targets.get("run_id"),
+                "CLEANUP_VERIFIED",
+                execution_arn=str(event.get("execution_arn") or ""),
+                resource_ids=targets,
+                require_durable=False,
+            )
         return {
             "verified_zero_orphans": len(remaining) == 0,
             "validator_root_volume_id": root_vol_id,
@@ -1324,6 +1412,8 @@ def dispatch_action(
             "amcheck_heapam_rows",
             "log_s3_key",
             "evidence_provenance",
+            "pg_crash_recovery_seconds",
+            "validation_scan_seconds",
         )
         missing = [k for k in required_val_fields if k not in val]
         if missing:
@@ -1382,6 +1472,11 @@ def dispatch_action(
         pg_rec_sec = val.get("pg_crash_recovery_seconds")
         val_scan_sec = val.get("validation_scan_seconds")
         cleanup_sec = cv.get("cleanup_duration_seconds")
+        if not _is_valid_non_negative_number(pg_rec_sec) or not _is_valid_non_negative_number(val_scan_sec):
+            raise ValueError(
+                "Refusing to write evidence: pg_crash_recovery_seconds and validation_scan_seconds "
+                "must both be finite non-negative numbers."
+            )
         for timing_name, timing_val in (
             ("pg_crash_recovery_seconds", pg_rec_sec),
             ("validation_scan_seconds", val_scan_sec),
@@ -1500,7 +1595,14 @@ def dispatch_action(
 
         # Persist terminal lease state (RC2-01 / RP-RC3-002)
         terminal_state = "TERMINAL_SUCCESS" if manifest["drill_status"] == "PASS" else "TERMINAL_FAILURE"
-        _persist_run_lease(s3_client, cfg, event["run_id"], terminal_state, require_durable=True)
+        _persist_run_lease(
+            s3_client,
+            cfg,
+            event["run_id"],
+            terminal_state,
+            execution_arn=str(event.get("execution_arn") or ""),
+            require_durable=True,
+        )
 
         return {
             "s3_key": key,

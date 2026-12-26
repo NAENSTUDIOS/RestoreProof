@@ -59,6 +59,8 @@ def _valid_ssm_payload(run_id: str = "run-1", expected_wm: int = 200, recovered_
         "amcheck_heapam_rows": 0,
         "log_s3_key": f"ssm-logs/{run_id}/validation.log",
         "evidence_provenance": "aws_cleanroom_ssm_validator",
+        "pg_crash_recovery_seconds": 4.0,
+        "validation_scan_seconds": 6.0,
     }
 
 
@@ -406,6 +408,7 @@ class TestRestoreProofControlPlane(unittest.TestCase):
 
     def test_orchestrator_end_to_end_all_async_actions_and_verified_cleanup(self) -> None:
         ec2, ssm, s3 = _FakeEC2(), _FakeSSM(), _FakeS3()
+        execution_arn = "arn:aws:states:ap-south-1:123456789012:execution:restoreproof:run-1"
         env = {
             "AVAILABILITY_ZONE": "ap-south-1a",
             "VALIDATOR_AMI_ID": "ami-123",
@@ -419,13 +422,13 @@ class TestRestoreProofControlPlane(unittest.TestCase):
         self.assertEqual(early_targets["volume_ids"], [])
 
         snap_res = dispatch_action(
-            {"action": "create_snapshots", "run_id": "run-1", "source_instance_id": "i-src", "snapshot_mode": "CRASH_CONSISTENT"},
+            {"action": "create_snapshots", "run_id": "run-1", "execution_arn": execution_arn, "source_instance_id": "i-src", "snapshot_mode": "CRASH_CONSISTENT"},
             ec2, ssm, s3, env,
         )
         poll_snap = dispatch_action({"action": "check_snapshots", "run_id": "run-1", "snapshot_result": snap_res}, ec2, ssm, s3, env)
         self.assertEqual(poll_snap["state"], "COMPLETED")
 
-        cr_res = dispatch_action({"action": "launch_cleanroom", "run_id": "run-1", "snapshot_result": snap_res}, ec2, ssm, s3, env)
+        cr_res = dispatch_action({"action": "launch_cleanroom", "run_id": "run-1", "execution_arn": execution_arn, "snapshot_result": snap_res}, ec2, ssm, s3, env)
         self.assertEqual(len(ec2.attached), 0)
         self.assertEqual(cr_res["pgdata_volume_id"], "vol-restored-1")
         self.assertEqual(cr_res["validator_root_volume_id"], "vol-val-root-1")
@@ -460,11 +463,11 @@ class TestRestoreProofControlPlane(unittest.TestCase):
         self.assertEqual(len(s3.heads), 1)
 
         clean_res = dispatch_action(
-            {"action": "cleanup_cleanroom", "reason": "CLEANUP_SUCCESS", "payload": {"run_id": "run-1", "snapshot_result": snap_res, "cleanroom_result": cr_res}},
+            {"action": "cleanup_cleanroom", "execution_arn": execution_arn, "reason": "CLEANUP_SUCCESS", "payload": {"run_id": "run-1", "snapshot_result": snap_res, "cleanroom_result": cr_res}},
             ec2, ssm, s3, env,
         )
         verify_clean = dispatch_action(
-            {"action": "verify_cleanup", "payload": {"run_id": "run-1", "snapshot_result": snap_res, "cleanroom_result": cr_res, "cleanup_result": clean_res}},
+            {"action": "verify_cleanup", "execution_arn": execution_arn, "payload": {"run_id": "run-1", "snapshot_result": snap_res, "cleanroom_result": cr_res, "cleanup_result": clean_res}},
             ec2, ssm, s3, env,
         )
         self.assertTrue(verify_clean["verified_zero_orphans"])
@@ -475,6 +478,7 @@ class TestRestoreProofControlPlane(unittest.TestCase):
             {
                 "action": "write_evidence",
                 "run_id": "run-1",
+                "execution_arn": execution_arn,
                 "snapshot_mode": "CRASH_CONSISTENT",
                 "expected_watermark": 200,
                 "snapshot_result": snap_res,

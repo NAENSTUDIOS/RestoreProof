@@ -1,5 +1,5 @@
 {
-  "Comment": "RestoreProof v6.2-Hardening-RC2 Async Cleanroom Verification Workflow: zero blocking waiters inside Lambda, persistent poll counters across all 6 polling loops (RP6-15), conditional failure cleanup when WriteImmutableEvidence fails after verified cleanup (RP6-05/Q2), explicit SSM Online readiness gate, and strict restoreproof.evidence.v1 WORM manifest.",
+  "Comment": "RestoreProof v6.2-Hardening-RC5 candidate workflow: async cleanroom verification, persistent poll counters, fail-closed durable run leases, and Step Functions execution ARN propagation in every orchestrator Task. Design Freeze remains blocked pending Connected Workstation Gates A–G and owner approval.",
   "StartAt": "CreateMultiVolumeSnapshots",
   "States": {
     "CreateMultiVolumeSnapshots": {
@@ -11,7 +11,8 @@
         "run_id.$": "$.run_id",
         "source_instance_id.$": "$.source_instance_id",
         "snapshot_mode.$": "$.snapshot_mode",
-        "expected_watermark.$": "$.expected_watermark"
+        "expected_watermark.$": "$.expected_watermark",
+        "execution_arn.$": "$$.Execution.Id"
       },
       "ResultPath": "$.snapshot_result",
       "Catch": [
@@ -39,7 +40,8 @@
         "poll_state_key": "snapshot_poll",
         "run_id.$": "$.run_id",
         "snapshot_result.$": "$.snapshot_result",
-        "payload.$": "$"
+        "payload.$": "$",
+        "execution_arn.$": "$$.Execution.Id"
       },
       "ResultPath": "$.snapshot_poll",
       "Catch": [
@@ -96,7 +98,8 @@
       "Parameters": {
         "action": "launch_cleanroom",
         "run_id.$": "$.run_id",
-        "snapshot_result.$": "$.snapshot_result"
+        "snapshot_result.$": "$.snapshot_result",
+        "execution_arn.$": "$$.Execution.Id"
       },
       "ResultPath": "$.cleanroom_result",
       "Catch": [
@@ -124,7 +127,8 @@
         "poll_state_key": "cleanroom_ready",
         "run_id.$": "$.run_id",
         "cleanroom_result.$": "$.cleanroom_result",
-        "payload.$": "$"
+        "payload.$": "$",
+        "execution_arn.$": "$$.Execution.Id"
       },
       "ResultPath": "$.cleanroom_ready",
       "Catch": [
@@ -181,7 +185,8 @@
       "Parameters": {
         "action": "attach_cleanroom_volumes",
         "run_id.$": "$.run_id",
-        "cleanroom_result.$": "$.cleanroom_result"
+        "cleanroom_result.$": "$.cleanroom_result",
+        "execution_arn.$": "$$.Execution.Id"
       },
       "ResultPath": "$.attach_result",
       "Catch": [
@@ -209,7 +214,8 @@
         "poll_state_key": "ssm_ready",
         "run_id.$": "$.run_id",
         "cleanroom_result.$": "$.cleanroom_result",
-        "payload.$": "$"
+        "payload.$": "$",
+        "execution_arn.$": "$$.Execution.Id"
       },
       "ResultPath": "$.ssm_ready",
       "Catch": [
@@ -262,7 +268,8 @@
         "action": "start_validation",
         "run_id.$": "$.run_id",
         "expected_watermark.$": "$.expected_watermark",
-        "cleanroom_result.$": "$.cleanroom_result"
+        "cleanroom_result.$": "$.cleanroom_result",
+        "execution_arn.$": "$$.Execution.Id"
       },
       "ResultPath": "$.validation_dispatch",
       "Catch": [
@@ -292,7 +299,8 @@
         "expected_watermark.$": "$.expected_watermark",
         "cleanroom_result.$": "$.cleanroom_result",
         "validation_dispatch.$": "$.validation_dispatch",
-        "payload.$": "$"
+        "payload.$": "$",
+        "execution_arn.$": "$$.Execution.Id"
       },
       "ResultPath": "$.validation_result",
       "Catch": [
@@ -364,7 +372,8 @@
       "Parameters": {
         "action": "cleanup_cleanroom",
         "reason": "CLEANUP_SUCCESS",
-        "payload.$": "$"
+        "payload.$": "$",
+        "execution_arn.$": "$$.Execution.Id"
       },
       "ResultPath": "$.cleanup_result",
       "Retry": [
@@ -405,7 +414,8 @@
       "Parameters": {
         "action": "verify_cleanup",
         "poll_state_key": "cleanup_verification",
-        "payload.$": "$"
+        "payload.$": "$",
+        "execution_arn.$": "$$.Execution.Id"
       },
       "ResultPath": "$.cleanup_verification",
       "Catch": [
@@ -463,7 +473,8 @@
         "cleanroom_result.$": "$.cleanroom_result",
         "validation_result.$": "$.validation_result",
         "cleanup_result.$": "$.cleanup_result",
-        "cleanup_verification.$": "$.cleanup_verification"
+        "cleanup_verification.$": "$.cleanup_verification",
+        "execution_arn.$": "$$.Execution.Id"
       },
       "ResultPath": "$.evidence_result",
       "Catch": [
@@ -515,7 +526,8 @@
       "Parameters": {
         "action": "cleanup_cleanroom",
         "reason": "CLEANUP_FAILURE",
-        "payload.$": "$"
+        "payload.$": "$",
+        "execution_arn.$": "$$.Execution.Id"
       },
       "ResultPath": "$.cleanup_result",
       "Retry": [
@@ -556,7 +568,8 @@
       "Parameters": {
         "action": "verify_cleanup",
         "poll_state_key": "failure_cleanup_verification",
-        "payload.$": "$"
+        "payload.$": "$",
+        "execution_arn.$": "$$.Execution.Id"
       },
       "ResultPath": "$.failure_cleanup_verification",
       "Catch": [
