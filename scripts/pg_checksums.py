@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 
@@ -31,22 +32,30 @@ def main() -> int:
         print(f"Refusing: {args.service} is running. Stop it cleanly first.", file=sys.stderr)
         return 2
 
-    state_command = (
-        "LC_ALL=C pg_controldata /pgdata-volume/cluster | "
-        "sed -n 's/^Database cluster state:[[:space:]]*//p'"
-    )
     state = run(
         [
             "docker", "compose", *profile, "run", "--rm", "--no-deps", "--user", "postgres",
-            "--entrypoint", "bash", args.service, "-lc", state_command,
+            "--entrypoint", "/usr/lib/postgresql/17/bin/pg_controldata",
+            args.service, "/pgdata-volume/cluster",
         ],
         capture=True,
     )
     if state.returncode != 0:
         print(state.stderr or state.stdout or "Unable to read PostgreSQL control data.", file=sys.stderr)
         return state.returncode
-    cluster_state = [line.strip() for line in (state.stdout or "").splitlines() if line.strip()]
-    cluster_state_value = cluster_state[-1] if cluster_state else ""
+    state_matches = re.findall(
+        r"^Database cluster state:\s*(.+?)\s*$",
+        state.stdout or "",
+        flags=re.MULTILINE,
+    )
+    if len(state_matches) != 1:
+        print(
+            "Refusing pg_checksums: pg_controldata did not produce exactly one 'Database cluster state' field. "
+            f"stdout={state.stdout!r}",
+            file=sys.stderr,
+        )
+        return 3
+    cluster_state_value = state_matches[0].strip()
     if cluster_state_value != "shut down":
         print(
             f"Refusing pg_checksums: cluster state is {cluster_state_value!r}; expected 'shut down'. "
