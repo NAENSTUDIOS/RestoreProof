@@ -1,1 +1,1 @@
-Apply patch only after matching the embedded decompressed patch SHA-256. No AWS operations.
+Apply exact reviewed patch after decompressed SHA verification. Preserve all .github/workflows files unchanged.
