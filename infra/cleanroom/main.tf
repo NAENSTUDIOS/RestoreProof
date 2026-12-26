@@ -36,8 +36,8 @@ data "aws_prefix_list" "s3" {
 }
 
 # --- 1. private, internet-isolated cleanroom VPC (0 IGW, 0 NAT, 0 Route to Source VPC) ---
-#checkov:skip=CKV2_AWS_11:VPC Flow Logs require an always-on delivery/storage path and create recurring spend; the cleanroom is ephemeral, isolated, and has no NAT/IGW. AWS control-plane audit evidence is retained separately.
 resource "aws_vpc" "cleanroom" {
+  #checkov:skip=CKV2_AWS_11:VPC Flow Logs require an always-on delivery/storage path and create recurring spend; the cleanroom is ephemeral, isolated, and has no NAT/IGW. AWS control-plane audit evidence is retained separately.
   cidr_block           = "10.99.0.0/24"
   enable_dns_support   = true
   enable_dns_hostnames = true
@@ -305,23 +305,23 @@ data "aws_iam_policy_document" "lambda_assume" {
   }
 }
 
-#checkov:skip=CKV_AWS_158:Customer-managed KMS keys create recurring charges; log groups use AWS-managed encryption at rest and contain no recovery payloads.
-#checkov:skip=CKV_AWS_338:Seven-day retention is a deliberate development cost guardrail; immutable run evidence is retained separately in the Object Lock evidence bucket.
 resource "aws_cloudwatch_log_group" "orchestrator" {
+  #checkov:skip=CKV_AWS_158:Customer-managed KMS keys create recurring charges; log groups use AWS-managed encryption at rest and contain no recovery payloads.
+  #checkov:skip=CKV_AWS_338:Seven-day retention is a deliberate development cost guardrail; immutable run evidence is retained separately in the Object Lock evidence bucket.
   name              = "/aws/lambda/restoreproof-orchestrator-${var.environment}"
   retention_in_days = 7
 }
 
-#checkov:skip=CKV_AWS_158:Customer-managed KMS keys create recurring charges; log groups use AWS-managed encryption at rest and contain no recovery payloads.
-#checkov:skip=CKV_AWS_338:Seven-day retention is a deliberate development cost guardrail; immutable run evidence is retained separately in the Object Lock evidence bucket.
 resource "aws_cloudwatch_log_group" "reaper" {
+  #checkov:skip=CKV_AWS_158:Customer-managed KMS keys create recurring charges; log groups use AWS-managed encryption at rest and contain no recovery payloads.
+  #checkov:skip=CKV_AWS_338:Seven-day retention is a deliberate development cost guardrail; immutable run evidence is retained separately in the Object Lock evidence bucket.
   name              = "/aws/lambda/restoreproof-reaper-${var.environment}"
   retention_in_days = 7
 }
 
-#checkov:skip=CKV_AWS_158:Customer-managed KMS keys create recurring charges; log groups use AWS-managed encryption at rest and contain no recovery payloads.
-#checkov:skip=CKV_AWS_338:Seven-day retention is a deliberate development cost guardrail; immutable run evidence is retained separately in the Object Lock evidence bucket.
 resource "aws_cloudwatch_log_group" "sfn" {
+  #checkov:skip=CKV_AWS_158:Customer-managed KMS keys create recurring charges; log groups use AWS-managed encryption at rest and contain no recovery payloads.
+  #checkov:skip=CKV_AWS_338:Seven-day retention is a deliberate development cost guardrail; immutable run evidence is retained separately in the Object Lock evidence bucket.
   name              = "/aws/vendedlogs/states/restoreproof-drill-${var.environment}"
   retention_in_days = 7
 }
@@ -538,12 +538,12 @@ data "archive_file" "reaper_zip" {
   output_path = "${path.module}/.build/reaper.zip"
 }
 
-#checkov:skip=CKV_AWS_116:Step Functions invokes this Lambda synchronously; retries and Catch states plus durable S3 leases are the recovery mechanism. Lambda DLQs apply to asynchronous invocation.
-#checkov:skip=CKV_AWS_117:This is a control-plane Lambda, not the isolated validator; VPC attachment would require additional endpoint/egress infrastructure and ongoing cost. It does not accept inbound network traffic.
-#checkov:skip=CKV_AWS_272:Lambda code signing requires an AWS Signer profile and signing workflow not available under the current zero-additional-spend constraint; deployable source is reviewable and pinned by Git commit/source hash.
-#checkov:skip=CKV_AWS_50:Active X-Ray tracing can create per-trace charges; structured CloudWatch logs and durable S3 evidence are retained instead.
-#checkov:skip=CKV_AWS_173:Environment variables contain resource identifiers/configuration only, not secrets; Lambda uses AWS-managed encryption at rest. A customer-managed KMS key is intentionally avoided for cost.
 resource "aws_lambda_function" "orchestrator" {
+  #checkov:skip=CKV_AWS_116:Step Functions invokes this Lambda synchronously; retries and Catch states plus durable S3 leases are the recovery mechanism. Lambda DLQs apply to asynchronous invocation.
+  #checkov:skip=CKV_AWS_117:This is a control-plane Lambda, not the isolated validator; VPC attachment would require additional endpoint/egress infrastructure and ongoing cost. It does not accept inbound network traffic.
+  #checkov:skip=CKV_AWS_272:Lambda code signing requires an AWS Signer profile and signing workflow not available under the current zero-additional-spend constraint; deployable source is reviewable and pinned by Git commit/source hash.
+  #checkov:skip=CKV_AWS_50:Active X-Ray tracing can create per-trace charges; structured CloudWatch logs and durable S3 evidence are retained instead.
+  #checkov:skip=CKV_AWS_173:Environment variables contain resource identifiers/configuration only, not secrets; Lambda uses AWS-managed encryption at rest. A customer-managed KMS key is intentionally avoided for cost.
   function_name                  = "restoreproof-orchestrator-${var.environment}"
   role                           = aws_iam_role.orchestrator.arn
   handler                        = "orchestrator.lambda_handler"
@@ -569,12 +569,12 @@ resource "aws_lambda_function" "orchestrator" {
   }
 }
 
-#checkov:skip=CKV_AWS_116:EventBridge invokes this function asynchronously, but an SQS/SNS DLQ is deliberately omitted to avoid an additional billable queue/topic and storage/requests. The reaper is idempotent, fails closed on uncertain ownership, and the recurring six-hour sweep retries discovery/cleanup on later invocations.
-#checkov:skip=CKV_AWS_117:Reaper is a control-plane Lambda and must reach EC2/Step Functions/S3 APIs; attaching it to the isolated validator subnet would require endpoints/egress and add cost.
-#checkov:skip=CKV_AWS_272:Lambda code signing requires an AWS Signer profile and signing workflow not available under the current zero-additional-spend constraint; deployable source is pinned and reviewed.
-#checkov:skip=CKV_AWS_50:Active X-Ray tracing can create per-trace charges; structured CloudWatch logs and durable S3 reaper evidence are used instead.
-#checkov:skip=CKV_AWS_173:Environment variables contain resource identifiers/configuration only, not secrets; Lambda uses AWS-managed encryption at rest. A customer-managed KMS key is intentionally avoided for cost.
 resource "aws_lambda_function" "reaper" {
+  #checkov:skip=CKV_AWS_116:EventBridge invokes this function asynchronously, but an SQS/SNS DLQ is deliberately omitted to avoid an additional billable queue/topic and storage/requests. The reaper is idempotent, fails closed on uncertain ownership, and the recurring six-hour sweep retries discovery/cleanup on later invocations.
+  #checkov:skip=CKV_AWS_117:Reaper is a control-plane Lambda and must reach EC2/Step Functions/S3 APIs; attaching it to the isolated validator subnet would require endpoints/egress and add cost.
+  #checkov:skip=CKV_AWS_272:Lambda code signing requires an AWS Signer profile and signing workflow not available under the current zero-additional-spend constraint; deployable source is pinned and reviewed.
+  #checkov:skip=CKV_AWS_50:Active X-Ray tracing can create per-trace charges; structured CloudWatch logs and durable S3 reaper evidence are used instead.
+  #checkov:skip=CKV_AWS_173:Environment variables contain resource identifiers/configuration only, not secrets; Lambda uses AWS-managed encryption at rest. A customer-managed KMS key is intentionally avoided for cost.
   function_name                  = "restoreproof-reaper-${var.environment}"
   role                           = aws_iam_role.reaper.arn
   handler                        = "orphan_reaper.lambda_handler"
@@ -659,9 +659,9 @@ resource "aws_iam_role_policy" "sfn_invoke" {
   })
 }
 
-#checkov:skip=CKV_AWS_284:Active X-Ray tracing can create per-trace charges; the development workflow preserves deterministic structured logs and immutable S3 evidence.
-#checkov:skip=CKV_AWS_285:Only ERROR-level execution events are logged and execution payloads are excluded to minimize log ingestion, cost, and exposure of operational data; full drill evidence is stored separately.
 resource "aws_sfn_state_machine" "drill" {
+  #checkov:skip=CKV_AWS_284:Active X-Ray tracing can create per-trace charges; the development workflow preserves deterministic structured logs and immutable S3 evidence.
+  #checkov:skip=CKV_AWS_285:Only ERROR-level execution events are logged and execution payloads are excluded to minimize log ingestion, cost, and exposure of operational data; full drill evidence is stored separately.
   depends_on = [aws_iam_role_policy.sfn_invoke, aws_cloudwatch_log_group.sfn]
   name       = "restoreproof-drill-${var.environment}"
   role_arn   = aws_iam_role.sfn.arn
