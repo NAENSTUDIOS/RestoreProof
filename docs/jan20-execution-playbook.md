@@ -8,12 +8,12 @@
 
 ## Current status — 27 December 2026
 
-- **Hosted Gate A — PASS:** `requirements.lock` and all three Terraform `.terraform.lock.hcl` files are committed. `python3 scripts/generate_lockfiles.py --strict` reports `all_present: true`, `all_valid: true`. Packer plugin is pinned using `required_plugins` and verified by `packer init`; Packer does not use `.packer.lock.hcl`.
+- **Hosted Gate A — PASS:** `requirements.lock` and all three Terraform `.terraform.lock.hcl` files are committed. `python3 scripts/generate_lockfiles.py --strict` reports `all_present: true`, `all_valid: true`, including Packer artifact pins. The Packer template pins AWS CLI v2.44.5 ARM64 ZIP SHA-256 `6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b` and immutable PostgreSQL 17 digest `postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85`. Packer plugin is pinned using `required_plugins` and verified by `packer init`; Packer does not use `.packer.lock.hcl`.
 - **Hosted Gate B — PASS:** Terraform format, `init -backend=false` and validation pass in all three roots.
-- **Hosted Gate C — STATIC PASS:** Packer 1.16.3, Amazon plugin 1.3.3, `packer init`, `packer fmt -check`, and `packer validate` pass. The hosted check used a synthetic AMI ID and does not establish that a real AMI exists in `ap-south-1`; the real pinned source AMI ID remains an operator input. No build.
+- **Hosted Gate C — STATIC PASS:** Packer 1.16.3, Amazon plugin 1.3.3, `packer init`, `packer fmt -check`, and `packer validate` pass. CI downloads the official AWS CLI 2.44.5 ARM64 ZIP and confirms its SHA-256 matches the committed Packer default; the PostgreSQL image digest also matches its Packer default. The hosted check used a syntax-valid synthetic AMI ID and does not establish that a real AMI exists in `ap-south-1`; the real pinned source AMI ID remains an operator input. No build.
 - **Hosted Gate D — PASS:** Bash syntax and ShellCheck on all four `.sh` files; Checkov 219 passed / 0 failed / 27 documented skips; TFLint 0.66.0 across all three roots.
 - **Hosted Gate E — PASS (Ubuntu):** PostgreSQL 17 graceful and forced-crash/WAL recovery both passed with watermark 200/200, integrity `INTEGRITY_OK`, online `pg_amcheck`, row stream 1..200 and payload SHA-256 all verified, `pg_checksums` zero bad checksums, and containers/network/volumes removed.
-- **Hosted Gate F — PASS:** GitHub Actions run `51997126886`, exact source/workflow commit `80a06756ee9c4b0dafcd93dd02a2377b8c0a39bc`; 155 tests, 0 failures, 0 errors, 0 skipped.
+- **Hosted Gate F — PASS:** GitHub Actions run `51998580813`, exact source/workflow commit `d6c1f98596e7ff3175ea08c5f138e61bb5ed8bc7`; 156 tests, 0 failures, 0 errors, 0 skipped.
 - **Gate G — NOT APPROVED:** No six-role independent signed reviews or Design Freeze approval exist. Scorecard A and Scorecard B remain separate.
 - **Windows workstation parity — NOT RUN HERE:** Hosted Linux evidence is not represented as execution on the user's PC. Follow Phase 1 below for workstation checks.
 - **Live AWS — NOT RUN:** No live EBS snapshot/restore, Nitro NVMe mapping, S3 Object Lock write/retention verification against AWS, or live teardown audit has been executed.
@@ -55,10 +55,12 @@ Download the pinned AWS CLI installer for the version defined in `packer/validat
 
 ```powershell
 $awsCliVersion = "2.44.5"
+$pinnedAwsCliSha256 = "6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b"
+$postgresImage = "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85"
 $zip = Join-Path $env:TEMP "awscli-exe-linux-aarch64-$awsCliVersion.zip"
 Invoke-WebRequest "https://awscli.amazonaws.com/awscli-exe-linux-aarch64-$awsCliVersion.zip" -OutFile $zip
 $awsCliSha256 = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($awsCliSha256 -notmatch '^[0-9a-f]{64}$') { throw "AWS CLI archive SHA-256 is invalid" }
+if ($awsCliSha256 -ne $pinnedAwsCliSha256) { throw "AWS CLI archive digest differs from the committed Packer pin" }
 
 packer init packer/validator-ami.pkr.hcl
 packer fmt -check packer/validator-ami.pkr.hcl
@@ -66,8 +68,8 @@ packer validate `
   -var="source_ami_id=<pinned-ap-south-1-al2023-arm64-ami-id>" `
   -var="source_ami_owner=137112412989" `
   -var="aws_cli_version=$awsCliVersion" `
-  -var="aws_cli_zip_sha256=$awsCliSha256" `
-  -var="postgres_image=postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85" `
+  -var="aws_cli_zip_sha256=$pinnedAwsCliSha256" `
+  -var="postgres_image=$postgresImage" `
   packer/validator-ami.pkr.hcl
 ```
 
