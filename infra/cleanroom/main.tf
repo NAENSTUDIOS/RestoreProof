@@ -46,10 +46,10 @@ resource "aws_vpc" "cleanroom" {
 
 # Explicitly remove the AWS-created default allow-all security group rules.
 resource "aws_default_security_group" "cleanroom" {
-  vpc_id   = aws_vpc.cleanroom.id
-  ingress  = []
-  egress   = []
-  tags     = { Name = "restoreproof-cleanroom-default-deny" }
+  vpc_id  = aws_vpc.cleanroom.id
+  ingress = []
+  egress  = []
+  tags    = { Name = "restoreproof-cleanroom-default-deny" }
 }
 
 resource "aws_subnet" "cleanroom_private" {
@@ -544,16 +544,16 @@ data "archive_file" "reaper_zip" {
 #checkov:skip=CKV_AWS_50:Active X-Ray tracing can create per-trace charges; structured CloudWatch logs and durable S3 evidence are retained instead.
 #checkov:skip=CKV_AWS_173:Environment variables contain resource identifiers/configuration only, not secrets; Lambda uses AWS-managed encryption at rest. A customer-managed KMS key is intentionally avoided for cost.
 resource "aws_lambda_function" "orchestrator" {
-  function_name    = "restoreproof-orchestrator-${var.environment}"
-  role             = aws_iam_role.orchestrator.arn
-  handler          = "orchestrator.lambda_handler"
-  runtime          = "python3.12"
-  architectures    = ["arm64"]
-  timeout                           = 60
-  memory_size                       = 256
-  reserved_concurrent_executions    = 5
-  filename                          = data.archive_file.orchestrator_zip.output_path
-  source_code_hash = data.archive_file.orchestrator_zip.output_base64sha256
+  function_name                  = "restoreproof-orchestrator-${var.environment}"
+  role                           = aws_iam_role.orchestrator.arn
+  handler                        = "orchestrator.lambda_handler"
+  runtime                        = "python3.12"
+  architectures                  = ["arm64"]
+  timeout                        = 60
+  memory_size                    = 256
+  reserved_concurrent_executions = 5
+  filename                       = data.archive_file.orchestrator_zip.output_path
+  source_code_hash               = data.archive_file.orchestrator_zip.output_base64sha256
   environment {
     variables = {
       CLEANROOM_SUBNET_ID     = aws_subnet.cleanroom_private.id
@@ -575,16 +575,16 @@ resource "aws_lambda_function" "orchestrator" {
 #checkov:skip=CKV_AWS_50:Active X-Ray tracing can create per-trace charges; structured CloudWatch logs and durable S3 reaper evidence are used instead.
 #checkov:skip=CKV_AWS_173:Environment variables contain resource identifiers/configuration only, not secrets; Lambda uses AWS-managed encryption at rest. A customer-managed KMS key is intentionally avoided for cost.
 resource "aws_lambda_function" "reaper" {
-  function_name    = "restoreproof-reaper-${var.environment}"
-  role             = aws_iam_role.reaper.arn
-  handler          = "orphan_reaper.lambda_handler"
-  runtime          = "python3.12"
-  architectures    = ["arm64"]
-  timeout                           = 60
-  memory_size                       = 128
-  reserved_concurrent_executions    = 1
-  filename                          = data.archive_file.reaper_zip.output_path
-  source_code_hash = data.archive_file.reaper_zip.output_base64sha256
+  function_name                  = "restoreproof-reaper-${var.environment}"
+  role                           = aws_iam_role.reaper.arn
+  handler                        = "orphan_reaper.lambda_handler"
+  runtime                        = "python3.12"
+  architectures                  = ["arm64"]
+  timeout                        = 60
+  memory_size                    = 128
+  reserved_concurrent_executions = 1
+  filename                       = data.archive_file.reaper_zip.output_path
+  source_code_hash               = data.archive_file.reaper_zip.output_base64sha256
   environment {
     variables = {
       STALE_AGE_MINUTES = "120"
