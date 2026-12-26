@@ -23,12 +23,13 @@
 | RC5-014 | High | `scripts/teardown_audit.py:15-140,160-330` | Teardown inventory expanded to VPC/subnet/routes/IGW/SG/NACL, EventBridge targets, IAM roles/policies/profiles/OIDC providers, Budgets and S3, with token pagination and fail-closed truncated-page checks. | `test_teardown_inventory_covers_vpc_iam_budgets_s3_and_eventbridge_targets`; pagination/cycle/fail-closed tests |
 | RC5-015 | High | `packer/validator-ami.pkr.hcl:156-157,171-173` | Shell runtime references `${AWS_CLI_OUT}` and `${SSM_VER}` were interpreted as HCL interpolation; escaped so Bash receives the shell runtime variables without Packer HCL interpolation. | `test_packer_shell_runtime_variables_are_escaped_from_hcl_interpolation`; hosted Packer 1.16.3 validate |
 | RC5-016 | High | `packer/validator-ami.pkr.hcl:38-68`, `scripts/generate_lockfiles.py:378-436`, `.env.example:4`, `.github/workflows/ci.yml:80-85` | Pinned AWS CLI 2.44.5 ARM64 ZIP SHA-256 (`6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b`) and immutable PostgreSQL 17 digest in Packer defaults. Strict validation rejects missing/mutable pins; CI downloads the official ZIP and compares its computed digest to the committed pin. `.env.example` uses the identical PG17 digest. | `test_packer_pins_current_aws_cli_v2_and_requires_exact_sha256`; `test_lockfile_checker_rejects_mutable_or_missing_packer_artifact_pins`; exact-head Packer CI |
+| RC5-017 | High | `lambdas/orphan_reaper.py:196-297` | The reaper trusted a lease body's `run_id` without binding it to `leases/<run_id>.json` and accepted unknown lease schemas; a mismatched stale terminal lease could incorrectly authorize deletion. It now requires schema v1 and exact S3 key/payload identity; mismatches, duplicates and malformed/unknown records become `OWNERSHIP_UNKNOWN` and remain non-reapable. | `test_rc3_10_reaper_rejects_lease_key_payload_run_id_mismatch`; `test_rc3_11_reaper_rejects_unsupported_lease_schema`; exact-head CI #142 |
 
 ## Current verified release evidence
 
-- Exact-head GitHub Actions run: `52002839517` — **success**.
-- Exact head: `be2d392868ff88a2e6a900a3a42dfa10bb509a9c`.
-- Offline unit/regression suite: **156 tests**, 0 failures, 0 errors, 0 skips.
+- Exact-head GitHub Actions run: `52003518182` — **success**.
+- Exact head: `833aa4317ee247a6ef2fa310952c06f18f9be362`.
+- Offline unit/regression suite: **158 tests**, 0 failures, 0 errors, 0 skips.
 - Structural audit: **29/29** ASL states reachable; 2 workflows parsed.
 - Custom IaC policy audit: **24/24** policies pass.
 - Checkov: **219 passed, 0 failed, 27 documented skips**.

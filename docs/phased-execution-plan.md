@@ -15,16 +15,16 @@ The project is at **65/100 weighted completion points**. This is a project-manag
 | Completed work | Points |
 |---|---:|
 | Architecture, design and technical requirements | 10/10 |
-| Core source implementation and 16 tracked defect closures | 25/25 |
+| Core source implementation and 17 tracked defect closures | 25/25 |
 | Hosted CI, automated tests and hosted PostgreSQL 17 recovery | 20/20 |
 | Documentation, runbooks and review templates | 10/10 |
 | **Completed baseline** | **65/65** |
 
 Latest verified repository facts at the current candidate head:
 - Preserved `main` and `integration/rc5` baseline: `df70af4744467b41bbfa8054568a005202bfb8b2` (RC4; unchanged).
-- ChatGPT engineering branch head: `be2d392868ff88a2e6a900a3a42dfa10bb509a9c`.
-- Latest exact-head GitHub Actions run [#52002839517](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52002839517): completed successfully on that commit; both jobs passed.
-- Offline suite in the hosted job log: 156 tests, zero failures, zero errors and zero skips.
+- ChatGPT engineering branch head: `833aa4317ee247a6ef2fa310952c06f18f9be362`.
+- Latest exact-head GitHub Actions run [#52003518182](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52003518182): completed successfully on that exact code candidate; both jobs passed.
+- Offline suite in the hosted job log: 158 tests, zero failures, zero errors and zero skips.
 - Hosted PostgreSQL 17 graceful and forced-crash/WAL recovery passed; row integrity, online `pg_amcheck`, offline checksums and cleanup steps passed.
 - ChatGPT PR #2 is open, draft and unmerged, targeting `integration/rc5`. No review submissions or review comments are recorded yet.
 - Gemini branch head: `dbc6460293a5ac30688ad71f48342d5236ddf21a`; its current diff from RC4 contains the Gemini mandate document only. No Gemini implementation PR or independent review result is recorded yet.
