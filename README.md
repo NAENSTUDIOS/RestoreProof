@@ -77,7 +77,7 @@ The hosted test used the immutable image `postgres:17-bookworm@sha256:d37cf83f42
 ## Remaining human gates
 
 1. Repeat hosted-passed Terraform, Packer and static checks on the designated Windows workstation.
-2. Supply a real pinned AL2023 ARM64 source AMI ID for `ap-south-1`, and the matching pinned AWS CLI archive SHA-256 for an operator-side Packer validation. The CI Packer check is static and does not call EC2/SSM to discover or verify the AMI.
+2. Supply a real pinned AL2023 ARM64 source AMI ID for `ap-south-1` for operator-side Packer validation. The AWS CLI 2.44.5 SHA-256 and PostgreSQL 17 image digest are already pinned and checked by hosted CI. The CI Packer check is static and does not call EC2/SSM to discover or verify the AMI.
 3. Obtain independent signed Scorecard A reviews from all six specified roles; each must score above 9.2/10. Scorecard B remains separate and cannot be completed without a separately authorized live AWS drill.
 4. Do not deploy, build an AMI, call AWS control-plane APIs, or run a live EBS drill until explicit human authorization and Design Freeze approval.
 
@@ -86,5 +86,6 @@ The hosted test used the immutable image `postgres:17-bookworm@sha256:d37cf83f42
 - [`BUILD_REPORT.md`](BUILD_REPORT.md) — latest exact-head checks, gate status and safety boundary
 - [`docs/rc5-defect-ledger.md`](docs/rc5-defect-ledger.md) — RC4/RC5 findings, fixes and regression tests
 - [`docs/jan20-execution-playbook.md`](docs/jan20-execution-playbook.md) — connected workstation checks and gated operator runbook
+- [`docs/principal-review-board-scorecards.md`](docs/principal-review-board-scorecards.md) — independent six-role Scorecard A and Scorecard B template
 - [`docs/architecture.md`](docs/architecture.md), [`docs/threat-model.md`](docs/threat-model.md), [`docs/cost-model.md`](docs/cost-model.md)
 - [`docs/console-guide.md`](docs/console-guide.md), [`docs/runbook-teardown.md`](docs/runbook-teardown.md), and [`docs/adr/`](docs/adr/)
