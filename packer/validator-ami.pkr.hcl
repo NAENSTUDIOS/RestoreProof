@@ -197,7 +197,7 @@ manifest = {
     "aws_cli_version": _cmd(["aws", "--version"]),
     "python_version": platform.python_version(),
     "installed_packages": {
-        pkg: _cmd(["rpm", "-q", "--qf", "%%{VERSION}-%{RELEASE}", pkg])
+        pkg: _cmd(["rpm", "-q", "--qf", "%%{VERSION}-%%{RELEASE}", pkg])
         for pkg in ("docker", "python3", "nvme-cli", "amazon-ssm-agent")
     },
     "packer_version": "${var.packer_version}",
