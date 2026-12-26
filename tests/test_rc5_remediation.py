@@ -282,6 +282,15 @@ class RC5LeaseAndSSMContractTests(unittest.TestCase):
             with self.subTest(schema_value=bad), self.assertRaises(jsonschema.ValidationError):
                 jsonschema.validate({**base, "pg_crash_recovery_seconds": bad}, schema)
 
+    def test_packer_pins_current_aws_cli_v2_and_requires_exact_sha256(self) -> None:
+        template = (ROOT / "packer" / "validator-ami.pkr.hcl").read_text(encoding="utf-8")
+        version_block = template[template.index('variable "aws_cli_version"'):template.index('variable "aws_cli_zip_sha256"')]
+        digest_block = template[template.index('variable "aws_cli_zip_sha256"'):template.index('variable "git_commit"')]
+        self.assertIn('default     = "2.44.5"', version_block)
+        self.assertRegex(version_block, r"\\^2\\\\\\\\\\.[0-9]+\\\\\\\\\\.[0-9]+\\$")
+        self.assertNotIn("default", digest_block)
+        self.assertIn("^[0-9a-f]{64}$", digest_block)
+        self.assertIn("awscli.amazonaws.com/awscli-exe-linux-aarch64-", template)
     def test_packer_template_escapes_literal_rpm_queryformat_directives_and_pins_cli_version(self) -> None:
         template = (ROOT / "packer" / "validator-ami.pkr.hcl").read_text(encoding="utf-8")
         self.assertIn('required_version = ">= 1.16.3"', template)
