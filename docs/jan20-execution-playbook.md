@@ -1,104 +1,150 @@
-# RestoreProof — Connected Workstation & Gated AWS Execution Playbook (`v6.2-Hardening-RC5` candidate; RC4 preserved baseline)
+# RestoreProof — RC5 Workstation & Gated AWS Execution Playbook
 
-This playbook takes `RestoreProof-v6.2-Hardening-RC4.zip` from an offline-verified release candidate through **Connected Workstation Gates A–G**, **Design Freeze**, and (only after explicit authorization) the gated `ap-south-1` AWS drill. Target portfolio completion date: **January 30, 2027**.
+**Target completion:** January 30, 2027  
+**Region:** `ap-south-1` (Mumbai)  
+**Candidate:** `v6.2-Hardening-RC5` on `chatgpt/rc5-engineering`  
+**Safety:** ₹0 additional AWS spend during engineering. No AWS API operations, deploy, Terraform apply/destroy, Packer build or live EBS drill without explicit human approval.
 
-## Current gate status (December 26, 2026)
+## Current status — 27 December 2026
 
-- **Hosted Gate F — PASS:** GitHub Actions run `51981933263` passed the 141-test suite, structural and custom IaC audits, ShellCheck, Terraform format/validation across three roots, Checkov (219 passed, 0 failed, 27 documented skips), and TFLint 0.66.0 across all three roots.
-- **Connected workstation Gates A–E — OPEN:** Generate and commit strict Python/Terraform lockfiles; run local Terraform/Packer validation and linters; perform the Docker Compose PostgreSQL 17 graceful/crash-recovery drill with evidence.
-- **Gate G — NOT APPROVED:** No Design Freeze or AWS deployment authorization has been granted.
-- **Safety:** No AWS API calls, credentials, apply/destroy, Packer build, or live recovery drill were performed during hosted CI.
+- **Hosted Gate A — PASS:** `requirements.lock` and all three Terraform `.terraform.lock.hcl` files are committed. `python3 scripts/generate_lockfiles.py --strict` reports `all_present: true`, `all_valid: true`. Packer plugin is pinned using `required_plugins` and verified by `packer init`; Packer does not use `.packer.lock.hcl`.
+- **Hosted Gate B — PASS:** Terraform format, `init -backend=false` and validation pass in all three roots.
+- **Hosted Gate C — STATIC PASS:** Packer 1.16.3, Amazon plugin 1.3.3, `packer init`, `packer fmt -check`, and `packer validate` pass. The hosted check used a synthetic AMI ID and does not establish that a real AMI exists in `ap-south-1`; the real pinned source AMI ID remains an operator input. No build.
+- **Hosted Gate D — PASS:** Bash syntax and ShellCheck on all four `.sh` files; Checkov 219 passed / 0 failed / 27 documented skips; TFLint 0.66.0 across all three roots.
+- **Hosted Gate E — PASS (Ubuntu):** PostgreSQL 17 graceful and forced-crash/WAL recovery both passed with watermark 200/200, integrity `INTEGRITY_OK`, online `pg_amcheck`, row stream 1..200 and payload SHA-256 all verified, `pg_checksums` zero bad checksums, and containers/network/volumes removed.
+- **Hosted Gate F — PASS:** GitHub Actions run `51997126886`, exact source/workflow commit `80a06756ee9c4b0dafcd93dd02a2377b8c0a39bc`; 155 tests, 0 failures, 0 errors, 0 skipped.
+- **Gate G — NOT APPROVED:** No six-role independent signed reviews or Design Freeze approval exist. Scorecard A and Scorecard B remain separate.
+- **Windows workstation parity — NOT RUN HERE:** Hosted Linux evidence is not represented as execution on the user's PC. Follow Phase 1 below for workstation checks.
+- **Live AWS — NOT RUN:** No live EBS snapshot/restore, Nitro NVMe mapping, S3 Object Lock write/retention verification against AWS, or live teardown audit has been executed.
 
+## Phase 1 — designated Windows workstation checks (₹0; do not deploy)
 
-## Phase 1: Connected Workstation Validation (Gates A–E — ₹0, Zero AWS)
+Open PowerShell in the repository root and use the already committed locks:
 
-1. **Extract & Install Local Python Dependencies:**
-   ```powershell
-   Expand-Archive RestoreProof-v6.2-Hardening-RC4.zip -DestinationPath .
-   cd RestoreProof
-   py -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt pip-tools reportlab
-   ```
-2. **Gate A — Generate & Verify Supply-Chain Lockfiles:**
-   ```powershell
-   py scripts/generate_lockfiles.py --apply
-   py scripts/generate_lockfiles.py --strict
-   ```
-   Confirm exit `0` with `"all_present": true` and `"all_valid": true` (`requirements.lock` with `--hash=sha256:`, all 3 `.terraform.lock.hcl` files with AWS provider hashes, and the exact Amazon plugin `source` and `version` pin in `packer/validator-ami.pkr.hcl` (Packer plugin initialization is checked with `packer init`; no Terraform-style `.packer.lock.hcl` is used)).
-3. **Gates B–D — Real IaC, Packer & Shell Tooling Validation:**
-   ```powershell
-   for d in infra/bootstrap-oidc infra/evidence infra/cleanroom; do
-     (cd "$d" && terraform init -backend=false && terraform validate)
-   done
-   packer init packer/validator-ami.pkr.hcl
-   shellcheck scripts/restoreproof_validate.sh scripts/check_mounts.sh db/init/010_roles_and_schema.sh
-   tflint --recursive
-   checkov -d infra/
-   ```
-4. **Offline Suite Parity Check:**
-   ```powershell
-   py -m compileall -q app scripts lambdas tests
-   py scripts/structural_audit.py
-   py scripts/iac_policy_audit.py
-   py -m unittest discover -s tests -p "test_*.py" -v
-   ```
-   Confirm **29/29** ASL states reachable, **24/24** IaC policy checks passing, and **141/141** unit/regression tests passing.
-5. **Gate E — Local Docker Compose PostgreSQL 17 Crash-Recovery Harness:**
-   ```powershell
-   .\scripts\run_local_demo.ps1
-   ```
-   Confirm graceful and forced-crash recovery pass, `pg_checksums` exits `0`, and `docker compose --profile restore --profile tools down -v` cleans local volumes.
+### Gate A — verify supply-chain lockfiles
 
-## Phase 2: GitHub CI Verification (Gate F — ₹0, Zero AWS)
+```powershell
+py -m pip install --upgrade pip pip-tools
+py scripts/generate_lockfiles.py --strict
+```
 
-1. Push the repository with `requirements.lock`, all 3 `.terraform.lock.hcl` files, and the exact Amazon plugin `source` and `version` pin in `packer/validator-ami.pkr.hcl` to GitHub.
-2. Verify `.github/workflows/ci.yml` passes all automated gates: **141+ tests**, **24/24 Policy-as-Code**, **29/29 Structural ASL Graph**, **ShellCheck**, **Terraform Validate**, **Checkov**, and **TFLint**.
+Expected: exit `0`, `all_present: true`, `all_valid: true`. The files should already exist. Do not regenerate them unless strict validation finds a defect.
 
-## Phase 3: Gated AWS Drill (`ap-south-1` Mumbai — Only After Design Freeze Approval)
+### Gate B — Terraform validate, without remote state or AWS
 
-> **Authorization Gate:** Do NOT run Phase 3 until Connected Workstation Gates A–G pass and the six-role Principal Engineering Review Board approves Design Freeze.
+```powershell
+$roots = @(
+  "infra/bootstrap-oidc",
+  "infra/evidence",
+  "infra/cleanroom"
+)
+foreach ($root in $roots) {
+  terraform -chdir=$root init -backend=false -input=false
+  if ($LASTEXITCODE -ne 0) { throw "terraform init failed in $root" }
+  terraform -chdir=$root validate
+  if ($LASTEXITCODE -ne 0) { throw "terraform validate failed in $root" }
+}
+```
 
-1. **One-Time OIDC & Remote State Bootstrap (`infra/bootstrap-oidc/`):**
+### Gate C — Packer init/validate only
 
-   The bootstrap root creates the state bucket, so its first initialization and first apply use a local state file. This is the only one-time bootstrap exception; immediately migrate that state into the newly created S3 bucket and use the native S3 lockfile thereafter.
+First resolve and record a real AL2023 ARM64 AMI ID for `ap-south-1`, owner `137112412989`. AWS publishes `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64` as a regional latest-image parameter. Resolving it with AWS CLI is an AWS Systems Manager API read; do not perform that read until explicitly approved. Pin the returned AMI ID in the validation command rather than leaving a dynamic reference.
 
-   ```powershell
-   cd infra/bootstrap-oidc
-   terraform init -backend=false
-   terraform validate
-   terraform plan -var="github_repo=<your-github-user>/RestoreProof" -var="tf_state_bucket_name=<unique-state-bucket>"
-   # Only after explicit owner approval:
-   terraform apply -var="github_repo=<your-github-user>/RestoreProof" -var="tf_state_bucket_name=<unique-state-bucket>"
+Download the pinned AWS CLI installer for the version defined in `packer/validator-ami.pkr.hcl`, calculate its SHA-256, and pass the real value:
 
-   terraform init -migrate-state `
-     -backend-config="bucket=<unique-state-bucket>" `
-     -backend-config="key=restoreproof/bootstrap-oidc/terraform.tfstate" `
-     -backend-config="region=ap-south-1" `
-     -backend-config="encrypt=true" `
-     -backend-config="use_lockfile=true"
-   ```
+```powershell
+$awsCliVersion = "2.44.5"
+$zip = Join-Path $env:TEMP "awscli-exe-linux-aarch64-$awsCliVersion.zip"
+Invoke-WebRequest "https://awscli.amazonaws.com/awscli-exe-linux-aarch64-$awsCliVersion.zip" -OutFile $zip
+$awsCliSha256 = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($awsCliSha256 -notmatch '^[0-9a-f]{64}$') { throw "AWS CLI archive SHA-256 is invalid" }
 
-   For the evidence root and cleanroom root, initialize the existing S3 backend separately with keys `restoreproof/evidence/terraform.tfstate` and `restoreproof/cleanroom/terraform.tfstate`, respectively; set the same bucket, `ap-south-1`, `encrypt=true`, and `use_lockfile=true`. Preserve these state layers independently. Copy `tf_state_bucket`, `aws_terraform_plan_role_arn`, and `aws_terraform_apply_role_arn` into GitHub Repository Variables.
-2. **Create Two GitHub Environments:**
-   - `aws-ephemeral-plan` (read-only Plan role)
-   - `aws-ephemeral-drill` (**Required Reviewers: yourself**; gated Apply/Destroy role)
-3. **Build the Validator AMI with Pinned Source AMI, Owner, AWS CLI SHA-256 & PG17 Digest:**
-   ```powershell
-   docker buildx imagetools inspect postgres:17-bookworm --format "{{.Manifest.Digest}}"
-   packer init packer/validator-ami.pkr.hcl
-   packer build `
-     -var="source_ami_id=ami-<pinned-al2023-arm64>" `
-     -var="source_ami_owner=137112412989" `
-     -var="aws_cli_zip_sha256=<verified-64-hex>" `
-     -var="postgres_image=postgres:17-bookworm@sha256:<64-hex-digest>" `
-     packer/validator-ami.pkr.hcl
-   ```
-4. **Run the Gated Drill via `ephemeral-ops.yml` & Verify Zero-Orphan Teardown:**
-   - Trigger `plan` → review diff → trigger `apply` (approve in `aws-ephemeral-drill`) → execute Step Functions drill → download `restoreproof.evidence.v1` JSON from S3 Object Lock.
-   - Verify evidence and immediately destroy the ephemeral cleanroom stack, then confirm zero orphans:
-     ```powershell
-     py scripts/verify_evidence.py artifacts/live_run.json
-     py scripts/teardown_audit.py --live --include-untagged --region ap-south-1 --project RestoreProof
-     ```
-     Confirm exit code `0` (`"teardown_clean": true`).
+packer init packer/validator-ami.pkr.hcl
+packer fmt -check packer/validator-ami.pkr.hcl
+packer validate `
+  -var="source_ami_id=<pinned-ap-south-1-al2023-arm64-ami-id>" `
+  -var="source_ami_owner=137112412989" `
+  -var="aws_cli_version=$awsCliVersion" `
+  -var="aws_cli_zip_sha256=$awsCliSha256" `
+  -var="postgres_image=postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85" `
+  packer/validator-ami.pkr.hcl
+```
+
+Acceptance: Packer validation succeeds with the real region-specific AMI ID, official owner, actual downloaded AWS CLI ZIP digest, and the immutable PostgreSQL digest. **Do not run `packer build`.**
+
+### Gate D — Bash, ShellCheck, TFLint and Checkov
+
+```powershell
+Get-ChildItem -Recurse -Filter *.sh | ForEach-Object {
+  bash -n $_.FullName
+  if ($LASTEXITCODE -ne 0) { throw "bash -n failed: $($_.FullName)" }
+  shellcheck -S warning $_.FullName
+  if ($LASTEXITCODE -ne 0) { throw "ShellCheck failed: $($_.FullName)" }
+}
+tflint --chdir=infra/bootstrap-oidc
+if ($LASTEXITCODE -ne 0) { throw "TFLint bootstrap failed" }
+tflint --chdir=infra/evidence
+if ($LASTEXITCODE -ne 0) { throw "TFLint evidence failed" }
+tflint --chdir=infra/cleanroom
+if ($LASTEXITCODE -ne 0) { throw "TFLint cleanroom failed" }
+checkov -d infra/ --framework terraform --compact --quiet --soft-fail-on LOW
+if ($LASTEXITCODE -ne 0) { throw "Checkov failed" }
+```
+
+### Gate E — Windows Docker Desktop PostgreSQL 17 recovery harness
+
+Use Linux containers in Docker Desktop. This duplicates the already-green hosted Ubuntu integration on the designated Windows workstation:
+
+```powershell
+py scripts/preflight.py
+docker compose up -d --build --wait db api
+docker compose exec -T db bash /usr/local/bin/check_restoreproof_mounts.sh
+py scripts/run_scenario.py graceful
+py scripts/run_scenario.py crash --crash-after-seconds 3
+py scripts/pg_checksums.py restored-db
+docker compose --profile restore --profile tools down -v --remove-orphans
+```
+
+Acceptance for both scenarios: `INTEGRITY_OK`, expected/recovered watermark equal, `pg_amcheck_status=PASS`, `contiguous_rows_verified=true`, `payload_hashes_verified=true`, `payload_hash_mismatch_count=0`; offline checksum output `Bad checksums: 0`; cleanup removes local containers, network and volumes.
+
+### Gate F — GitHub CI
+
+Push the feature branch and verify the exact latest commit has both jobs green: `offline-verification` and `PostgreSQL 17 Graceful + Forced-Crash Recovery (Zero AWS)`. Keep PR #2 draft and unmerged until the owner explicitly decides otherwise.
+
+## Phase 2 — six-role Principal Engineering Review Board (Gate G)
+
+Do not invent or average scores. Obtain six independent written assessments of **Scorecard A — Design & Implementation Readiness**. Each role must score strictly above 9.2/10:
+
+1. Senior AWS Cloud Engineer
+2. Senior Solutions Architect
+3. Senior DevOps Engineer
+4. Senior SRE
+5. Chief Cloud Security Lead
+6. Technical Hiring Manager
+
+Scorecard B — Live AWS Operational Readiness must be recorded separately and cannot be passed using local Docker recovery or static IaC checks. It needs the single authorized live drill, its evidence and teardown proof. Design Freeze requires every Scorecard A reviewer above 9.2 and Gates A–F genuinely passed; Board approval and owner approval must be recorded.
+
+## Phase 3 — gated AWS execution runbook (human approval only)
+
+> **Do not start this phase now.** It requires Design Freeze plus explicit owner authorization for AWS API calls and spend. No command below has been executed by this engineering agent.
+
+1. Bootstrap GitHub OIDC and the dedicated S3 state bucket in `ap-south-1`; use local state for the one-time bootstrap root, then migrate to S3 with `use_lockfile=true`. Preserve separate state keys for bootstrap, evidence and cleanroom.
+2. Create the `aws-ephemeral-plan` and `aws-ephemeral-drill` GitHub environments. Use separate read-only Plan and approval-gated Apply IAM roles. Require owner approval for the drill environment.
+3. Create the S3 Object Lock evidence vault with governance retention and VPCE-only write access. Verify bucket versioning, Object Lock configuration and retention policy.
+4. Build the AL2023 ARM64 validator AMI with the pinned source AMI ID/owner, AWS CLI version/ZIP SHA-256, PostgreSQL immutable digest and committed Git SHA. Do this only after a bounded cost estimate and explicit approval.
+5. Run exactly one Step Functions Standard cleanroom drill. Capture snapshot IDs, restore assertions, independent timings, S3 object VersionId, canonical digest and future Object Lock retention.
+6. Verify the evidence JSON and detached signature; export the PDF audit dossier.
+7. Immediately destroy only the ephemeral cleanroom Terraform stack. Preserve the OIDC/evidence vault state.
+8. Run `py scripts/teardown_audit.py --live --include-untagged --region ap-south-1 --project RestoreProof`. Accept a zero-orphan claim only if every resource class was successfully inventoried and `teardown_clean: true`.
+9. Retain the signed evidence dossier, teardown output and cost report; then close the operational review.
+
+### Cost controls
+
+- Keep the drill single-run and time-bounded; no always-on NAT Gateway, EKS, OpenSearch, RDS or ARC.
+- Use the private VPC with no NAT/IGW; allow only required SSM interface endpoints and the S3 Gateway endpoint.
+- Confirm budgets, resource retention exceptions, EBS/snapshot volume counts, S3 object retention and AMI teardown behavior before approval.
+- Destroy ephemeral resources immediately after evidence verification; do not destroy the long-lived evidence vault or its state.
+
+## Current safety state
+
+At the last exact-head green run, no AWS credentials/APIs, Terraform apply/destroy, Packer build, live EBS snapshot/restore or AWS spend were used. Design Freeze and live operational readiness remain not approved.
