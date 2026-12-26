@@ -288,7 +288,9 @@ class RC5LeaseAndSSMContractTests(unittest.TestCase):
         self.assertIn('default     = "1.16.3"', template)
         self.assertIn("%%{VERSION}", template)
         self.assertIn("%%{RELEASE}", template)
-        self.assertNotIn("%{VERSION}", template.replace("%%{VERSION}", "")).replace("%{RELEASE}", template.replace("%%{RELEASE}", ""))
+        escaped = template.replace("%%{VERSION}", "").replace("%%{RELEASE}", "")
+        self.assertNotIn("%{VERSION}", escaped)
+        self.assertNotIn("%{RELEASE}", escaped)
 
     def test_lockfile_checker_rejects_selected_provider_version_outside_constraint(self) -> None:
         with tempfile.TemporaryDirectory() as td:
