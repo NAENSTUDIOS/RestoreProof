@@ -1107,7 +1107,10 @@
             physical_pg_checksums: c.pg_checksums_exit_code === 0
               && c.pg_checksums_bad_checksums === 0 ? "PASSED" : "FAILED"
           };
-          if (JSON.stringify(data.integrity_layers) !== JSON.stringify(expectedLayers)) {
+          const layers = data.integrity_layers || {};
+          if (layers.semantic !== expectedLayers.semantic
+              || layers.structural_pg_amcheck !== expectedLayers.structural_pg_amcheck
+              || layers.physical_pg_checksums !== expectedLayers.physical_pg_checksums) {
             errors.push("$.integrity_layers: does not match embedded check results");
           }
         }
