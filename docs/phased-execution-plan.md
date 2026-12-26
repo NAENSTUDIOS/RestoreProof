@@ -200,7 +200,7 @@ A phase marked `BLOCKED` or `FAIL` does not earn its points and does not authori
 ## 5. Current execution position
 
 - Phase 0 / baseline: **COMPLETE** — 65/65 points evidenced by the current exact-head hosted run and committed design/source evidence.
-- Phase 1 / Windows workstation parity: **NOT STARTED — owner workstation evidence required**; hosted Linux CI is not a substitute.
+- Phase 1 / Windows workstation parity: **IN PROGRESS — phase opened 27 December 2026; owner workstation evidence is pending**. Hosted Linux CI is a prerequisite, not a substitute.
 - Phase 2 / regional AMI identity: **BLOCKED — explicit approval for AWS API reads required**.
 - Parallel Gemini review: **NOT STARTED — the Gemini branch currently contains its mandate only; no independent source review or implementation PR is present**.
 - Phase 3 / Scorecard A and Design Freeze: **PENDING — depends on Phases 1–2**.
