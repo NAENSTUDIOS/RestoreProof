@@ -187,6 +187,15 @@ class TestV62HardeningSuite(unittest.TestCase):
         self.assertEqual(create_calls, 1)
 
     # V62-05: PGDATA mount is incorrect (same filesystem as PGWAL) -> fails BEFORE database startup
+    def test_mount_checker_local_docker_mode_is_opt_in_and_does_not_weaken_live_device_check(self) -> None:
+        script = (ROOT / "scripts" / "check_mounts.sh").read_text(encoding="utf-8")
+        compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+        self.assertIn('local_docker_mode="${RESTOREPROOF_LOCAL_DOCKER_MODE:-0}"', script)
+        self.assertIn('if [[ "$local_docker_mode" == "1" ]]; then', script)
+        self.assertIn('[[ "$data_dev" != "$wal_dev" ]] || fail', script)
+        self.assertIn("mount_identity", script)
+        self.assertIn('RESTOREPROOF_LOCAL_DOCKER_MODE: "1"', compose)
+        self.assertIn('"distinct_filesystems":%s', script)
     def test_v62_05_pgdata_mount_incorrect_fails_before_pg_start(self) -> None:
         script_txt = (REPO_ROOT / "scripts" / "restoreproof_validate.sh").read_text(encoding="utf-8")
         self.assertLess(
