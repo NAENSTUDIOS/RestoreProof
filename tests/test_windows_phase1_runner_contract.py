@@ -45,6 +45,13 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         self.assertLess(executable_assignment, venv_creation)
         self.assertLess(venv_creation, venv_python_use)
 
+    def test_checkov_uses_separate_venv_and_does_not_mutate_project_test_environment(self) -> None:
+        self.assertIn('$script:CheckovExe = Join-Path $checkovVenvPath "Scripts/checkov.exe"', self.source)
+        self.assertIn('Install CI-pinned Checkov into isolated .tools/checkov-venv', self.source)
+        self.assertIn('-Executable $script:CheckovExe -Arguments @("--version")', self.source)
+        self.assertIn('-Executable $script:CheckovExe -Arguments @(', self.source)
+        self.assertNotIn('"checkov==3.2.389"', self.source.split('Install project runtime and bounded development dependencies into .venv')[1].split('$toolsRoot =')[0])
+
     def test_terraform_init_is_backend_free_and_versions_match_ci(self) -> None:
         self.assertIn('"init", "-backend=false", "-input=false", "-lockfile=readonly"', self.source)
         self.assertIn("Terraform v1\\.10\\.5", self.source)

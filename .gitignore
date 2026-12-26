@@ -5,6 +5,8 @@ __pycache__/
 *.py[cod]
 artifacts/*
 !artifacts/.gitkeep
+# Local, isolated validation tools
+.tools/
 # Terraform provider cache and local state files from backend-free validation
 .terraform/
 *.tfstate

@@ -21,6 +21,7 @@ $script:FailureMessage = $null
 $script:Failed = $false
 $script:ComposeContextReady = $false
 $script:TranscriptStarted = $false
+$script:CheckovExe = $null
 $script:ScenarioArtifactNames = $null
 $script:ScenarioArtifactBackups = @()
 $script:ScenarioArtifactInitiallyAbsent = @()
@@ -143,7 +144,7 @@ try {
     Write-Host "Per-run evidence directory: $artifactDir"
     Write-Host "Safety: no AWS CLI command, AWS SDK call, Terraform apply/destroy, Packer build or AWS deployment is performed."
     Write-Host "The AWS CLI ZIP step below downloads and hashes the official installer archive only."
-    Write-Host "Python runtime/development dependencies and Checkov are installed into the ignored .venv directory; no system Python packages are changed."
+    Write-Host "Python runtime/development dependencies use the ignored .venv; Checkov uses a separate ignored .tools/checkov-venv so it cannot alter test dependencies."
 
     Invoke-Gate -Name "Repository identity and clean-worktree preflight" -Action {
         $top = (& git rev-parse --show-toplevel 2>&1 | Out-String).Trim()
@@ -204,12 +205,20 @@ try {
         Invoke-Native -Label "Install project runtime and bounded development dependencies into .venv" -Executable $script:PythonExe -Arguments @(
             "-m", "pip", "install", "--disable-pip-version-check", "-r", "requirements.txt", "-r", "requirements-dev.txt"
         )
-        Invoke-Native -Label "Install CI-pinned Checkov into .venv" -Executable $script:PythonExe -Arguments @(
+        $toolsRoot = Join-Path $repoRoot ".tools"
+        $checkovVenvPath = Join-Path $toolsRoot "checkov-venv"
+        $checkovPython = Join-Path $checkovVenvPath "Scripts/python.exe"
+        $script:CheckovExe = Join-Path $checkovVenvPath "Scripts/checkov.exe"
+        New-Item -ItemType Directory -Path $toolsRoot -Force | Out-Null
+        if (-not (Test-Path -LiteralPath $checkovPython -PathType Leaf)) {
+            if (Test-Path -LiteralPath $checkovVenvPath) {
+                throw "The isolated .tools/checkov-venv directory exists but is incomplete. Preserve it and resolve it before retrying; this script will not delete it."
+            }
+            Invoke-Native -Label "Create isolated Checkov tool environment" -Executable "py" -Arguments @("-3.12", "-m", "venv", $checkovVenvPath)
+        }
+        Invoke-Native -Label "Install CI-pinned Checkov into isolated .tools/checkov-venv" -Executable $checkovPython -Arguments @(
             "-m", "pip", "install", "--disable-pip-version-check", "checkov==3.2.389"
         )
-        if ($null -eq (Get-Command "checkov" -ErrorAction SilentlyContinue)) {
-            throw "Checkov executable was not exposed by the repository .venv Scripts directory."
-        }
 
         $tf = Invoke-NativeCaptured -Label "Terraform version" -Executable "terraform" -Arguments @("version")
         if ($tf.Output -notmatch "Terraform v1\.10\.5") { throw "Terraform 1.10.5 is required to match hosted CI." }
@@ -233,7 +242,7 @@ try {
         if ($tl.Output -notmatch "0\.66\.0") { throw "TFLint 0.66.0 is required to match hosted CI." }
         $script:ToolVersions.tflint = (($tl.Output -split "\r?\n")[0]).Trim()
 
-        $ck = Invoke-NativeCaptured -Label "Checkov version" -Executable "checkov" -Arguments @("--version")
+        $ck = Invoke-NativeCaptured -Label "Checkov version" -Executable $script:CheckovExe -Arguments @("--version")
         if ($ck.Output -notmatch "3\.2\.389") { throw "Checkov 3.2.389 is required to match hosted CI." }
         $script:ToolVersions.checkov = $ck.Output.Trim()
 
@@ -325,7 +334,7 @@ try {
         foreach ($root in @("infra/bootstrap-oidc", "infra/evidence", "infra/cleanroom")) {
             Invoke-Native -Label ("TFLint: " + $root) -Executable "tflint" -Arguments @("--chdir=" + $root)
         }
-        Invoke-Native -Label "Checkov Terraform security scan" -Executable "checkov" -Arguments @(
+        Invoke-Native -Label "Checkov Terraform security scan" -Executable $script:CheckovExe -Arguments @(
             "-d", "infra/", "--framework", "terraform", "--compact", "--quiet", "--soft-fail-on", "LOW"
         )
     }
