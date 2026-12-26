@@ -112,7 +112,7 @@ def restore_and_verify(run_id: str, expected_ack: int, mode: str) -> dict:
         raise RuntimeError(f"Unexpected source cluster state before recovery: {cluster_state_record}")
     compose("--profile", "restore", "up", "-d", "--wait", "restored-db", "restored-api")
     wait_health("restored-api")
-    compose("--profile", "restore", "exec", "-T", "restored-db", "/usr/local/bin/check_restoreproof_mounts.sh")
+    compose("--profile", "restore", "exec", "-T", "restored-db", "bash", "/usr/local/bin/check_restoreproof_mounts.sh")
     result = api_request("restored-api", f"/v1/runs/{run_id}/verify")
     if result["integrity"] != "INTEGRITY_OK":
         raise RuntimeError(f"Recovered database failed integrity: {result}")
@@ -200,7 +200,7 @@ def main() -> int:
 
     compose("up", "-d", "--build", "--wait", "db", "api")
     wait_health("api")
-    compose("exec", "-T", "db", "/usr/local/bin/check_restoreproof_mounts.sh")
+    compose("exec", "-T", "db", "bash", "/usr/local/bin/check_restoreproof_mounts.sh")
     run_id = str(uuid.uuid4())
     baseline = append_batch("api", run_id, args.seed, args.baseline_count)
     expected_ack = int(baseline["highest_contiguous_sequence"])
