@@ -33,7 +33,7 @@ def main() -> int:
 
     state_command = (
         "LC_ALL=C pg_controldata /pgdata-volume/cluster | "
-        "awk -F: '/Database cluster state/ {gsub(/^[ \t]+/, "", $2); print $2}'"
+        "sed -n 's/^Database cluster state:[[:space:]]*//p'"
     )
     state = run(
         [
