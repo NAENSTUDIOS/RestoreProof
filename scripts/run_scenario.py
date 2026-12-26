@@ -115,6 +115,10 @@ def restore_and_verify(run_id: str, api_port: int, expected_ack: int, mode: str)
     row_summary = json.loads(row_check.stdout or "{}")
     if row_summary.get("contiguous_rows_verified") is not True or row_summary.get("payload_hashes_verified") is not True:
         raise RuntimeError(f"Standalone recovered row-stream verification failed: {row_summary}")
+
+    # Leave the restored cluster cleanly shut down so pg_checksums.py can
+    # perform its required offline check after the scenario runner returns.
+    compose("--profile", "restore", "stop", "-t", "30", "restored-api", "restored-db")
     evidence = {
         "scenario": mode,
         "run_id": run_id,
