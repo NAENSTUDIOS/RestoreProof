@@ -276,7 +276,7 @@ class TestV61Regressions(unittest.TestCase):
 
     def test_volume_copier_uses_versioned_pg_controldata_and_compose_escaped_shell_vars(self) -> None:
         compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
-        copier = compose[compose.index("  volume-copier:"):compose.index("\\nvolumes:")]
+        copier = compose[compose.index("  volume-copier:"):compose.index("\nvolumes:")]
         self.assertIn("/usr/lib/postgresql/17/bin/pg_controldata", copier)
         for name in ("EXPECTED_CLUSTER_STATE", "cluster_state", "data_uid_gid", "wal_uid_gid"):
             self.assertIn("$" + name, copier)
