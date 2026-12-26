@@ -21,20 +21,21 @@
 | RC5-012 | Critical | `lambdas/orphan_reaper.py`, `tests/test_v62_hardening.py`, `tests/test_aws_control_plane.py` | Removed `reaper_eligible` bypass; resource deletion requires both expired lease and conclusive terminal Step Functions status; malformed input, missing ARN, pagination gaps and API errors fail closed. | `test_rc2_durable_lease_requires_expiry_and_terminal_sfn_even_when_reaper_eligible`; missing-ARN and SFN failure tests |
 | RC5-013 | High | `infra/bootstrap-oidc/main.tf`, `scripts/iac_policy_audit.py`, `docs/jan20-execution-playbook.md` | Bootstrap root lacked S3 backend; added `backend "s3" {}` and documented local bootstrap followed by state migration with `use_lockfile=true`. | `test_rp6_01_and_rp6_09_bootstrap_iam_split_and_non_wildcard_oidc_sub`; policy POL-13 |
 | RC5-014 | High | `scripts/teardown_audit.py`, `tests/test_aws_control_plane.py` | Teardown inventory expanded to VPC/subnet/routes/IGW/SG/NACL, EventBridge targets, IAM roles/policies/profiles/OIDC providers, Budgets and S3, with token pagination and fail-closed truncated-page checks. | `test_teardown_inventory_covers_vpc_iam_budgets_s3_and_eventbridge_targets`; pagination/cycle/fail-closed tests |
-| RC5-015 | High | `packer/validator-ami.pkr.hcl`, `tests/test_rc5_remediation.py` | Shell runtime references `${AWS_CLI_OUT}` and `${SSM_VER}` were interpreted as HCL interpolation; escaped with `$${...}` so Bash receives the variable references. | `test_packer_shell_runtime_variables_are_escaped_from_hcl_interpolation`; hosted Packer 1.16.3 validate |
+| RC5-015 | High | `packer/validator-ami.pkr.hcl`, `tests/test_rc5_remediation.py` | Shell runtime references `${AWS_CLI_OUT}` and `${SSM_VER}` were interpreted as HCL interpolation; escaped with `${...}` so Bash receives the variable references. | `test_packer_shell_runtime_variables_are_escaped_from_hcl_interpolation`; hosted Packer 1.16.3 validate |
+| RC5-016 | High | `packer/validator-ami.pkr.hcl`, `scripts/generate_lockfiles.py`, `.env.example`, `.github/workflows/ci.yml`, tests | Pinned AWS CLI 2.44.5 ARM64 ZIP SHA-256 (`6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b`) and immutable PostgreSQL 17 digest in Packer defaults. Strict validation rejects missing/mutable pins; CI downloads the official ZIP and compares its computed digest to the committed pin. `.env.example` uses the identical PG17 digest. | `test_packer_pins_current_aws_cli_v2_and_requires_exact_sha256`; `test_lockfile_checker_rejects_mutable_or_missing_packer_artifact_pins`; exact-head Packer CI |
 
 ## Current verified release evidence
 
-- Exact-head GitHub Actions run: `51997126886` — **success**.
-- Exact head: `80a06756ee9c4b0dafcd93dd02a2377b8c0a39bc`.
-- Offline unit/regression suite: **155 tests**, 0 failures, 0 errors, 0 skips.
+- Exact-head GitHub Actions run: `51998580813` — **success**.
+- Exact head: `d6c1f98596e7ff3175ea08c5f138e61bb5ed8bc7`.
+- Offline unit/regression suite: **156 tests**, 0 failures, 0 errors, 0 skips.
 - Structural audit: **29/29** ASL states reachable; 2 workflows parsed.
 - Custom IaC policy audit: **24/24** policies pass.
 - Checkov: **219 passed, 0 failed, 27 documented skips**.
 - TFLint: v0.66.0; all three Terraform roots pass.
 - `bash -n` and ShellCheck: pass for all 4 repository `.sh` files.
-- Strict lockfile audit: `all_present: true`, `all_valid: true`; `requirements.lock` and all 3 `.terraform.lock.hcl` files committed. Packer correctly uses pinned `required_plugins` + `packer init`, not a Terraform-style `.packer.lock.hcl`.
-- Packer 1.16.3: plugin init, `packer fmt -check`, and static `packer validate` pass. The CI validation used a format-valid synthetic AMI ID; it did not query AWS or build an AMI.
+- Strict lockfile audit: `all_present: true`, `all_valid: true`; `requirements.lock`, all 3 `.terraform.lock.hcl` files, pinned Packer CLI SHA and immutable PG17 digest committed. Packer correctly uses pinned `required_plugins` + `packer init`, not a Terraform-style `.packer.lock.hcl`.
+- Packer 1.16.3: plugin init, `packer fmt -check`, and static `packer validate` pass. CI downloaded the official AWS CLI v2.44.5 ARM64 ZIP and verified SHA-256 `6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b` matches the Packer default; the immutable PG17 image default matches the hosted integration digest. The CI validation used a format-valid synthetic AMI ID; it did not query AWS or build an AMI.
 - Terraform: fmt and `init -backend=false` + validate pass for all 3 roots.
 - Stage 2 valid/invalid/tampered synthetic fixtures pass their verifier expectations; tampered forged-PASS fixture exits 3.
 - Hosted PostgreSQL 17 integration: graceful and forced-crash recovery pass; both return watermark 200/200, `INTEGRITY_OK`, `pg_amcheck_status=PASS`, contiguous rows true, SHA-256 row hashes true, zero mismatches; `pg_checksums` reports 0 bad checksums and the cleanup step removes containers, networks and volumes.
