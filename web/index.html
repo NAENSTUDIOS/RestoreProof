@@ -550,7 +550,7 @@
           <div class="panel">
             <div class="panel-head"><div><h2>Step 2 · Start the source workload</h2><p>This creates local Docker containers and volumes on your computer.</p></div><span class="tag">LOCAL CONTAINERS</span></div>
             <div class="command-block"><div class="command-head"><span>PowerShell</span><button class="btn small copy-command">Copy command</button></div><code>docker compose up -d --build --wait db api</code></div>
-            <div class="command-block"><div class="command-head"><span>Verify mount contract</span><button class="btn small copy-command">Copy command</button></div><code>docker compose exec -T db /usr/local/bin/check_restoreproof_mounts.sh</code></div>
+            <div class="command-block"><div class="command-head"><span>Verify mount contract</span><button class="btn small copy-command">Copy command</button></div><code>docker compose exec -T db bash /usr/local/bin/check_restoreproof_mounts.sh</code></div>
             <p class="mode-note">Expected: PostgreSQL is healthy, the API is healthy, and the separate PGDATA/PGWAL directories, owner, permissions and WAL symlink satisfy the contract.</p>
           </div>
           <div class="panel">
