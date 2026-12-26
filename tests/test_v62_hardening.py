@@ -320,7 +320,7 @@ class TestV62HardeningSuite(unittest.TestCase):
             def get_object(self, Bucket: str, Key: str, **_kwargs: Any) -> dict[str, Any]:
                 if Key not in stored:
                     raise KeyError("NoSuchKey")
-                return {"Body": io.BytesIO(stored[Key]), "VersionId": "ver-001"}
+                return {"Body": io.BytesIO(stored[Key]), "VersionId": "ver-001", "ETag": '"fake-etag"'}
 
             def put_object(self, Bucket: str, Key: str, Body: bytes, **kwargs: Any) -> dict[str, Any]:
                 nonlocal put_calls
@@ -788,7 +788,7 @@ class TestV62RC2ChatGPTAmendments(unittest.TestCase):
             def get_object(self, Bucket: str, Key: str, **_kwargs: Any) -> dict[str, Any]:
                 if Key not in stored:
                     raise KeyError("NoSuchKey")
-                return {"Body": io.BytesIO(stored[Key]), "VersionId": "ver-timeout-1"}
+                return {"Body": io.BytesIO(stored[Key]), "VersionId": "ver-timeout-1", "ETag": '"fake-etag"'}
 
             def put_object(self, Bucket: str, Key: str, Body: bytes, **kwargs: Any) -> dict[str, Any]:
                 nonlocal put_attempts
@@ -835,7 +835,7 @@ class TestV62RC2ChatGPTAmendments(unittest.TestCase):
             def get_object(self, Bucket: str, Key: str, **_kwargs: Any) -> dict[str, Any]:
                 if Key not in stored:
                     raise KeyError("NoSuchKey")
-                return {"Body": io.BytesIO(stored[Key]), "VersionId": "ver-match-1"}
+                return {"Body": io.BytesIO(stored[Key]), "VersionId": "ver-match-1", "ETag": '"fake-etag"'}
 
             def put_object(self, Bucket: str, Key: str, Body: bytes, **kwargs: Any) -> dict[str, Any]:
                 nonlocal put_calls
@@ -1067,7 +1067,7 @@ class TestV62RC3ProductionIntegration(unittest.TestCase):
             def get_object(self, Bucket: str, Key: str) -> dict[str, Any]:
                 if Key not in s3_store:
                     raise KeyError("NoSuchKey")
-                return {"Body": io.BytesIO(s3_store[Key])}
+                return {"Body": io.BytesIO(s3_store[Key]), "ETag": '"fake-etag"'}
 
             def put_object(self, Bucket: str, Key: str, Body: bytes, **kwargs: Any) -> dict[str, Any]:
                 if kwargs.get("IfNoneMatch") == "*" and Key in s3_store:
