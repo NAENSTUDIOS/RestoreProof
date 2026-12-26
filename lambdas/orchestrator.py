@@ -1,4 +1,4 @@
-"""RestoreProof AWS Cleanroom Orchestrator Lambda (v6.2-Hardening-RC4).
+"""RestoreProof AWS Cleanroom Orchestrator Lambda (v6.2-Hardening-RC5 candidate).
 
 Fully asynchronous Step Functions control plane:
 - Zero blocking EC2/EBS waiters inside Lambda
@@ -1508,7 +1508,7 @@ def dispatch_action(
             evidence_provenance=val["evidence_provenance"],
             orphan_aws_resources=remaining,
         )
-        # v6.2-Hardening-RC4: Independent phase timings (RC2-06 / RP-RC3-005) — NEVER substitute rto_seconds when validation timings are missing
+        # v6.2-Hardening-RC5: Independent phase timings (RC2-06 / RP-RC3-005) — NEVER substitute rto_seconds when validation timings are missing
         pg_rec_sec = val.get("pg_crash_recovery_seconds")
         val_scan_sec = val.get("validation_scan_seconds")
         cleanup_sec = cv.get("cleanup_duration_seconds")
