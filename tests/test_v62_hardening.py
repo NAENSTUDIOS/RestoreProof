@@ -1186,6 +1186,46 @@ class TestV62RC3ProductionIntegration(unittest.TestCase):
         )
         self.assertFalse(eligible, f"Mismatched lease key must not authorize deletion: {reason}")
 
+    def test_rc3_11_reaper_rejects_unsupported_lease_schema(self) -> None:
+        now = datetime.now(timezone.utc)
+        old = now - timedelta(hours=5)
+        lease = orphan_reaper.build_run_lease_record(
+            "run-schema",
+            "TERMINAL_FAILURE",
+            execution_arn="arn:aws:states:ap-south-1:123456789012:execution:restoreproof:run-schema",
+            lease_ttl_seconds=60,
+            now_utc=old,
+        )
+        lease["schema_version"] = "restoreproof.run_lease.v0"
+        lease_bytes = json.dumps(lease).encode("utf-8")
+
+        class UnsupportedSchemaS3:
+            def list_objects_v2(self, **_kwargs: Any) -> dict[str, Any]:
+                return {"IsTruncated": False, "Contents": [{"Key": "leases/run-schema.json"}]}
+
+            def get_object(self, Bucket: str, Key: str) -> dict[str, Any]:
+                return {"Body": io.BytesIO(lease_bytes)}
+
+        leases = orphan_reaper.discover_run_leases(UnsupportedSchemaS3(), "rp-evidence")
+        self.assertEqual(leases["run-schema"]["state"], "OWNERSHIP_UNKNOWN")
+        eligible, reason = orphan_reaper.is_reapable_candidate(
+            {
+                "id": "i-run-schema",
+                "resource_type": "cleanroom_validator_instance",
+                "tags": {
+                    "Project": "RestoreProof",
+                    "OwnerLayer": "RestoreProofWorkflow",
+                    "RunId": "run-schema",
+                },
+                "age_minutes": 999.0,
+            },
+            stale_threshold_minutes=60.0,
+            run_leases=leases,
+            now_utc=now,
+            verified_non_running_execution_arns={"arn:aws:states:ap-south-1:123456789012:execution:restoreproof:run-schema"},
+        )
+        self.assertFalse(eligible, f"Unsupported lease schema must remain protected: {reason}")
+
     # RC2-02: Production dispatch_action("create_snapshots") uses durable S3 journal and prevents duplicates across timeout
     def test_rc3_02_production_dispatch_create_snapshots_uses_durable_s3_journal_across_timeout(self) -> None:
         s3_store: dict[str, bytes] = {}

@@ -71,6 +71,7 @@ LEASE_STATES = {
     "TERMINAL_FAILURE",
     "OWNERSHIP_UNKNOWN",
 }
+LEASE_SCHEMA_VERSION = "restoreproof.run_lease.v1"
 REAPER_ELIGIBLE_LEASE_STATES = {"CLEANUP_VERIFIED", "TERMINAL_SUCCESS", "TERMINAL_FAILURE"}
 TERMINAL_SFN_STATUSES = {"SUCCEEDED", "FAILED", "TIMED_OUT", "ABORTED"}
 
@@ -159,7 +160,7 @@ def build_run_lease_record(
     expires = now + timedelta(seconds=lease_ttl_seconds)
     reaper_eligible = state in REAPER_ELIGIBLE_LEASE_STATES
     return {
-        "schema_version": "restoreproof.run_lease.v1",
+        "schema_version": LEASE_SCHEMA_VERSION,
         "run_id": run_id,
         "state": state,
         "execution_arn": execution_arn,
@@ -193,12 +194,31 @@ def write_run_lease(
 
 
 def discover_run_leases(s3_client: Any | None, bucket: str | None) -> dict[str, dict[str, Any]]:
-    """Load durable run ownership leases from S3 `leases/`. Fail-closed on missing config, truncation, or errors."""
+    """Load durable S3 run leases and bind every record to its exact object-key identity.
+
+    A key/payload mismatch, duplicate run ID, unsupported schema, or unreadable record makes
+    the affected run ownership unknown. It must never grant the reaper deletion authority.
+    """
     if not s3_client or not bucket:
         raise ReaperOwnershipUncertaintyError(
             "Trusted LEASE_BUCKET or S3 client is missing; refusing destructive sweep without durable lease registry."
         )
     leases: dict[str, dict[str, Any]] = {}
+    seen_run_ids: set[str] = set()
+    ownership_unknown_ids: set[str] = set()
+
+    def mark_ownership_unknown(run_id: str, reason: str) -> None:
+        if not run_id:
+            return
+        ownership_unknown_ids.add(run_id)
+        leases[run_id] = {
+            "run_id": run_id,
+            "schema_version": LEASE_SCHEMA_VERSION,
+            "state": "OWNERSHIP_UNKNOWN",
+            "reaper_eligible": False,
+            "error": reason,
+        }
+
     if hasattr(s3_client, "get_paginator"):
         pages = list(s3_client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix="leases/"))
     else:
@@ -215,25 +235,65 @@ def discover_run_leases(s3_client: Any | None, bucket: str | None) -> dict[str, 
             if not key.endswith(".json"):
                 continue
             fallback_run_id = key.rsplit("/", 1)[-1].removesuffix(".json")
+            parsed: Any = None
             try:
+                if not fallback_run_id or key != f"leases/{fallback_run_id}.json":
+                    raise ValueError(f"Malformed run lease object key: {key!r}")
+
                 resp = s3_client.get_object(Bucket=bucket, Key=key)
                 raw = resp["Body"].read() if hasattr(resp["Body"], "read") else bytes(resp["Body"])
                 parsed = _strict_json_loads(raw.decode("utf-8"))
-                if not isinstance(parsed, dict) or parsed.get("state") not in LEASE_STATES:
-                    raise ValueError(f"Malformed lease record at {key}")
-                rid = str(parsed.get("run_id") or fallback_run_id)
+                if not isinstance(parsed, dict):
+                    raise ValueError(f"Malformed lease record at {key}: expected a JSON object")
+                if parsed.get("schema_version") != LEASE_SCHEMA_VERSION:
+                    raise ValueError(
+                        f"Unsupported lease schema at {key}: {parsed.get('schema_version')!r}; "
+                        f"expected {LEASE_SCHEMA_VERSION!r}"
+                    )
+
+                rid = parsed.get("run_id")
+                if not isinstance(rid, str) or not rid or rid != rid.strip():
+                    raise ValueError(f"Malformed lease run_id at {key}: expected a non-empty canonical string")
+                if rid != fallback_run_id:
+                    reason = (
+                        f"Lease identity mismatch: object key identifies run_id={fallback_run_id!r}, "
+                        f"record identifies run_id={rid!r}"
+                    )
+                    _log_json("lease_key_payload_run_id_mismatch_fail_closed", key=key, run_id=rid)
+                    mark_ownership_unknown(fallback_run_id, reason)
+                    mark_ownership_unknown(rid, reason)
+                    continue
+                if parsed.get("state") not in LEASE_STATES:
+                    raise ValueError(f"Malformed lease state at {key}: {parsed.get('state')!r}")
+
+                # Once any record makes an ID ambiguous, a later duplicate/valid record
+                # must not silently restore deletion authority for that ID.
+                if rid in ownership_unknown_ids:
+                    continue
+                if rid in seen_run_ids:
+                    reason = f"Duplicate durable lease records discovered for run_id={rid!r}"
+                    _log_json("duplicate_run_lease_identity_fail_closed", key=key, run_id=rid)
+                    mark_ownership_unknown(rid, reason)
+                    continue
+
+                seen_run_ids.add(rid)
                 leases[rid] = parsed
             except Exception as exc:  # noqa: BLE001
                 _log_json("lease_read_failed_fail_closed", key=key, error=str(exc))
                 if "AccessDenied" in str(exc) or "Unauthorized" in str(exc):
                     raise PermissionError(f"Reaper lease registry read denied: {exc}") from exc
-                # Mark unreadable/corrupt lease as OWNERSHIP_UNKNOWN so resources are NEVER reaped
-                leases[fallback_run_id] = {
-                    "run_id": fallback_run_id,
-                    "state": "OWNERSHIP_UNKNOWN",
-                    "reaper_eligible": False,
-                    "error": str(exc),
-                }
+
+                mark_ownership_unknown(fallback_run_id, str(exc))
+                # If a malformed record still exposes another run ID, protect that identity too.
+                if isinstance(parsed, dict):
+                    parsed_run_id = parsed.get("run_id")
+                    if (
+                        isinstance(parsed_run_id, str)
+                        and parsed_run_id
+                        and parsed_run_id == parsed_run_id.strip()
+                        and parsed_run_id != fallback_run_id
+                    ):
+                        mark_ownership_unknown(parsed_run_id, str(exc))
     return leases
 
 
