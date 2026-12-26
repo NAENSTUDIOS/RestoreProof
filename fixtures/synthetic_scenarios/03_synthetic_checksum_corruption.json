@@ -38,11 +38,11 @@
     "clock_source": "synthetic_fixture",
     "snapshot_completion_seconds": null,
     "cleanroom_provision_seconds": null,
-    "pg_crash_recovery_seconds": 10,
-    "validation_scan_seconds": 27,
+    "pg_crash_recovery_seconds": 10.0,
+    "validation_scan_seconds": 27.0,
     "cleanup_duration_seconds": null,
-    "recovery_validation_duration_seconds": 37,
-    "total_drill_duration_seconds": 171
+    "recovery_validation_duration_seconds": 37.0,
+    "total_drill_duration_seconds": 171.0
   },
   "integrity_layers": {
     "semantic": "PASSED",
