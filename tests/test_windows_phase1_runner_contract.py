@@ -1,0 +1,63 @@
+"""Static safety contract for the one-shot Windows Phase 1 runner."""
+
+from pathlib import Path
+import re
+import unittest
+
+
+class WindowsPhase1RunnerContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        repo_root = Path(__file__).resolve().parents[1]
+        cls.runner = repo_root / "scripts" / "run_phase1_windows.ps1"
+        cls.source = cls.runner.read_text(encoding="utf-8")
+
+    def test_all_five_local_gates_are_explicit_and_ordered(self) -> None:
+        gate_names = re.findall(r'Invoke-Gate -Name "(Gate [A-E] —[^"]+)"', self.source)
+        self.assertEqual(len(gate_names), 5, gate_names)
+        self.assertEqual([name[5] for name in gate_names], list("ABCDE"))
+
+    def test_runner_has_no_live_aws_or_mutating_cloud_commands(self) -> None:
+        self.assertNotIn('-Executable "aws"', self.source)
+        self.assertNotRegex(self.source, r'(?im)^\s*(?:&\s*)?aws(?:\.exe)?\s+\w+')
+        self.assertNotRegex(self.source, r'-Arguments\s+@\("apply"')
+        self.assertNotRegex(self.source, r'-Arguments\s+@\("destroy"')
+        self.assertNotRegex(self.source, r'-Arguments\s+@\("build"')
+        self.assertIn('aws_api_calls_attempted = $false', self.source)
+        self.assertIn('terraform_apply_or_destroy_attempted = $false', self.source)
+        self.assertIn('packer_build_attempted = $false', self.source)
+
+    def test_terraform_init_is_backend_free_and_versions_match_ci(self) -> None:
+        self.assertIn('"init", "-backend=false", "-input=false"', self.source)
+        self.assertIn("Terraform v1\\.10\\.5", self.source)
+        self.assertIn("Packer v1\\.16\\.3", self.source)
+        self.assertIn("0\\.66\\.0", self.source)
+        self.assertIn("3\\.2\\.389", self.source)
+
+    def test_docker_project_and_image_are_unique_and_cleanup_is_scoped(self) -> None:
+        self.assertIn('("restoreproof-p1-" + ([guid]::NewGuid()', self.source)
+        self.assertIn('$env:COMPOSE_PROJECT_NAME = $projectName', self.source)
+        self.assertIn('$env:API_IMAGE = "restoreproof-api:" + $projectName', self.source)
+        self.assertIn('label=com.docker.compose.project=$projectName', self.source)
+        self.assertIn('"down", "-v", "--remove-orphans"', self.source)
+        self.assertIn('"image", "rm", $env:API_IMAGE', self.source)
+        self.assertNotIn('"system", "prune"', self.source)
+
+    def test_preexisting_local_scenario_evidence_is_restored(self) -> None:
+        self.assertIn("$script:ScenarioArtifactBackups = @()", self.source)
+        self.assertIn("$script:ScenarioArtifactInitiallyAbsent = @()", self.source)
+        self.assertIn("Copy-Item -LiteralPath $sourceArtifact", self.source)
+        self.assertIn("Copy-Item -LiteralPath $backupArtifact -Destination $rootArtifact", self.source)
+        self.assertIn("Unable to restore pre-existing scenario artifacts", self.source)
+
+    def test_recovery_watermark_never_regresses_below_acknowledged_writes(self) -> None:
+        self.assertIn(
+            "if ([int]$evidence.recovered_watermark -lt [int]$evidence.expected_acknowledged_sequence)",
+            self.source,
+        )
+        self.assertIn("payload_hash_mismatch_count", self.source)
+        self.assertIn("Bad checksums:\\s*0", self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()
