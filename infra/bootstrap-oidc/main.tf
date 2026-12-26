@@ -61,6 +61,10 @@ variable "tf_state_bucket_name" {
 }
 
 # --- 1. Encrypted, Versioned S3 Bucket for Terraform Remote State ---
+#checkov:skip=CKV_AWS_144:Cross-region replication duplicates Terraform state and creates ongoing replication/storage charges; this dev state bucket remains versioned in ap-south-1 and is protected by access controls.
+#checkov:skip=CKV2_AWS_62:S3 event notifications require an additional destination/consumer and are not part of the state-locking architecture; native S3 lockfiles and version history are used.
+#checkov:skip=CKV_AWS_18:Server access logging requires a destination bucket and additional retained writes; access is constrained by public-access block and IAM, while this dev stack preserves zero recurring storage overhead.
+#checkov:skip=CKV_AWS_145:SSE-S3 (AES256) is selected deliberately to encrypt state without introducing a customer-managed KMS key or KMS request charges.
 resource "aws_s3_bucket" "tf_state" {
   bucket = var.tf_state_bucket_name
 }
@@ -85,6 +89,21 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "tf_state" {
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"
+    }
+  }
+}
+
+# Abort incomplete multipart state uploads only; preserve all prior state object versions for rollback.
+resource "aws_s3_bucket_lifecycle_configuration" "tf_state" {
+  bucket = aws_s3_bucket.tf_state.id
+  rule {
+    id     = "abort-incomplete-multipart-uploads"
+    status = "Enabled"
+    filter {
+      prefix = ""
+    }
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
     }
   }
 }
