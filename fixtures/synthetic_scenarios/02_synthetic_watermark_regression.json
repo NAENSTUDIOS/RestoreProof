@@ -4,7 +4,7 @@
   "not_a_live_run": true,
   "run_id": "rp-synth-0002-watermark-regression",
   "sequence_no": 2,
-  "prev_evidence_sha256": "b12ea861eccd4970ae72ffa45cfc010c392b7269bb93e083e54cd82d67ffc495",
+  "prev_evidence_sha256": "7bce5002e2861b87fa9ab3e3a9ffad784146d5ccdcff5fe825faacd2fea811b4",
   "timestamp_ms": 1798060452000,
   "aws_region": "ap-south-1",
   "pg_major_version": 17,
@@ -49,6 +49,6 @@
     "structural_pg_amcheck": "PASSED",
     "physical_pg_checksums": "PASSED"
   },
-  "evidence_sha256": "b7cd354e9883cab21c25b7ffbce1a3cfa7f4ae16d51b8a54798945ac3c4f3d4e",
-  "manifest_sha256": "b7cd354e9883cab21c25b7ffbce1a3cfa7f4ae16d51b8a54798945ac3c4f3d4e"
+  "evidence_sha256": "f891080ea5d2dd62b0b2918433fd8b589cc79dab77d3244dcfe06faef309d112",
+  "manifest_sha256": "f891080ea5d2dd62b0b2918433fd8b589cc79dab77d3244dcfe06faef309d112"
 }
