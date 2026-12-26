@@ -26,7 +26,7 @@
 
 ## Verification status
 
-- Latest exact-head GitHub Actions run `51981256602` on `7b3ab7847f43a87763f56b7128035c1366e2fd2d`: success.
+- Latest exact-head GitHub Actions run `51981933263` on `c273e41b83d36dd1a8bb883a7ce1bc9d20268cf9`: success.
 - Unit tests: 141, 0 failures, 0 errors, 0 skips.
 - Checkov: 219 passed, 0 failed, 27 documented skips.
 - TFLint 0.66.0, ShellCheck, Terraform fmt/validate (all three roots), structural audit, custom IaC audit, and synthetic evidence checks passed.
