@@ -49,8 +49,15 @@ wal_owner="$(stat -c '%u:%g' "$PGWAL")"
 data_mode="$(stat -c '%a' "$PGDATA")"
 wal_mode="$(stat -c '%a' "$PGWAL")"
 
-[[ "$data_owner" == "$expected_uid:$expected_gid" ]] || fail "PGDATA owner=$data_owner expected=$expected_uid:$expected_gid"
-[[ "$wal_owner" == "$expected_uid:$expected_gid" ]] || fail "PGWAL owner=$wal_owner expected=$expected_uid:$expected_gid"
+if [[ "$local_docker_mode" == "1" ]]; then
+  [[ "${data_owner%%:*}" == "$expected_uid" ]] || fail "Local PGDATA uid=${data_owner%%:*} expected=$expected_uid"
+  [[ "${wal_owner%%:*}" == "$expected_uid" ]] || fail "Local PGWAL uid=${wal_owner%%:*} expected=$expected_uid"
+  [[ "${data_owner##*:}" == "$expected_gid" || "${data_owner##*:}" == "0" ]] || fail "Local PGDATA gid=${data_owner##*:} expected=$expected_gid or root gid 0"
+  [[ "${wal_owner##*:}" == "$expected_gid" || "${wal_owner##*:}" == "0" ]] || fail "Local PGWAL gid=${wal_owner##*:} expected=$expected_gid or root gid 0"
+else
+  [[ "$data_owner" == "$expected_uid:$expected_gid" ]] || fail "PGDATA owner=$data_owner expected=$expected_uid:$expected_gid"
+  [[ "$wal_owner" == "$expected_uid:$expected_gid" ]] || fail "PGWAL owner=$wal_owner expected=$expected_uid:$expected_gid"
+fi
 [[ "$data_mode" == "700" ]] || fail "PGDATA mode=$data_mode expected=700"
 [[ "$wal_mode" == "700" ]] || fail "PGWAL mode=$wal_mode expected=700"
 
