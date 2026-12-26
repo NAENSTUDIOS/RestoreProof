@@ -200,6 +200,14 @@ class RC5LeaseAndSSMContractTests(unittest.TestCase):
         }
         parsed = orchestrator.parse_ssm_compact_result(json.dumps(base), "", expected_run_id="run-ssm-time")
         self.assertEqual(parsed["validation_scan_seconds"], 12.0)
+
+        # Duplicate keys and non-finite constants must not be silently accepted at the SSM evidence boundary.
+        duplicate_timing = json.dumps(base)[:-1] + ', "validation_scan_seconds": 0.0}'
+        with self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
+            orchestrator.parse_ssm_compact_result(duplicate_timing, "")
+        non_finite_timing = json.dumps(base).replace('"validation_scan_seconds": 12.0', '"validation_scan_seconds": NaN')
+        with self.assertRaisesRegex(ValueError, "Non-finite JSON constant"):
+            orchestrator.parse_ssm_compact_result(non_finite_timing, "")
         for field in ("pg_crash_recovery_seconds", "validation_scan_seconds"):
             missing = {**base}
             del missing[field]
