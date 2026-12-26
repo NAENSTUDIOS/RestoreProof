@@ -1,1 +1,0 @@
-Run terraform fmt only. No init, validate, plan, apply, destroy, or AWS operations.
