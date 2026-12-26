@@ -291,14 +291,15 @@ try {
     }
 
     Invoke-Gate -Name "Gate D — Bash, ShellCheck, TFLint and Checkov" -Action {
-        $shellFiles = @(Get-ChildItem -Path $repoRoot -Recurse -File -Filter "*.sh" | Where-Object { $_.FullName -notmatch "[\\/]\.git[\\/]" })
-        if ($shellFiles.Count -ne 4) {
-            throw ("Expected the four tracked shell scripts used by CI; discovered " + $shellFiles.Count + ". Review the checkout before continuing.")
+                $shellFiles = @(& git ls-files "*.sh")
+        if ($LASTEXITCODE -ne 0 -or $shellFiles.Count -ne 4) {
+            throw ("Expected the four tracked shell scripts used by CI; Git reports " + $shellFiles.Count + ". Review the checkout before continuing.")
         }
-        foreach ($file in $shellFiles) {
-            $relativeFile = $file.FullName.Substring($repoRoot.Length).TrimStart([char[]]@("\", "/")).Replace("\", "/")
-            Invoke-Native -Label ("Bash syntax: " + $file.Name) -Executable "bash" -Arguments @("-n", $relativeFile)
-            Invoke-Native -Label ("ShellCheck: " + $file.Name) -Executable "shellcheck" -Arguments @("-S", "warning", $relativeFile)
+        foreach ($relativeFile in $shellFiles) {
+            $portablePath = $relativeFile.Replace("\\", "/")
+            $fileName = Split-Path $relativeFile -Leaf
+            Invoke-Native -Label ("Bash syntax: " + $fileName) -Executable "bash" -Arguments @("-n", $portablePath)
+            Invoke-Native -Label ("ShellCheck: " + $fileName) -Executable "shellcheck" -Arguments @("-S", "warning", $portablePath)
         }
 
         foreach ($root in @("infra/bootstrap-oidc", "infra/evidence", "infra/cleanroom")) {
@@ -322,6 +323,32 @@ try {
         $networks = Get-DockerProjectResources -ResourceType "network"
         if ($containers.Count -gt 0 -or $volumes.Count -gt 0 -or $networks.Count -gt 0) {
             throw "The randomly named Docker Compose project unexpectedly already has resources. Refusing to touch them."
+        }
+
+        $portsInUse = @(Get-NetTCPConnection -State Listen -LocalPort 8000, 8001 -ErrorAction SilentlyContinue)
+        if ($portsInUse.Count -gt 0) {
+            $occupied = ($portsInUse | Select-Object -ExpandProperty LocalPort -Unique) -join ", "
+            throw "Local port(s) $occupied are already listening. Stop the conflicting local service before running Gate E."
+        }
+
+        $script:ScenarioArtifactNames = @(
+            "copied-cluster-state.json",
+            "graceful-scenario-result.json",
+            "crash-scenario-result.json",
+            "graceful-rows.tsv",
+            "crash-rows.tsv",
+            "crash-writer-ack.json"
+        )
+        $script:ScenarioArtifactBackupDir = Join-Path $artifactDir "prior-artifacts"
+        $script:ScenarioArtifactOutputDir = Join-Path $artifactDir "scenario-results"
+        New-Item -ItemType Directory -Path $script:ScenarioArtifactBackupDir -Force | Out-Null
+        New-Item -ItemType Directory -Path $script:ScenarioArtifactOutputDir -Force | Out-Null
+        foreach ($artifactName in $script:ScenarioArtifactNames) {
+            $sourceArtifact = Join-Path (Join-Path $repoRoot "artifacts") $artifactName
+            if (Test-Path -LiteralPath $sourceArtifact -PathType Leaf) {
+                Copy-Item -LiteralPath $sourceArtifact -Destination (Join-Path $script:ScenarioArtifactBackupDir $artifactName) -Force
+                Remove-Item -LiteralPath $sourceArtifact -Force
+            }
         }
 
         Invoke-Native -Label "Validate Docker Compose configuration" -Executable "docker" -Arguments @("compose", "config", "--quiet")
@@ -371,6 +398,14 @@ catch {
 }
 finally {
     if ($script:ComposeContextReady) {
+        if ($null -ne $script:ScenarioArtifactNames) {
+            foreach ($artifactName in $script:ScenarioArtifactNames) {
+                $sourceArtifact = Join-Path (Join-Path $repoRoot "artifacts") $artifactName
+                if (Test-Path -LiteralPath $sourceArtifact -PathType Leaf) {
+                    Copy-Item -LiteralPath $sourceArtifact -Destination (Join-Path $script:ScenarioArtifactOutputDir $artifactName) -Force
+                }
+            }
+        }
         if ($script:Failed) {
             Write-Host ""
             Write-Host "Capturing Docker diagnostics before cleanup." -ForegroundColor Yellow
@@ -399,6 +434,22 @@ finally {
         }
     }
 
+    if ($script:ComposeContextReady -and $null -ne $script:ScenarioArtifactNames) {
+        foreach ($artifactName in $script:ScenarioArtifactNames) {
+            $rootArtifact = Join-Path (Join-Path $repoRoot "artifacts") $artifactName
+            $backupArtifact = Join-Path $script:ScenarioArtifactBackupDir $artifactName
+            if (Test-Path -LiteralPath $backupArtifact -PathType Leaf) {
+                if (Test-Path -LiteralPath $rootArtifact -PathType Leaf) {
+                    Remove-Item -LiteralPath $rootArtifact -Force
+                }
+                Copy-Item -LiteralPath $backupArtifact -Destination $rootArtifact -Force
+            }
+            elseif (Test-Path -LiteralPath $rootArtifact -PathType Leaf) {
+                Remove-Item -LiteralPath $rootArtifact -Force
+            }
+        }
+    }
+
     foreach ($name in $envNames) {
         [Environment]::SetEnvironmentVariable($name, $originalEnv[$name], "Process")
     }
@@ -424,6 +475,7 @@ finally {
         overall = if ($script:Failed) { "FAIL — see transcript" } elseif ($script:GateResults.Count -ge 6 -and @($script:GateResults | Where-Object { $_.status -ne "PASS" }).Count -eq 0 -and $script:ComposeCleanupStatus -like "PASS*") { "LOCAL GATES A–E PASS — GitHub exact-head Gate F must be verified separately" } else { "INCOMPLETE" }
         failure = $script:FailureMessage
         transcript = $transcriptPath
+        scenario_artifacts = (Join-Path $artifactDir "scenario-results")
     }
     $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $reportPath -Encoding UTF8
 
