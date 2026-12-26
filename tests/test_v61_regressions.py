@@ -274,6 +274,13 @@ class TestV61Regressions(unittest.TestCase):
         self.assertIn('"row_stream_verification": row_summary', scenario)
         self.assertIn('compose("--profile", "restore", "stop", "-t", "30", "restored-api", "restored-db")', scenario)
 
+    def test_volume_copier_uses_versioned_pg_controldata_and_compose_escaped_shell_vars(self) -> None:
+        compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+        copier = compose[compose.index("  volume-copier:"):compose.index("\\nvolumes:")]
+        self.assertIn("/usr/lib/postgresql/17/bin/pg_controldata", copier)
+        for name in ("EXPECTED_CLUSTER_STATE", "cluster_state", "data_uid_gid", "wal_uid_gid"):
+            self.assertIn("$$" + name, copier)
+        self.assertNotIn("pg_controldata /restore-pgdata", copier)
     def test_local_recovery_scenario_calls_api_inside_compose_containers(self) -> None:
         scenario = (ROOT / "scripts" / "run_scenario.py").read_text(encoding="utf-8")
         self.assertIn('"docker", "compose", "exec", "-T", service, "python", "-c", script', scenario)
