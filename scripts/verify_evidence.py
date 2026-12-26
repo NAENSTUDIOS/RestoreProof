@@ -144,6 +144,31 @@ def evaluate_v1_manifest(data: dict[str, Any]) -> tuple[str, list[str]]:
     if "diagnostic_log_s3_verified" in checks and checks.get("diagnostic_log_s3_verified") is not True:
         reasons.append("diagnostic_log_s3_verified must be true")
 
+    expected_layers = {
+        "semantic": "PASSED" if (
+            rec_wm >= exp_wm
+            and checks.get("contiguous_rows_verified") is True
+            and checks.get("payload_hashes_verified") is True
+            and checks.get("payload_hash_mismatch_count") == 0
+        ) else "FAILED",
+        "structural_pg_amcheck": "PASSED" if (
+            checks.get("amcheck_status") == "PASS"
+            and am_bt == 0 and am_heap == 0
+        ) else "FAILED",
+        "physical_pg_checksums": "PASSED" if (
+            checks.get("pg_checksums_exit_code") == 0
+            and checks.get("pg_checksums_bad_checksums") == 0
+        ) else "FAILED",
+    }
+    if data.get("integrity_layers") != expected_layers:
+        reasons.append("integrity_layers does not match the embedded semantic, pg_amcheck, and pg_checksums results")
+    if data.get("drill_status") != data.get("verdict"):
+        reasons.append("drill_status must match the computed evidence verdict")
+    if data.get("cleanup_status") != "VERIFIED_ZERO_ORPHANS":
+        reasons.append(f"cleanup_status is not verified clean: {data.get('cleanup_status')!r}")
+    if data.get("not_a_live_run") is True and data.get("aws_origin_established") is True:
+        reasons.append("synthetic/not_a_live_run evidence cannot claim established AWS origin")
+
     orphans = checks.get("orphan_aws_resources")
     if not isinstance(orphans, list) or len(orphans) > 0:
         reasons.append(f"orphan AWS resources present: {orphans}")
