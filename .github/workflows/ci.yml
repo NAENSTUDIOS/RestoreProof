@@ -35,7 +35,7 @@ jobs:
           python3 scripts/iac_policy_audit.py
 
       - name: Check supply-chain lockfile inventory (strict gate enforced before live AWS deploy)
-        run: python3 scripts/generate_lockfiles.py
+        run: python3 scripts/generate_lockfiles.py --strict
 
       - name: Verify synthetic chaos evidence chain & tamper detection
         run: |
