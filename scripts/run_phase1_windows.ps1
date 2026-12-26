@@ -238,7 +238,7 @@ try {
 
         $dockerContext = Invoke-NativeCaptured -Label "Docker context" -Executable "docker" -Arguments @("context", "show")
         $dockerEndpoint = Invoke-NativeCaptured -Label "Docker daemon endpoint" -Executable "docker" -Arguments @(
-            "context", "inspect", $dockerContext.Output.Trim(), "--format", "{{(index .Endpoints \"docker\").Host}}"
+            "context", "inspect", $dockerContext.Output.Trim(), "--format", '{{(index .Endpoints "docker").Host}}'
         )
         if ($dockerEndpoint.Output.Trim() -notmatch "^(npipe://|unix://)") {
             throw "The active Docker endpoint is not a local named-pipe or Unix socket. Refusing to operate on a remote Docker daemon."

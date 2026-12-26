@@ -56,7 +56,7 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         self.assertIn('$env:COMPOSE_PROJECT_NAME = $projectName', self.source)
         self.assertIn('$env:COMPOSE_FILE = Join-Path $repoRoot "compose.yaml"', self.source)
         self.assertIn('$env:API_IMAGE = "restoreproof-api:" + $projectName', self.source)
-        self.assertIn('not match "^(npipe://|unix://)"', self.source)
+        self.assertIn('-notmatch "^(npipe://|unix://)"', self.source)
         self.assertIn('label=com.docker.compose.project=$projectName', self.source)
         self.assertIn('"down", "-v", "--remove-orphans"', self.source)
         self.assertIn('"image", "rm", $env:API_IMAGE', self.source)
