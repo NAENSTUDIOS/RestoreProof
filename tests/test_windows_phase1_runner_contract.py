@@ -27,6 +27,23 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         self.assertIn('terraform_apply_or_destroy_attempted = $false', self.source)
         self.assertIn('packer_build_attempted = $false', self.source)
 
+    def test_python_venv_is_created_before_its_interpreter_is_used(self) -> None:
+        launcher_check = self.source.index(
+            'Invoke-NativeCaptured -Label "Python 3.12 launcher check" -Executable "py"'
+        )
+        executable_assignment = self.source.index(
+            '$script:PythonExe = Join-Path $venvPath "Scripts/python.exe"'
+        )
+        venv_creation = self.source.index(
+            'Invoke-Native -Label "Create isolated repository Python environment" -Executable "py"'
+        )
+        venv_python_use = self.source.index(
+            'Invoke-NativeCaptured -Label "Isolated Python numeric version" -Executable $script:PythonExe'
+        )
+        self.assertLess(launcher_check, executable_assignment)
+        self.assertLess(executable_assignment, venv_creation)
+        self.assertLess(venv_creation, venv_python_use)
+
     def test_terraform_init_is_backend_free_and_versions_match_ci(self) -> None:
         self.assertIn('"init", "-backend=false", "-input=false"', self.source)
         self.assertIn("Terraform v1\\.10\\.5", self.source)

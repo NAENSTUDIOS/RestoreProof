@@ -181,14 +181,14 @@ try {
             }
         }
 
-        $launcher = Invoke-NativeCaptured -Label "Python 3.12 launcher check" -Executable $script:PythonExe -Arguments @("-3.12", "--version")
+        $launcher = Invoke-NativeCaptured -Label "Python 3.12 launcher check" -Executable "py" -Arguments @("-3.12", "--version")
         $venvPath = Join-Path $repoRoot ".venv"
         $script:PythonExe = Join-Path $venvPath "Scripts/python.exe"
         if (-not (Test-Path -LiteralPath $script:PythonExe -PathType Leaf)) {
             if (Test-Path -LiteralPath $venvPath) {
                 throw "A .venv directory exists but its Windows Python executable is missing. Preserve it and resolve that environment before retrying; this script will not delete it."
             }
-            Invoke-Native -Label "Create isolated repository Python environment" -Executable $script:PythonExe -Arguments @("-3.12", "-m", "venv", ".venv")
+            Invoke-Native -Label "Create isolated repository Python environment" -Executable "py" -Arguments @("-3.12", "-m", "venv", ".venv")
         }
 
         $venvScripts = Join-Path $venvPath "Scripts"
