@@ -55,6 +55,7 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         self.assertIn('$projectName = "restoreproof-p1-" + ([guid]::NewGuid()', self.source)
         self.assertIn('$env:COMPOSE_PROJECT_NAME = $projectName', self.source)
         self.assertIn('$env:COMPOSE_FILE = Join-Path $repoRoot "compose.yaml"', self.source)
+        self.assertIn('$env:COMPOSE_PROFILES = ""', self.source)
         self.assertIn('$env:API_IMAGE = "restoreproof-api:" + $projectName', self.source)
         self.assertIn('-notmatch "^(npipe://|unix://)"', self.source)
         self.assertIn('label=com.docker.compose.project=$projectName', self.source)
@@ -76,6 +77,15 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         )
         self.assertIn("payload_hash_mismatch_count", self.source)
         self.assertIn("Bad checksums:\\s*0", self.source)
+
+    def test_report_requires_each_local_gate_a_through_e_to_pass(self) -> None:
+        self.assertIn(
+            '$requiredLocalGatePatterns = @("Gate A —*", "Gate B —*", "Gate C —*", "Gate D —*", "Gate E —*")',
+            self.source,
+        )
+        self.assertIn("$gateMatches.Count -ne 1", self.source)
+        self.assertIn("all_local_gates_a_to_e_passed = $allLocalGatesPassed", self.source)
+        self.assertIn("elseif ($allLocalGatesPassed -and $script:ComposeCleanupStatus -like \"PASS*\")", self.source)
 
 
 if __name__ == "__main__":

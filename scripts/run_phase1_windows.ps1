@@ -34,6 +34,7 @@ $script:ComposeCleanupStatus = "NOT_REQUIRED"
 $envNames = @(
     "COMPOSE_PROJECT_NAME",
     "COMPOSE_FILE",
+    "COMPOSE_PROFILES",
     "POSTGRES_SUPERUSER_PASSWORD",
     "APP_DB_PASSWORD",
     "POSTGRES_IMAGE",
@@ -332,6 +333,7 @@ try {
     Invoke-Gate -Name "Gate E — Docker Desktop PostgreSQL 17 graceful and crash recovery" -Action {
         $env:COMPOSE_PROJECT_NAME = $projectName
         $env:COMPOSE_FILE = Join-Path $repoRoot "compose.yaml"
+        $env:COMPOSE_PROFILES = ""
         $env:POSTGRES_SUPERUSER_PASSWORD = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
         $env:APP_DB_PASSWORD = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
         $env:POSTGRES_IMAGE = "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85"
@@ -507,8 +509,18 @@ finally {
         Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
     }
 
+    $requiredLocalGatePatterns = @("Gate A —*", "Gate B —*", "Gate C —*", "Gate D —*", "Gate E —*")
+    $allLocalGatesPassed = $true
+    foreach ($pattern in $requiredLocalGatePatterns) {
+        $gateMatches = @($script:GateResults | Where-Object { $_.gate -like $pattern -and $_.status -eq "PASS" })
+        if ($gateMatches.Count -ne 1) {
+            $allLocalGatesPassed = $false
+        }
+    }
+
     $report = [ordered]@{
         project = "RestoreProof"
+        all_local_gates_a_to_e_passed = $allLocalGatesPassed
         phase = "1 — Windows workstation parity"
         generated_at_utc = [DateTime]::UtcNow.ToString("o")
         repository_root = $repoRoot
@@ -521,7 +533,7 @@ finally {
         aws_api_calls_attempted = $false
         terraform_apply_or_destroy_attempted = $false
         packer_build_attempted = $false
-        overall = if ($script:Failed) { "FAIL — see transcript" } elseif ($script:GateResults.Count -ge 6 -and @($script:GateResults | Where-Object { $_.status -ne "PASS" }).Count -eq 0 -and $script:ComposeCleanupStatus -like "PASS*") { "LOCAL GATES A–E PASS — GitHub exact-head Gate F must be verified separately" } else { "INCOMPLETE" }
+        overall = if ($script:Failed) { "FAIL — see transcript" } elseif ($allLocalGatesPassed -and $script:ComposeCleanupStatus -like "PASS*") { "LOCAL GATES A–E PASS — GitHub exact-head Gate F must be verified separately" } else { "INCOMPLETE" }
         failure = $script:FailureMessage
         transcript = $transcriptPath
         scenario_artifacts = (Join-Path $artifactDir "scenario-results")
