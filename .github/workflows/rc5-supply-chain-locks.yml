@@ -5,6 +5,8 @@ on:
     branches: ["chatgpt/rc5-engineering"]
     paths:
       - ".github/workflows/rc5-supply-chain-locks.yml"
+      - "packer/validator-ami.pkr.hcl"
+      - "scripts/generate_lockfiles.py"
   workflow_dispatch:
 
 permissions:
