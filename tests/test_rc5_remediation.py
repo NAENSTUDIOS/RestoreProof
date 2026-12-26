@@ -296,9 +296,35 @@ class RC5LeaseAndSSMContractTests(unittest.TestCase):
         self.assertIn('default     = "2.44.5"', version_block)
         self.assertIn("regex", version_block)
         self.assertIn("var.aws_cli_version", version_block)
-        self.assertNotIn("default", digest_block)
+        self.assertIn('default     = "6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b"', digest_block)
         self.assertIn("^[0-9a-f]{64}$", digest_block)
+        postgres_block = template[template.index('variable "postgres_image"'):template.index('variable "aws_cli_version"')]
+        pinned_postgres = "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85"
+        self.assertIn(f'default     = "{pinned_postgres}"', postgres_block)
+        env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
+        self.assertIn(f"POSTGRES_IMAGE={pinned_postgres}", env_example)
         self.assertIn("awscli.amazonaws.com/awscli-exe-linux-aarch64-", template)
+
+    def test_lockfile_checker_rejects_mutable_or_missing_packer_artifact_pins(self) -> None:
+        template = (ROOT / "packer" / "validator-ami.pkr.hcl").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as td:
+            pkr = Path(td) / "validator-ami.pkr.hcl"
+            pkr.write_text(template, encoding="utf-8")
+            self.assertTrue(generate_lockfiles._valid_packer_artifact_pins(pkr))
+
+            mutable_image = template.replace(
+                "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85",
+                "postgres:17-bookworm",
+            )
+            pkr.write_text(mutable_image, encoding="utf-8")
+            self.assertFalse(generate_lockfiles._valid_packer_artifact_pins(pkr))
+
+            missing_hash = template.replace(
+                'default     = "6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b"',
+                "",
+            )
+            pkr.write_text(missing_hash, encoding="utf-8")
+            self.assertFalse(generate_lockfiles._valid_packer_artifact_pins(pkr))
     def test_packer_template_escapes_literal_rpm_queryformat_directives_and_pins_cli_version(self) -> None:
         template = (ROOT / "packer" / "validator-ami.pkr.hcl").read_text(encoding="utf-8")
         self.assertIn('required_version = ">= 1.16.3"', template)
@@ -316,7 +342,10 @@ class RC5LeaseAndSSMContractTests(unittest.TestCase):
                 (root / "infra" / sub).mkdir(parents=True)
             (root / "packer").mkdir(parents=True)
             (root / "packer" / "validator-ami.pkr.hcl").write_text(
-                'packer {\n required_plugins {\n amazon = {\n source = "github.com/hashicorp/amazon"\n version = "= 1.3.3"\n }\n }\n}\n',
+                'packer {\n required_plugins {\n amazon = {\n source = "github.com/hashicorp/amazon"\n version = "= 1.3.3"\n }\n }\n}\n'
+                'variable "aws_cli_version" { default = "2.44.5" }\n'
+                'variable "aws_cli_zip_sha256" { default = "6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b" }\n'
+                'variable "postgres_image" { default = "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85" }\n',
                 encoding="utf-8",
             )
             (root / "requirements.lock").write_text(
@@ -349,7 +378,10 @@ class RC5LockfileValidationTests(unittest.TestCase):
             (root / "packer").mkdir(parents=True)
             pkr = root / "packer" / "validator-ami.pkr.hcl"
             pkr.write_text(
-                'packer {\n required_plugins {\n amazon = {\n source = "github.com/hashicorp/amazon"\n version = "= 1.3.3"\n }\n }\n}\n',
+                'packer {\n required_plugins {\n amazon = {\n source = "github.com/hashicorp/amazon"\n version = "= 1.3.3"\n }\n }\n}\n'
+                'variable "aws_cli_version" { default = "2.44.5" }\n'
+                'variable "aws_cli_zip_sha256" { default = "6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b" }\n'
+                'variable "postgres_image" { default = "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85" }\n',
                 encoding="utf-8",
             )
             (root / "requirements.lock").write_text("fastapi==0.115.0 --hash=sha256:" + "a" * 64 + "\n", encoding="utf-8")
