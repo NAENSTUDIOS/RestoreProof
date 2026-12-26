@@ -87,3 +87,58 @@ jobs:
           tflint --chdir=infra/bootstrap-oidc
           tflint --chdir=infra/evidence
           tflint --chdir=infra/cleanroom
+
+  postgres-17-local-recovery:
+    name: PostgreSQL 17 Graceful + Forced-Crash Recovery (Zero AWS)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      COMPOSE_PROJECT_NAME: restoreproof-ci
+      POSTGRES_IMAGE: postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85
+      POSTGRES_SUPERUSER_PASSWORD: RestoreProof-CI-Only-Password-Change-Me
+      APP_DB_PASSWORD: RestoreProof-CI-App-Only-Password-Change-Me
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (Node 24)
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7 (Node 24)
+        with:
+          python-version: "3.12"
+
+      - name: Install application and local integration dependencies
+        run: python3 -m pip install --disable-pip-version-check -r requirements.txt -r requirements-dev.txt
+
+      - name: Verify Docker engine and immutable PostgreSQL image reference
+        run: |
+          docker version
+          docker compose version
+          python3 - <<'PY'
+          import os, re
+          ref = os.environ["POSTGRES_IMAGE"]
+          assert re.fullmatch(r"postgres:17-bookworm@sha256:[0-9a-f]{64}", ref), ref
+          print("PostgreSQL image reference is digest-pinned.")
+          PY
+
+      - name: Run graceful PostgreSQL 17 restore scenario
+        run: python3 scripts/run_scenario.py graceful
+
+      - name: Run forced-crash PostgreSQL 17 WAL-recovery scenario
+        run: python3 scripts/run_scenario.py crash --crash-after-seconds 3
+
+      - name: Verify restored PostgreSQL data-page checksums offline
+        run: python3 scripts/pg_checksums.py restored-db
+
+      - name: Preserve concise integration evidence in job summary
+        if: always()
+        run: |
+          for f in artifacts/graceful-scenario-result.json artifacts/crash-scenario-result.json; do
+            if [ -f "$f" ]; then
+              echo "### $f" >> "$GITHUB_STEP_SUMMARY"
+              python3 -m json.tool "$f" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+      - name: Always remove local containers, networks, and volumes
+        if: always()
+        run: docker compose --profile restore --profile tools down -v --remove-orphans
