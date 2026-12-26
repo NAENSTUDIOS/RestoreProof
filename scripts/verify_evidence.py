@@ -14,7 +14,10 @@ import hashlib
 import json
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
+
+from jsonschema import Draft202012Validator
 from typing import Any
 
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -24,6 +27,29 @@ CLEAN_STATUSES = {"CLEAN", "CLEANUP_COMPLETE", "CLEANUP_SUCCESS", "VERIFIED_ZERO
 
 class EvidenceFormatError(ValueError):
     """Raised on malformed JSON, duplicate keys, NaN/Infinity, or schema drift."""
+
+
+@lru_cache(maxsize=1)
+def _stage2_schema_validator() -> Draft202012Validator:
+    """Load and validate the normative Stage 2 JSON Schema once per process."""
+    schema_path = Path(__file__).resolve().parents[1] / "schemas" / "evidence.v1.schema.json"
+    try:
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        Draft202012Validator.check_schema(schema)
+    except Exception as exc:  # noqa: BLE001
+        raise EvidenceFormatError(f"Unable to load valid Stage 2 evidence schema at {schema_path}: {exc}") from exc
+    return Draft202012Validator(schema)
+
+
+def validate_stage2_manifest(data: dict[str, Any]) -> None:
+    """Enforce the complete Draft 2020-12 Stage 2 contract before semantic/hash checks."""
+    errors = sorted(_stage2_schema_validator().iter_errors(data), key=lambda e: (list(map(str, e.absolute_path)), e.message))
+    if errors:
+        first = errors[0]
+        location = "$" + "".join(
+            f"[{part}]" if isinstance(part, int) else f".{part}" for part in first.absolute_path
+        )
+        raise EvidenceFormatError(f"Stage 2 schema validation failed at {location}: {first.message}")
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -149,6 +175,9 @@ def evaluate_legacy_manifest(data: dict[str, Any]) -> tuple[str, list[str]]:
 def verify_manifest_dict(data: dict[str, Any]) -> dict[str, Any]:
     schema = str(data.get("schema_version", ""))
     if schema == "restoreproof.evidence.v1":
+        validate_stage2_manifest(data)
+        if data.get("manifest_sha256") != data.get("evidence_sha256"):
+            raise EvidenceFormatError("manifest_sha256 must equal evidence_sha256 for Stage 2 v1 manifests.")
         hash_field = "evidence_sha256"
         expected_verdict, failure_reasons = evaluate_v1_manifest(data)
     elif schema.startswith("restoreproof-evidence/"):
