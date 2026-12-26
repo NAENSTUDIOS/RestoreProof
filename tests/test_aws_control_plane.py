@@ -235,7 +235,7 @@ class _FakeSFN:
 
     def describe_execution(self, executionArn: str):
         rid = executionArn.split(":")[-1]
-        return {"input": json.dumps({"run_id": rid})}
+        return {"input": json.dumps({"run_id": rid}), "status": "FAILED"}
 
 
 class TestRestoreProofControlPlane(unittest.TestCase):
@@ -340,7 +340,17 @@ class TestRestoreProofControlPlane(unittest.TestCase):
             {"id": "vol-root", "resource_type": "validator_root_volume", "tags": {"Project": "RestoreProof", "OwnerLayer": "RestoreProofWorkflow", "Role": "CleanroomValidatorRoot", "RunId": "r3"}, "age_minutes": 180},
             {"id": "snap-stale", "resource_type": "ephemeral_drill_snapshot", "tags": {"Project": "RestoreProof", "OwnerLayer": "RestoreProofWorkflow", "RunId": "r3"}, "age_minutes": 180},
         ]
-        plan = evaluate_candidates(candidates, stale_threshold_minutes=120.0, active_run_ids={"r-live"}, run_leases={"r3": {"run_id": "r3", "state": "TERMINAL_FAILURE", "reaper_eligible": True}})
+        now = datetime.now(timezone.utc)
+        old = now - timedelta(hours=3)
+        terminal_arn = "arn:aws:states:ap-south-1:123456789012:execution:rp:run3"
+        terminal_lease = orphan_reaper.build_run_lease_record(
+            "r3", "TERMINAL_FAILURE", execution_arn=terminal_arn, lease_ttl_seconds=60, now_utc=old
+        )
+        plan = evaluate_candidates(
+            candidates, stale_threshold_minutes=120.0, active_run_ids={"r-live"},
+            run_leases={"r3": terminal_lease}, now_utc=now,
+            verified_non_running_execution_arns={terminal_arn},
+        )
         self.assertEqual([c["id"] for c in plan["to_delete"]], ["i-stale", "vol-root", "snap-stale"])
         self.assertEqual(len(plan["skipped"]), 3)
         self.assertIn("r-live", discover_active_run_ids(_FakeSFN(["r-live"]), "arn:aws:states:ap-south-1:123:stateMachine:rp"))
@@ -376,13 +386,20 @@ class TestRestoreProofControlPlane(unittest.TestCase):
                 return {"IsTruncated": False, "Contents": [{"Key": "leases/run-old.json"}]}
 
             def get_object(self, **_kwargs):
-                return {"Body": io.BytesIO(json.dumps({"run_id": "run-old", "state": "TERMINAL_FAILURE", "reaper_eligible": True}).encode())}
+                return {"Body": io.BytesIO(json.dumps(orphan_reaper.build_run_lease_record(
+                    "run-old", "TERMINAL_FAILURE",
+                    execution_arn="arn:aws:states:ap-south-1:123456789012:execution:rp:run-old",
+                    lease_ttl_seconds=60,
+                    now_utc=datetime.now(timezone.utc) - timedelta(hours=3),
+                )).encode())}
 
         os.environ["LEASE_BUCKET"] = "rp-ev"
+        os.environ["STATE_MACHINE_ARN"] = "arn:aws:states:ap-south-1:123456789012:stateMachine:rp"
         try:
             res = reaper_handler({}, None, ec2_client=ec2, sfn_client=_FakeSFN([]), s3_client=_LeaseS3())
         finally:
             os.environ.pop("LEASE_BUCKET", None)
+            os.environ.pop("STATE_MACHINE_ARN", None)
         self.assertEqual(res["to_delete_count"], 2)
         self.assertEqual(sorted(ec2.deleted_snaps), ["snap-pgdata1", "snap-pgwal1"])
 
