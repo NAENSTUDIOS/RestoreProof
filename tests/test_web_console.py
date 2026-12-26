@@ -81,6 +81,63 @@ class EvidenceConsoleContractTests(unittest.TestCase):
         self.assertIn('function hasDuplicateJsonKeys(src)', HTML)
         self.assertIn('VERIFIED_ZERO_ORPHANS', HTML)
 
+    def test_stage2_schema_embedded_in_browser_is_byte_semantically_identical_to_source_schema(self) -> None:
+        match = re.search(
+            r'<script id="restoreproof-stage2-schema" type="application/schema\\+json">([\\s\\S]*?)</script>',
+            HTML,
+        )
+        self.assertIsNotNone(match, "Embedded Stage 2 schema missing from standalone browser console")
+        embedded = json.loads(match.group(1))
+        source = json.loads((ROOT / "schemas" / "evidence.v1.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(embedded, source)
+
+    def test_browser_stage2_validator_matches_schema_for_valid_and_adversarial_manifests(self) -> None:
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("node binary not installed in environment")
+        schema_match = re.search(
+            r'<script id="restoreproof-stage2-schema" type="application/schema\\+json">([\\s\\S]*?)</script>',
+            HTML,
+        )
+        fn_schema = re.search(r"(function validateJsonSchema\\(value, schema, path = \"\\$\", errors = \\[\\]\\) \\{[\\s\\S]*?\\n      \\})", HTML)
+        fn_stage2 = re.search(r"(function validateStage2Manifest\\(data\\) \\{[\\s\\S]*?\\n      \\})", HTML)
+        self.assertIsNotNone(schema_match)
+        self.assertIsNotNone(fn_schema, "validateJsonSchema not found")
+        self.assertIsNotNone(fn_stage2, "validateStage2Manifest not found")
+        fixture = json.loads((ROOT / "fixtures" / "synthetic_scenarios" / "01_synthetic_pass.json").read_text(encoding="utf-8"))
+        js = f"""
+const payload = JSON.parse(process.argv[1]);
+const STAGE2_SCHEMA = payload.schema;
+{fn_schema.group(1)}
+{fn_stage2.group(1)}
+const copy = value => JSON.parse(JSON.stringify(value));
+const missing = copy(payload.fixture); delete missing.evidence_status;
+const extra = copy(payload.fixture); extra.injected = true;
+const badVersion = copy(payload.fixture); badVersion.schema_version = "restoreproof.evidence.v2";
+const badPhase = copy(payload.fixture); badPhase.phase_timings.injected = 1;
+const badChecks = copy(payload.fixture); badChecks.checks.pg_checksums_exit_code = true;
+const badDigestAlias = copy(payload.fixture); badDigestAlias.manifest_sha256 = "0".repeat(64);
+const out = {{
+  valid: validateStage2Manifest(payload.fixture),
+  missing: validateStage2Manifest(missing),
+  extra: validateStage2Manifest(extra),
+  badVersion: validateStage2Manifest(badVersion),
+  badPhase: validateStage2Manifest(badPhase),
+  badChecks: validateStage2Manifest(badChecks),
+  badDigestAlias: validateStage2Manifest(badDigestAlias)
+}};
+console.log(JSON.stringify(out));
+"""
+        proc = subprocess.run(
+            [node, "-e", js, json.dumps({"schema": json.loads(schema_match.group(1)), "fixture": fixture})],
+            capture_output=True, text=True, check=True,
+        )
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["valid"], [])
+        for case in ("missing", "extra", "badVersion", "badPhase", "badChecks", "badDigestAlias"):
+            with self.subTest(case=case):
+                self.assertTrue(result[case], f"Browser validator failed to reject {case}")
+
     def test_rto_and_rpo_are_not_invented(self) -> None:
         self.assertIn('if (d.rto_seconds !== undefined)', HTML)
         self.assertIn("RPO is not calculated from a sequence watermark alone", (ROOT / "docs" / "console-guide.md").read_text(encoding="utf-8"))
