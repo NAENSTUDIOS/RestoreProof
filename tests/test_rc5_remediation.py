@@ -32,6 +32,40 @@ class MemoryS3:
         return {"ETag": '"test-etag"'}
 
 
+class ConditionalRaceS3:
+    """S3 test double that injects a concurrent writer between GET and conditional PUT."""
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+        self.version = 0
+        self.race_once = False
+        self.put_conditions: list[dict[str, str]] = []
+
+    def _etag(self) -> str:
+        return f'"etag-{self.version}"'
+
+    def get_object(self, Bucket: str, Key: str) -> dict:
+        if Key not in self.objects:
+            raise KeyError(Key)
+        return {"Body": io.BytesIO(self.objects[Key]), "ETag": self._etag()}
+
+    def put_object(self, Bucket: str, Key: str, Body: bytes, **kwargs) -> dict:
+        self.put_conditions.append({k: str(kwargs[k]) for k in ("IfMatch", "IfNoneMatch") if k in kwargs})
+        if kwargs.get("IfNoneMatch") == "*" and Key in self.objects:
+            raise RuntimeError("PreconditionFailed: object already exists")
+        if "IfMatch" in kwargs and kwargs["IfMatch"] != self._etag():
+            raise RuntimeError("PreconditionFailed: ETag changed")
+        if self.race_once and "IfMatch" in kwargs:
+            self.race_once = False
+            current = json.loads(self.objects[Key].decode("utf-8"))
+            current["resource_ids"]["concurrent_writer_volume"] = "vol-raced"
+            self.objects[Key] = json.dumps(current, sort_keys=True).encode("utf-8")
+            self.version += 1
+            raise RuntimeError("PreconditionFailed: simulated concurrent update")
+        self.objects[Key] = Body
+        self.version += 1
+        return {"ETag": self._etag()}
+
+
 class RC5ShellAndVerifierTests(unittest.TestCase):
     def test_dump_recovered_rows_uses_psql_stdin_variables_and_propagates_failure(self) -> None:
         helper = ROOT / "scripts" / "dump_recovered_rows.sh"
@@ -146,6 +180,29 @@ class RC5LeaseAndSSMContractTests(unittest.TestCase):
         self.assertEqual(record["resource_ids"]["volume_ids"], ["vol-data", "vol-wal"])
         self.assertEqual(record["state"], "TERMINAL_SUCCESS")
         self.assertTrue(record["reaper_eligible"])
+
+    def test_durable_lease_uses_compare_and_swap_and_retries_concurrent_updates(self) -> None:
+        s3 = ConditionalRaceS3()
+        cfg = {"LEASE_BUCKET": "lease-bucket"}
+        execution_arn = "arn:aws:states:ap-south-1:123456789012:execution:restoreproof:run-cas"
+
+        orchestrator._persist_run_lease(
+            s3, cfg, "run-cas", "CREATED", execution_arn=execution_arn,
+            resource_ids={"snapshot_ids": ["snap-data", "snap-wal"]},
+        )
+        self.assertEqual(s3.put_conditions[0], {"IfNoneMatch": "*"})
+
+        s3.race_once = True
+        orchestrator._persist_run_lease(
+            s3, cfg, "run-cas", "ACTIVE", resource_ids={"validator_instance_id": "i-validator"}
+        )
+        record = json.loads(s3.objects["leases/run-cas.json"].decode("utf-8"))
+        self.assertEqual(record["resource_ids"]["concurrent_writer_volume"], "vol-raced")
+        self.assertEqual(record["resource_ids"]["validator_instance_id"], "i-validator")
+        self.assertEqual(record["resource_ids"]["snapshot_ids"], ["snap-data", "snap-wal"])
+        self.assertEqual(record["execution_arn"], execution_arn)
+        self.assertEqual(record["state"], "ACTIVE")
+        self.assertTrue(any("IfMatch" in condition for condition in s3.put_conditions))
 
     def test_durable_lease_rejects_missing_or_changed_execution_arn(self) -> None:
         s3 = MemoryS3()
