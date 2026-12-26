@@ -25,7 +25,7 @@ variable "source_ami_id" {
 
   validation {
     condition     = can(regex("^ami-[0-9a-f]{8,17}$", var.source_ami_id))
-    error_message = "source_ami_id must be an explicit pinned AWS AMI ID (e.g. ami-0123456789abcdef0)."
+    error_message = "Source AMI ID must be an explicit pinned AWS AMI ID (e.g. ami-0123456789abcdef0)."
   }
 }
 
@@ -52,7 +52,7 @@ variable "aws_cli_version" {
 
   validation {
     condition     = can(regex("^2\\.[0-9]+\\.[0-9]+$", var.aws_cli_version))
-    error_message = "aws_cli_version must be an explicit pinned 2.x.y semver."
+    error_message = "AWS CLI version must be an explicit pinned 2.x.y semantic version."
   }
 }
 
@@ -62,7 +62,7 @@ variable "aws_cli_zip_sha256" {
 
   validation {
     condition     = can(regex("^[0-9a-f]{64}$", var.aws_cli_zip_sha256))
-    error_message = "aws_cli_zip_sha256 must be a verified 64-character lowercase SHA-256 hex digest."
+    error_message = "AWS CLI ZIP SHA-256 must be a verified 64-character lowercase hexadecimal digest."
   }
 }
 
