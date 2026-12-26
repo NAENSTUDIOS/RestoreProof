@@ -103,6 +103,13 @@ def _paginate(client: Any, op_name: str, **kwargs: Any) -> list[dict[str, Any]]:
             (key for key in ("NextToken", "NextMarker", "NextContinuationToken", "nextToken", "next_marker") if page.get(key)),
             None,
         )
+        if token_key is None and page.get("IsTruncated") is True:
+            if page.get("Marker"):
+                token_key = "Marker"
+            else:
+                raise RuntimeError(
+                    f"{op_name} reported IsTruncated=true without a continuation Marker; refusing incomplete inventory."
+                )
         if token_key is None:
             break
         token = str(page[token_key])
@@ -111,6 +118,7 @@ def _paginate(client: Any, op_name: str, **kwargs: Any) -> list[dict[str, Any]]:
         seen_tokens.add(token)
         request_key = {
             "NextToken": "NextToken",
+            "Marker": "Marker",
             "NextMarker": "Marker",
             "NextContinuationToken": "ContinuationToken",
             "nextToken": "nextToken",
