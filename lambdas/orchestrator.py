@@ -957,6 +957,12 @@ def build_evidence_manifest(
 
     orphans = list(orphan_aws_resources or [])
     clean_ok = cleanup_status in {"VERIFIED_ZERO_ORPHANS", "CLEAN", "VERIFIED_CLEAN"} and len(orphans) == 0
+    normalized_cleanup_status = (
+        "VERIFIED_ZERO_ORPHANS" if clean_ok
+        else "ORPHANS_REMAINING" if orphans
+        else cleanup_status if cleanup_status in {"CLEANUP_UNVERIFIED", "UNKNOWN", "NOT_APPLICABLE"}
+        else "CLEANUP_UNVERIFIED"
+    )
 
     all_ok = (
         pg_is_in_recovery_final is False
@@ -1018,7 +1024,7 @@ def build_evidence_manifest(
         "rto_seconds": normalized_rto,
         "verdict": verdict,
         "failure_code": None if verdict == "PASS" else "INTEGRITY_OR_CLEANUP_FAILURE",
-        "cleanup_status": cleanup_status,
+        "cleanup_status": normalized_cleanup_status,
         "checks": checks,
     }
     body["drill_status"] = verdict
