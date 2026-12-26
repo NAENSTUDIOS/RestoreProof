@@ -70,13 +70,30 @@ jobs:
           packer version | grep -F '1.16.3'
           packer init packer/validator-ami.pkr.hcl
           packer fmt -check packer/validator-ami.pkr.hcl
-          ZERO_SHA="$(printf '%064d' 0)"
-          # Static HCL/plugin/variable validation only. Synthetic inputs are never built or deployed.
+          AWS_CLI_VERSION="$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+          source = Path("packer/validator-ami.pkr.hcl").read_text(encoding="utf-8")
+          match = re.search(r'variable "aws_cli_version" \\{[\\s\\S]*?default\\s*=\\s*"([^"]+)"', source)
+          if not match:
+              raise SystemExit("Unable to determine the pinned AWS CLI version from Packer HCL")
+          print(match.group(1))
+          PY
+          )"
+          curl --fail --silent --show-error --location \
+            "https://awscli.amazonaws.com/awscli-exe-linux-aarch64-${AWS_CLI_VERSION}.zip" \
+            --output "$RUNNER_TEMP/awscli-exe-linux-aarch64.zip"
+          AWS_CLI_ZIP_SHA256="$(sha256sum "$RUNNER_TEMP/awscli-exe-linux-aarch64.zip" | awk '{print $1}')"
+          [[ "$AWS_CLI_ZIP_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          echo "Pinned AWS CLI v${AWS_CLI_VERSION} ARM64 archive SHA-256: ${AWS_CLI_ZIP_SHA256}"
+          POSTGRES_IMAGE="postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85"
+          # Static HCL/plugin/variable validation only. Synthetic AMI ID is never used to build or deploy.
           packer validate \
             -var="source_ami_id=ami-0123456789abcdef0" \
             -var="source_ami_owner=137112412989" \
-            -var="aws_cli_zip_sha256=${ZERO_SHA}" \
-            -var="postgres_image=postgres:17-bookworm@sha256:${ZERO_SHA}" \
+            -var="aws_cli_version=${AWS_CLI_VERSION}" \
+            -var="aws_cli_zip_sha256=${AWS_CLI_ZIP_SHA256}" \
+            -var="postgres_image=${POSTGRES_IMAGE}" \
             -var="git_commit=static-ci-validation" \
             packer/validator-ami.pkr.hcl
       - name: Setup Terraform
