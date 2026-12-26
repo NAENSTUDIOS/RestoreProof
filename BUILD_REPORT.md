@@ -75,8 +75,8 @@ The RC4 independent review identified seven findings (RC4-001 through RC4-007). 
 
 ## Latest GitHub-Hosted CI Verification (zero AWS operations)
 
-The complete pull-request CI run on the current `chatgpt/rc5-engineering` head completed successfully:
-- GitHub Actions run: `51981256602` (exact head `7b3ab7847f43a87763f56b7128035c1366e2fd2d`)
+The latest source/workflow pull-request CI run completed successfully:
+- GitHub Actions run: `51981933263` (source/workflow head `c273e41b83d36dd1a8bb883a7ce1bc9d20268cf9`)
 - Job conclusion: `success`
 - Unit tests: `140` passed (0 failures, 0 errors, 0 skips)
 - Structural audit: `29/29` ASL states reachable
