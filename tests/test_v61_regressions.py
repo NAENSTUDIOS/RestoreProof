@@ -281,7 +281,8 @@ class TestV61Regressions(unittest.TestCase):
         for name in ("EXPECTED_CLUSTER_STATE", "cluster_state", "data_uid_gid", "wal_uid_gid"):
             self.assertIn("$" + name, copier)
             self.assertIn("$$" + name, copier)
-        self.assertNotIn("pg_controldata /restore-pgdata", copier)
+        self.assertNotIn("cluster_state=$(pg_controldata ", copier)
+
     def test_local_recovery_scenario_calls_api_inside_compose_containers(self) -> None:
         scenario = (ROOT / "scripts" / "run_scenario.py").read_text(encoding="utf-8")
         self.assertIn('"docker", "compose", "exec", "-T", service, "python", "-c", script', scenario)
