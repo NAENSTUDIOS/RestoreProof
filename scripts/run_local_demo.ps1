@@ -22,7 +22,7 @@ py -m unittest discover -s tests -p "test_*.py" -v
 
 Write-Host "==> 2. Starting PostgreSQL 17 + FastAPI Workload Harness (Docker Compose)..." -ForegroundColor Cyan
 docker compose up -d --build --wait db api
-docker compose exec -T db /usr/local/bin/check_restoreproof_mounts.sh
+docker compose exec -T db bash /usr/local/bin/check_restoreproof_mounts.sh
 
 Write-Host "==> 3. Running Live API Contract Tests against Docker Compose..." -ForegroundColor Cyan
 $env:RESTOREPROOF_API_URL = "http://127.0.0.1:8000"
