@@ -911,15 +911,31 @@ class TestV62RC2ChatGPTAmendments(unittest.TestCase):
         )
 
     # Section 7 (RP6-16 + Q3): Durable S3 Run Lease Registry & fail-closed pagination
-    def test_rc2_durable_lease_protects_active_and_cleanup_in_progress_even_when_stale(self) -> None:
+    def test_rc2_durable_lease_requires_expiry_and_terminal_sfn_even_when_reaper_eligible(self) -> None:
         now = datetime.now(timezone.utc)
-        old = now - timedelta(hours=5)  # Much older than 120-minute stale window
-
+        old = now - timedelta(hours=5)
+        arn_active = "arn:aws:states:ap-south-1:123456789012:execution:rp:active-old"
+        arn_cleanup = "arn:aws:states:ap-south-1:123456789012:execution:rp:cleanup-ip"
+        arn_terminal = "arn:aws:states:ap-south-1:123456789012:execution:rp:terminal"
         leases = {
-            "leases/run-active-old.json": json.dumps(orphan_reaper.build_run_lease_record("run-active-old", "ACTIVE")).encode(),
-            "leases/run-cleanup-ip.json": json.dumps(orphan_reaper.build_run_lease_record("run-cleanup-ip", "CLEANUP_IN_PROGRESS")).encode(),
+            "leases/run-active-old.json": json.dumps(
+                orphan_reaper.build_run_lease_record(
+                    "run-active-old", "ACTIVE", execution_arn=arn_active, lease_ttl_seconds=60, now_utc=old
+                )
+            ).encode(),
+            "leases/run-cleanup-ip.json": json.dumps(
+                orphan_reaper.build_run_lease_record(
+                    "run-cleanup-ip", "CLEANUP_IN_PROGRESS", execution_arn=arn_cleanup,
+                    lease_ttl_seconds=60, now_utc=old
+                )
+            ).encode(),
             "leases/run-corrupt.json": b"{not-valid-json",
-            "leases/run-terminal.json": json.dumps(orphan_reaper.build_run_lease_record("run-terminal", "TERMINAL_FAILURE")).encode(),
+            "leases/run-terminal.json": json.dumps(
+                orphan_reaper.build_run_lease_record(
+                    "run-terminal", "TERMINAL_FAILURE", execution_arn=arn_terminal,
+                    lease_ttl_seconds=60, now_utc=old
+                )
+            ).encode(),
         }
 
         class FakeLeaseS3:
@@ -959,21 +975,57 @@ class TestV62RC2ChatGPTAmendments(unittest.TestCase):
             def terminate_instances(self, InstanceIds: list[str]) -> None:
                 terminated.extend(InstanceIds)
 
+        class FakeSFN:
+            def list_executions(self, **_kwargs: Any) -> dict[str, Any]:
+                return {"executions": []}
+
+            def describe_execution(self, executionArn: str) -> dict[str, Any]:
+                status = "FAILED" if executionArn == arn_terminal else "RUNNING"
+                return {"executionArn": executionArn, "status": status, "input": json.dumps({"run_id": executionArn.rsplit(":", 1)[-1]})}
+
         os.environ["LEASE_BUCKET"] = "rp-evidence"
+        os.environ["STATE_MACHINE_ARN"] = "arn:aws:states:ap-south-1:123456789012:stateMachine:rp"
         try:
             res = orphan_reaper.lambda_handler(
                 {"stale_threshold_minutes": 60},
                 None,
                 ec2_client=FakeEC2(),
-                sfn_client=None,
+                sfn_client=FakeSFN(),
                 s3_client=FakeLeaseS3(),
             )
         finally:
             os.environ.pop("LEASE_BUCKET", None)
-        # Only TERMINAL_FAILURE (reaper_eligible=True) is reaped; ACTIVE, CLEANUP_IN_PROGRESS, and corrupt/OWNERSHIP_UNKNOWN are protected!
+            os.environ.pop("STATE_MACHINE_ARN", None)
+
+        # Expired ACTIVE/CLEANUP leases with RUNNING executions remain protected.
+        # OWNERSHIP_UNKNOWN remains protected. Only expired + terminal SFN is reapable.
         self.assertEqual(terminated, ["i-run-terminal"])
         self.assertEqual(res["reaped"], ["i-run-terminal"])
         self.assertEqual(res["skipped_count"], 3)
+
+    def test_rc2_reaper_fails_closed_when_state_machine_arn_missing(self) -> None:
+        class NoopS3:
+            def list_objects_v2(self, **_kwargs: Any) -> dict[str, Any]:
+                raise AssertionError("S3 lease listing must not begin without State Machine ARN")
+
+        class NoopEC2:
+            def describe_instances(self, **_kwargs: Any) -> dict[str, Any]:
+                raise AssertionError("EC2 inventory must not begin without State Machine ARN")
+
+        os.environ["LEASE_BUCKET"] = "rp-evidence"
+        os.environ.pop("STATE_MACHINE_ARN", None)
+        try:
+            result = orphan_reaper.lambda_handler(
+                {}, None, ec2_client=NoopEC2(), sfn_client=None, s3_client=NoopS3()
+            )
+        finally:
+            os.environ.pop("LEASE_BUCKET", None)
+            os.environ.pop("STATE_MACHINE_ARN", None)
+        self.assertEqual(result["status"], "FAILED")
+        self.assertEqual(result["cleanup_status"], "UNKNOWN")
+        self.assertEqual(result["reason"], "STATE_MACHINE_ARN_NOT_CONFIGURED")
+        self.assertEqual(result["reaped"], [])
+
 
     def test_rc2_reaper_aborts_on_incomplete_sfn_pagination_or_describe_error(self) -> None:
         class TruncatedSFN:
@@ -1521,7 +1573,8 @@ class TestV62RC4AuditClosures(unittest.TestCase):
             def describe_execution(self, executionArn: str) -> dict[str, Any]:
                 raise RuntimeError("ThrottlingException")
 
-        self.assertEqual(orphan_reaper.discover_terminal_execution_arns(ErrorSFN(), lease_expired, now_utc=now), set())
+        with self.assertRaisesRegex(orphan_reaper.ReaperOwnershipUncertaintyError, "Unable to verify terminal Step Functions status"):
+            orphan_reaper.discover_terminal_execution_arns(ErrorSFN(), lease_expired, now_utc=now)
 
         # 5) Malformed lease_expires_utc -> stays fail-closed
         lease_malformed = {
