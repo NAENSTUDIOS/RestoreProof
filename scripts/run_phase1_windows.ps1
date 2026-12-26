@@ -35,6 +35,7 @@ $script:ScenarioArtifactInitiallyAbsent = @()
 $script:ScenarioArtifactBackupDir = $null
 $script:ScenarioArtifactOutputDir = $null
 $script:CommitSha = $null
+$script:RemoteHeadSha = $null
 $script:BranchName = $null
 $script:ToolVersions = [ordered]@{}
 $script:ComposeCleanupStatus = "NOT_REQUIRED"
@@ -257,12 +258,22 @@ try {
         Invoke-Native -Label "Fetch latest engineering branch" -Executable "git" -Arguments @("fetch", "origin")
         Invoke-Native -Label "Fast-forward only to latest engineering branch" -Executable "git" -Arguments @("pull", "--ff-only", "origin", "chatgpt/rc5-engineering")
 
+        $script:RemoteHeadSha = (& git rev-parse "origin/chatgpt/rc5-engineering" 2>&1 | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $script:RemoteHeadSha -notmatch "^[0-9a-f]{40}$") {
+            throw "Unable to resolve a valid fetched remote engineering-branch SHA."
+        }
+
         $script:CommitSha = (& git rev-parse HEAD 2>&1 | Out-String).Trim()
         if ($LASTEXITCODE -ne 0 -or $script:CommitSha -notmatch "^[0-9a-f]{40}$") {
             throw "Unable to capture a valid Git commit SHA."
         }
+        if ($script:CommitSha -ne $script:RemoteHeadSha) {
+            throw "The local checkout is not exactly at origin/chatgpt/rc5-engineering after fast-forward. Refusing to verify a local-only or divergent commit."
+        }
+
         Write-Host ("Branch: " + $script:BranchName)
         Write-Host ("Commit: " + $script:CommitSha)
+        Write-Host ("Remote engineering head: " + $script:RemoteHeadSha)
     }
 
     Invoke-Gate -Name "Toolchain preflight" -Action {
@@ -657,6 +668,7 @@ finally {
         repository_root = $repoRoot
         branch = $script:BranchName
         commit_sha = $script:CommitSha
+        remote_head_sha = $script:RemoteHeadSha
         compose_project = $projectName
         tool_versions = $script:ToolVersions
         gates = $script:GateResults

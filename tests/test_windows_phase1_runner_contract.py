@@ -52,6 +52,15 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         self.assertIn('-Executable $script:CheckovExe -Arguments @(', self.source)
         self.assertNotIn('"checkov==3.2.389"', self.source.split('Install project runtime and bounded development dependencies into .venv')[1].split('$toolsRoot =')[0])
 
+    def test_runner_verifies_exact_remote_engineering_head_after_fast_forward(self) -> None:
+        self.assertIn(
+            '$script:RemoteHeadSha = (& git rev-parse "origin/chatgpt/rc5-engineering"',
+            self.source,
+        )
+        self.assertIn("if ($script:CommitSha -ne $script:RemoteHeadSha)", self.source)
+        self.assertIn("Refusing to verify a local-only or divergent commit", self.source)
+        self.assertIn("remote_head_sha = $script:RemoteHeadSha", self.source)
+
     def test_terraform_init_is_backend_free_and_versions_match_ci(self) -> None:
         self.assertIn('"init", "-backend=false", "-input=false", "-lockfile=readonly"', self.source)
         self.assertIn("Terraform v1\\.10\\.5", self.source)
