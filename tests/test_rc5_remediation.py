@@ -287,7 +287,7 @@ class RC5LeaseAndSSMContractTests(unittest.TestCase):
         version_block = template[template.index('variable "aws_cli_version"'):template.index('variable "aws_cli_zip_sha256"')]
         digest_block = template[template.index('variable "aws_cli_zip_sha256"'):template.index('variable "git_commit"')]
         self.assertIn('default     = "2.44.5"', version_block)
-                self.assertIn("regex", version_block)
+        self.assertIn("regex", version_block)
         self.assertIn("var.aws_cli_version", version_block)
         self.assertNotIn("default", digest_block)
         self.assertIn("^[0-9a-f]{64}$", digest_block)
