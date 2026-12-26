@@ -20,7 +20,7 @@
 
 ### Evidence pack
 
-- Exact-head hosted CI run: [GitHub Actions run 51998580813](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/51998580813), commit `d6c1f98596e7ff3175ea08c5f138e61bb5ed8bc7`.
+- Exact-head hosted CI run: [GitHub Actions run 51999541179](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/51999541179), commit `8e65ba26f04d5f3c13b3b105e8db28ffd84532f4`.
 - Source defect ledger with current file:line references: [`docs/rc5-defect-ledger.md`](rc5-defect-ledger.md).
 - Full offline/build verification and gate boundaries: [`BUILD_REPORT.md`](../BUILD_REPORT.md).
 - Workstation checks and gated operator execution plan: [`docs/jan20-execution-playbook.md`](jan20-execution-playbook.md).

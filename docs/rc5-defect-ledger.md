@@ -26,8 +26,8 @@
 
 ## Current verified release evidence
 
-- Exact-head GitHub Actions run: `51998580813` — **success**.
-- Exact head: `d6c1f98596e7ff3175ea08c5f138e61bb5ed8bc7`.
+- Exact-head GitHub Actions run: `51999541179` — **success**.
+- Exact head: `8e65ba26f04d5f3c13b3b105e8db28ffd84532f4`.
 - Offline unit/regression suite: **156 tests**, 0 failures, 0 errors, 0 skips.
 - Structural audit: **29/29** ASL states reachable; 2 workflows parsed.
 - Custom IaC policy audit: **24/24** policies pass.

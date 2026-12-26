@@ -1,0 +1,213 @@
+# RestoreProof — Phased Execution and Release Plan
+
+**As of:** 27 December 2026  
+**Target:** 30 January 2027  
+**Region:** `ap-south-1` (Mumbai)  
+**Candidate:** `v6.2-Hardening-RC5`  
+**Implementation owner:** ChatGPT — sole implementation agent, as directed by the project owner  
+**Engineering branch:** `chatgpt/rc5-engineering`  
+**Release rule:** complete and close one phase before starting the next; do not bypass a failed gate.
+
+## 1. Current verified baseline
+
+The project is at **65/100 weighted completion points**. This is a project-management score, not an AWS operational-readiness claim.
+
+| Completed work | Points |
+|---|---:|
+| Architecture, design and technical requirements | 10/10 |
+| Core source implementation and 16 tracked defect closures | 25/25 |
+| Hosted CI, automated tests and hosted PostgreSQL 17 recovery | 20/20 |
+| Documentation, runbooks and review templates | 10/10 |
+| **Completed baseline** | **65/65** |
+
+Latest verified repository facts before this plan commit:
+- RC5 engineering branch head: `8e65ba26f04d5f3c13b3b105e8db28ffd84532f4`.
+- GitHub Actions run [#51999541179](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/51999541179): completed successfully on that exact head; both jobs passed.
+- Offline suite: 156 tests, zero failures, zero errors and zero skips.
+- Hosted PostgreSQL 17 graceful and forced-crash/WAL recovery passed, including row integrity and offline checksum validation.
+- PR #2 is open, draft and unmerged. `main` remains at the preserved RC4 baseline `df70af4744467b41bbfa8054568a005202bfb8b2`.
+
+These results do **not** prove a live AWS EBS snapshot/restore, Nitro NVMe mapping, a real regional AMI, Windows workstation parity, independent Board approval, or live teardown.
+
+## 2. Non-negotiable execution controls
+
+1. **No phase skipping.** A phase closes only when its acceptance criteria and evidence are recorded.
+2. **No fabricated evidence.** A command not run, reviewer not engaged, AWS resource not created, or approval not received remains pending.
+3. **No main-branch changes or automatic merge.** Work remains on `chatgpt/rc5-engineering`; PR #2 stays draft/unmerged until the owner explicitly authorizes a release decision.
+4. **Sole implementation agent.** ChatGPT performs the repository implementation and review work. Do not assign Gemini or another agent unless the owner changes this direction.
+5. **₹0 additional AWS spend remains the default.** No chargeable AWS resource, build, deployment, snapshot, restore, or paid retention setup may proceed without explicit owner approval after a cost estimate. If the live drill cannot be executed within an approved zero-out-of-pocket boundary, stop; do not silently incur charges.
+6. **AWS actions require a separate approval.** AWS API reads (including SSM/EC2 AMI discovery), Terraform apply/destroy, Packer build, IAM changes, deployments and live drills are not authorized by this plan.
+7. **Keep evidence and source separate.** Hosted Linux tests, local Windows tests, static validation, live AWS evidence, Scorecard A and Scorecard B are distinct evidence classes.
+8. **No feature expansion during closure.** Fix defects and gaps required by acceptance criteria; do not add unrelated features or redesign the agreed architecture.
+
+## 3. Remaining phase map
+
+| Phase | Scope | Points | Entry condition | Exit condition |
+|---|---|---:|---|---|
+| 1 | Designated Windows workstation parity | 5 | Hosted gates A–F green | All workstation checks pass; logs/results recorded |
+| 2 | Real Mumbai AMI identity and Packer validation | 5 | Phase 1 closed; owner authorizes required AWS read | Real AL2023 ARM64 AMI ID/owner pinned; Packer validate passes; no build |
+| 3 | Six independent Scorecard A reviews and Design Freeze | 10 | Phases 1–2 closed; evidence pack frozen | Six real independent scores each >9.2/10; no unresolved Critical/High issue; owner signs Design Freeze |
+| 4 | Live-drill cost, security and change authorization | 2 | Phase 3 Design Freeze approved | Explicit run authorization, tested rollback/cleanup plan, cost bound and acceptable zero-out-of-pocket funding |
+| 5 | Gated AWS foundation and isolated drill environment | 3 | Phase 4 closed; AWS action approval granted | OIDC, state/evidence foundation and ephemeral cleanroom deployed and security-checked |
+| 6 | Actual multi-volume EBS snapshot/restore and PostgreSQL recovery | 6 | Phase 5 infrastructure passes preflight | Live storage mapping, exact snapshots, restore, WAL recovery and data-integrity evidence pass |
+| 7 | Immutable evidence, teardown, Scorecard B and release closure | 4 | Phase 6 passes | Evidence signature/retention verified; full teardown clean; operational reviewers and owner sign off |
+| **Remaining** |  | **35** |  | **100/100 only after all exit criteria pass** |
+
+### Phase 1 — Windows workstation parity (5 points)
+
+**Purpose:** reproduce the hosted checks on the designated Windows workstation; do not deploy or call AWS.
+
+Tasks:
+1. Confirm the repository is on `chatgpt/rc5-engineering` and record the exact commit SHA.
+2. Run `py scripts/generate_lockfiles.py --strict`; require `all_present: true` and `all_valid: true`.
+3. Run `terraform fmt -check -recursive infra/`, then `terraform init -backend=false -input=false` and `terraform validate` for `infra/bootstrap-oidc`, `infra/evidence` and `infra/cleanroom`.
+4. Run Packer 1.16.3 `init`, `fmt -check` and static `validate` using the approved real AMI input from Phase 2. Do not run `packer build`.
+5. Run Bash syntax, ShellCheck, TFLint and Checkov using the documented Windows/WSL/Git Bash toolchain.
+6. Run the PostgreSQL 17 Docker Desktop graceful and forced-crash scenarios; require `INTEGRITY_OK`, matching watermarks, `pg_amcheck_status=PASS`, contiguous sequence, row SHA-256 parity, zero payload mismatches and zero bad `pg_checksums`.
+7. Run the documented Docker cleanup and verify no project containers, network or volumes remain.
+8. Attach redacted terminal output and tool versions to the phase record; do not expose credentials or secrets.
+
+**Acceptance:** every applicable check exits successfully on the designated workstation; any mismatch is fixed on the feature branch, then the entire relevant test set and exact-head CI are rerun. This phase cannot be marked complete by hosted CI alone.
+
+**Execution boundary:** ChatGPT cannot operate the owner's Windows desktop. The owner must run these workstation-only commands and provide their output; ChatGPT then reviews the evidence and resolves any source defect.
+
+### Phase 2 — Regional AMI identity and Packer validation (5 points)
+
+**Purpose:** replace the synthetic CI AMI placeholder with a real, pinned source AMI for Mumbai.
+
+Tasks:
+1. Obtain explicit approval for the AWS Systems Manager public-parameter read and any additional verification reads.
+2. Resolve `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64` in `ap-south-1`.
+3. Verify the returned AMI is owned by `137112412989`, is ARM64 and is the intended AL2023 image.
+4. Record the AMI ID, owner, architecture, image name, discovery time and source parameter in the phase evidence.
+5. Keep the existing AWS CLI 2.44.5 installer SHA-256 and immutable PostgreSQL 17 digest pins; verify the downloaded archive digest.
+6. Run Packer 1.16.3 `init`, `fmt -check` and `validate` with the real pinned inputs.
+7. Rerun exact-head CI.
+
+**Acceptance:** reproducible Packer static validation succeeds with a real regional source AMI and verified pins. **No AMI build or deployment occurs in this phase.**
+
+**Stop condition:** if the owner does not authorize the AWS read, or the AMI cannot be verified, keep Phase 2 pending. Do not guess an AMI ID.
+
+### Phase 3 — Independent Board review and Design Freeze (10 points)
+
+**Purpose:** obtain the actual independent review required by the project; ChatGPT must not impersonate reviewers.
+
+Required Scorecard A reviewers:
+1. Senior AWS Cloud Engineer.
+2. Senior Solutions Architect.
+3. Senior DevOps Engineer.
+4. Senior SRE.
+5. Chief Cloud Security Lead.
+6. Technical Hiring Manager.
+
+Tasks:
+- Freeze the review evidence pack to one exact commit and exact successful CI run.
+- Provide architecture, threat model, cost model, ADRs, defect ledger, test evidence, runbooks, Phase 1 workstation output and Phase 2 AMI validation record.
+- Each reviewer independently records identity, organization/role, numeric score, written rationale, evidence references, unresolved concerns, date and signature/reference.
+- Require **each individual score to be strictly greater than 9.2/10**. Do not average scores or convert a blank score into a pass.
+- Resolve every Critical/High issue raised by a reviewer; rerun affected tests and CI; re-issue the evidence pack if the commit changes.
+- Obtain explicit owner Design Freeze approval.
+
+**Acceptance:** six actual independent reviews are complete, all six scores exceed 9.2, no unresolved Critical/High finding remains, and the owner records Design Freeze approval. Scorecard A is design/implementation readiness only; it is not the live AWS operational sign-off.
+
+**Execution boundary:** reviewers must be real independent people. ChatGPT may prepare the review packet, answer questions and fix source defects, but cannot create their signatures or claim their approval.
+
+### Phase 4 — Live-drill authorization and cost/security preflight (2 points)
+
+**Purpose:** make the live drill safe, bounded and explicitly approved before any AWS change.
+
+Tasks:
+- Produce a current region-specific cost estimate for every planned chargeable resource: validator EC2/AMI build, EBS volumes and snapshots, VPC endpoints, S3 evidence storage/Object Lock, logs, Step Functions/Lambda and any retained resources.
+- Identify whether eligible AWS credits or an explicitly approved funding source fully cover the estimate. The default allowed additional out-of-pocket spend is ₹0.
+- Document resource sizes, maximum run duration, snapshot retention, evidence retention, teardown deadline and budget alarm/stop conditions.
+- Confirm the private-network design has no NAT Gateway or Internet Gateway; list only required endpoints and egress.
+- Confirm IAM separation, OIDC trust conditions, plan/apply roles, approval environments, break-glass process and teardown ownership.
+- Review failure paths, orphan reaper conditions, evidence retention, rollback and cleanup commands.
+- Obtain explicit owner approval for the exact commit, region, action window, resources and maximum cost.
+
+**Acceptance:** written authorization and a cost bound exist, and the approved funding means no unapproved out-of-pocket spend. A cost estimate alone is not deployment authorization.
+
+**Hard stop:** if the drill requires unapproved spend or the zero-out-of-pocket condition cannot be demonstrated, do not execute Phases 5–7. Preserve the engineering-complete candidate and report live AWS validation as blocked.
+
+### Phase 5 — Gated AWS foundation and ephemeral cleanroom (3 points)
+
+**Purpose:** deploy only the approved minimal foundation and temporary test environment.
+
+Tasks:
+1. Verify the approved commit and GitHub environment protection before any apply.
+2. Bootstrap GitHub OIDC and the dedicated Terraform state arrangement; perform the documented local-to-S3 state migration with locking only after its prerequisites are verified.
+3. Separate persistent OIDC/evidence resources from the ephemeral cleanroom state.
+4. Create the evidence vault with the approved versioning/Object Lock/endpoint policies and retention configuration.
+5. Build the validator AMI only after explicit approval; verify its manifest and pinned artifacts.
+6. Deploy the ephemeral private cleanroom; inspect route tables, endpoints, IAM and resource inventory before the drill.
+7. Record deployment outputs and resource IDs; verify the approved resource/cost boundary.
+8. Stop and tear down immediately if network isolation, IAM, cost or resource inventory differs from the approved plan.
+
+**Acceptance:** only approved resources exist; the cleanroom is private and configured as designed; the evidence vault is correctly configured; the exact deployment commit and resource inventory are recorded.
+
+### Phase 6 — Live multi-volume EBS restore and PostgreSQL recovery (6 points)
+
+**Purpose:** prove the actual AWS restore path rather than infer it from local Docker results.
+
+Tasks:
+1. Verify Nitro NVMe volume-ID-to-device mapping on the validator host.
+2. Prove PGDATA and PGWAL are separate intended EBS volumes and filesystems; fail closed on ambiguity.
+3. Quiesce PostgreSQL safely and record the database watermark and consistency metadata.
+4. Create exactly the intended non-boot multi-volume snapshots; verify source volume IDs, tags and `ExcludeBootVolume=true`.
+5. Restore into the isolated cleanroom and verify restored volume-to-device mapping again.
+6. Recover PostgreSQL/WAL and prove `pg_is_in_recovery() = false`.
+7. Run online `pg_amcheck`, offline `pg_checksums --check`, contiguous row-sequence checks and canonical row SHA-256 parity.
+8. Capture independently measured phase timings. Do not substitute one duration for another or claim RTO/RPO that was not measured under a defined contract.
+9. Run negative/fault-path checks only when included in the approved one-drill scope and cost bound.
+
+**Acceptance:** all live storage, snapshot, PostgreSQL and row-integrity assertions pass with retained raw evidence. Any inconsistency is a failed drill, not a warning to suppress.
+
+### Phase 7 — Immutable evidence, teardown, Scorecard B and release (4 points)
+
+**Purpose:** prove the result is trustworthy, resources are cleaned up and operational approval is justified.
+
+Tasks:
+1. Write the evidence bundle conditionally; record S3 VersionId, canonical digest, detached signature and Object Lock GOVERNANCE retention/RetainUntilDate.
+2. Independently recompute and verify the canonical evidence digest and signature.
+3. Verify lease ownership and that the orphan reaper requires both expired lease and conclusive terminal Step Functions status.
+4. Destroy only the ephemeral cleanroom resources; preserve approved long-lived evidence/state resources.
+5. Run `py scripts/teardown_audit.py --live --include-untagged --region ap-south-1 --project RestoreProof`.
+6. Require every inventory class to be conclusive and `teardown_clean: true`; investigate every unverified resource, API error, pagination gap or unexpected object.
+7. Collect the actual cost/billing report and verify no unapproved resource remains.
+8. Submit the complete live evidence pack to the independent reviewers for Scorecard B.
+9. Obtain separate Scorecard B conclusions and explicit owner operational-release approval.
+10. Update README, BUILD_REPORT, defect ledger, scorecards and release notes to the actual final state; create a release tag only after owner authorization.
+
+**Acceptance:** immutable evidence validates, ephemeral resources are accounted for and removed, the teardown audit is clean, cost is within the approved boundary, Scorecard B is independently approved, and the owner authorizes release.
+
+## 4. Standard phase-closure record
+
+For every phase, record all of the following before changing its status to COMPLETE:
+
+- Phase number, start/end date and owner.
+- Exact branch and commit SHA tested.
+- Commands/actions performed and tool versions.
+- Pass/fail output and links to CI or evidence artifacts.
+- Defects found, fixes applied and regression tests run.
+- Security, cost and cleanup findings.
+- Human approvals required and the exact approval reference.
+- Explicit exit decision: `PASS`, `BLOCKED` or `FAIL`.
+
+A phase marked `BLOCKED` or `FAIL` does not earn its points and does not authorize the next phase. A source change after a phase's verification invalidates affected evidence; rerun those checks against the new exact commit.
+
+## 5. Current execution position
+
+- Phase 0 / baseline: **COMPLETE** — 65/65 points evidenced as listed above.
+- Phase 1 / Windows workstation: **NOT STARTED — owner workstation evidence required**.
+- Phase 2 / regional AMI: **BLOCKED — explicit approval for AWS API read required**.
+- Phase 3 / Scorecard A and Design Freeze: **PENDING — depends on Phases 1–2**.
+- Phases 4–7: **NOT AUTHORIZED — depend on Design Freeze and separate AWS action/cost approval**.
+
+**Current total: 65/100.** Do not increase this score for writing a plan, preparing commands or receiving verbal intent. Award points only when the corresponding phase exit evidence is accepted.
+
+## 6. Authoritative companion documents
+
+- `docs/jan20-execution-playbook.md` — detailed operator commands and guarded AWS runbook.
+- `docs/principal-review-board-scorecards.md` — independent Scorecard A and Scorecard B forms.
+- `docs/rc5-defect-ledger.md` — tracked source findings, file/line references and regression coverage.
+- `BUILD_REPORT.md` — build and verification evidence.

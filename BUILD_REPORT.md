@@ -5,8 +5,8 @@
 **Target completion:** January 30, 2027  
 **Baseline artifact/version:** `v6.2-Hardening-RC4`; **Baseline `main` commit:** `df70af4744467b41bbfa8054568a005202bfb8b2` (unchanged)  
 **Engineering branch:** `chatgpt/rc5-engineering`  
-**Current source/workflow candidate at latest green hosted run:** `d6c1f98596e7ff3175ea08c5f138e61bb5ed8bc7`  
-**Latest exact-head hosted CI:** [Run 51998580813](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/51998580813) — SUCCESS  
+**Current source/workflow candidate at latest green hosted run:** `8e65ba26f04d5f3c13b3b105e8db28ffd84532f4`  
+**Latest exact-head hosted CI:** [Run 51999541179](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/51999541179) — SUCCESS  
 **PR:** [#2 — Draft RC5](https://github.com/NAENSTUDIOS/RestoreProof/pull/2), open/draft/unmerged.
 
 ## Executive status
@@ -52,7 +52,7 @@ Detailed individual regression tests are listed in [`docs/rc5-defect-ledger.md`]
 | Check | Command / job | Exact result |
 |---|---|---|
 | Python compilation | `python3 -m compileall -q app scripts lambdas tests` | Exit 0 |
-| Unit/integration/regression suite | `python3 -m unittest discover -s tests -p "test_*.py" -v` | `Ran 156 tests in 1.033s`; `OK`; 0 failures, 0 errors, 0 skips |
+| Unit/integration/regression suite | `python3 -m unittest discover -s tests -p "test_*.py" -v` | `Ran 156 tests in 1.169s`; `OK`; 0 failures, 0 errors, 0 skips |
 | Structural ASL/HCL audit | `python3 scripts/structural_audit.py` | Pass; 29 reachable ASL states; 2 workflows parsed |
 | Custom IaC policy audit | `python3 scripts/iac_policy_audit.py` | Pass; 24/24 policies |
 | Stage 2 synthetic chain | `python3 scripts/verify_evidence.py` with fixtures 01–03 | Pass; tampered fixture 04 exits 3 as expected |
@@ -81,7 +81,7 @@ The CI runner used separate Docker volumes for PGDATA and PGWAL. The mount contr
 | C — Packer | PASS (static): Packer 1.16.3 plugin init, format and validate. | Real current source AMI ID and AWS CLI ZIP digest must be supplied/pinned for operator-side validation. The CI AMI ID is synthetic and was not looked up in AWS. |
 | D — Static security and linters | PASS: ShellCheck, TFLint, Checkov. | Designated Windows workstation repeat not executed. |
 | E — Docker PG17 | PASS on hosted Ubuntu runner: graceful and SIGKILL recovery, row stream, `pg_amcheck`, `pg_checksums`, teardown. | The user's Windows Docker Desktop run has not been executed by this session. |
-| F — GitHub CI | PASS: run 51998580813, exact head `d6c1f98596e7ff3175ea08c5f138e61bb5ed8bc7`. | Complete on hosted runner. |
+| F — GitHub CI | PASS: run 51999541179, exact head `8e65ba26f04d5f3c13b3b105e8db28ffd84532f4`. | Complete on hosted runner. |
 | G — six-role review | Not approved. | Six independent signed reviews and owner approval remain outstanding; no scores are fabricated. |
 
 ## Scorecards — independent grading remains pending
