@@ -182,6 +182,9 @@ def run_audit() -> dict[str, Any]:
         and "validator_root_volume_id" in orch
         and "internet_gateways" in teardown
         and "route_tables" in teardown
+        and "route_table_associations" in teardown
+        and "default_security_groups" in teardown
+        and "security_group_rules" in teardown
         and "iam_roles" in teardown
         and "s3_buckets" in teardown
         and "eventbridge_targets" in teardown
