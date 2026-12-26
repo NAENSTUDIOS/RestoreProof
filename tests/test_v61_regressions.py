@@ -70,6 +70,7 @@ class TestV61Regressions(unittest.TestCase):
         # Non-wildcard OIDC subjects
         self.assertIn('variable "github_oidc_sub_plan"', bo)
         self.assertIn('variable "github_oidc_sub_apply"', bo)
+        self.assertIn('backend "s3" {}', bo)
         self.assertIn('!strcontains(var.github_oidc_sub_plan, "*")', bo)
         self.assertIn('!strcontains(var.github_oidc_sub_apply, "*")', bo)
 
