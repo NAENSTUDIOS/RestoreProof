@@ -4,7 +4,7 @@
 **Target:** 30 January 2027  
 **Region:** `ap-south-1` (Mumbai)  
 **Candidate:** `v6.2-Hardening-RC5`  
-**Implementation owner:** ChatGPT — sole implementation agent, as directed by the project owner  
+**Execution model:** parallel engineering on dedicated ChatGPT/Gemini branches with independent review and PR-based integration  
 **Engineering branch:** `chatgpt/rc5-engineering`  
 **Release rule:** complete and close one phase before starting the next; do not bypass a failed gate.
 
@@ -20,12 +20,14 @@ The project is at **65/100 weighted completion points**. This is a project-manag
 | Documentation, runbooks and review templates | 10/10 |
 | **Completed baseline** | **65/65** |
 
-Latest verified repository facts before this plan commit:
-- RC5 engineering branch head: `8e65ba26f04d5f3c13b3b105e8db28ffd84532f4`.
-- GitHub Actions run [#51999541179](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/51999541179): completed successfully on that exact head; both jobs passed.
-- Offline suite: 156 tests, zero failures, zero errors and zero skips.
-- Hosted PostgreSQL 17 graceful and forced-crash/WAL recovery passed, including row integrity and offline checksum validation.
-- PR #2 is open, draft and unmerged. `main` remains at the preserved RC4 baseline `df70af4744467b41bbfa8054568a005202bfb8b2`.
+Latest verified repository facts at the current candidate head:
+- Preserved `main` and `integration/rc5` baseline: `df70af4744467b41bbfa8054568a005202bfb8b2` (RC4; unchanged).
+- ChatGPT engineering branch head: `f68067763582861bd720d78b284e53e8e2f603c8`.
+- Latest exact-head GitHub Actions run [#52001830666](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52001830666): completed successfully on that commit; both jobs passed.
+- Offline suite in the hosted job log: 156 tests, zero failures, zero errors and zero skips.
+- Hosted PostgreSQL 17 graceful and forced-crash/WAL recovery passed; row integrity, online `pg_amcheck`, offline checksums and cleanup steps passed.
+- ChatGPT PR #2 is open, draft and unmerged, targeting `integration/rc5`. No review submissions or review comments are recorded yet.
+- Gemini branch head: `dbc6460293a5ac30688ad71f48342d5236ddf21a`; its current diff from RC4 contains the Gemini mandate document only. No Gemini implementation PR or independent review result is recorded yet.
 
 These results do **not** prove a live AWS EBS snapshot/restore, Nitro NVMe mapping, a real regional AMI, Windows workstation parity, independent Board approval, or live teardown.
 
@@ -34,7 +36,7 @@ These results do **not** prove a live AWS EBS snapshot/restore, Nitro NVMe mappi
 1. **No phase skipping.** A phase closes only when its acceptance criteria and evidence are recorded.
 2. **No fabricated evidence.** A command not run, reviewer not engaged, AWS resource not created, or approval not received remains pending.
 3. **No main-branch changes or automatic merge.** Work remains on `chatgpt/rc5-engineering`; PR #2 stays draft/unmerged until the owner explicitly authorizes a release decision.
-4. **Sole implementation agent.** ChatGPT performs the repository implementation and review work. Do not assign Gemini or another agent unless the owner changes this direction.
+4. **Parallel branch workflow.** Keep implementation and review work on separate branches: ChatGPT on `chatgpt/rc5-engineering`, Gemini on `gemini/rc5-implementation`. Neither agent may push to the other's branch, rewrite history, or merge directly. Each independently challenges the other's changes; proposed fixes use a focused draft PR into `integration/rc5`, with exact-head regression CI and explicit owner-controlled integration. A branch or mandate is not counted as an independent review until a substantive review or evidence-backed PR is actually submitted.
 5. **₹0 additional AWS spend remains the default.** No chargeable AWS resource, build, deployment, snapshot, restore, or paid retention setup may proceed without explicit owner approval after a cost estimate. If the live drill cannot be executed within an approved zero-out-of-pocket boundary, stop; do not silently incur charges.
 6. **AWS actions require a separate approval.** AWS API reads (including SSM/EC2 AMI discovery), Terraform apply/destroy, Packer build, IAM changes, deployments and live drills are not authorized by this plan.
 7. **Keep evidence and source separate.** Hosted Linux tests, local Windows tests, static validation, live AWS evidence, Scorecard A and Scorecard B are distinct evidence classes.
@@ -197,9 +199,10 @@ A phase marked `BLOCKED` or `FAIL` does not earn its points and does not authori
 
 ## 5. Current execution position
 
-- Phase 0 / baseline: **COMPLETE** — 65/65 points evidenced as listed above.
-- Phase 1 / Windows workstation: **NOT STARTED — owner workstation evidence required**.
-- Phase 2 / regional AMI: **BLOCKED — explicit approval for AWS API read required**.
+- Phase 0 / baseline: **COMPLETE** — 65/65 points evidenced by the current exact-head hosted run and committed design/source evidence.
+- Phase 1 / Windows workstation parity: **NOT STARTED — owner workstation evidence required**; hosted Linux CI is not a substitute.
+- Phase 2 / regional AMI identity: **BLOCKED — explicit approval for AWS API reads required**.
+- Parallel Gemini review: **NOT STARTED — the Gemini branch currently contains its mandate only; no independent source review or implementation PR is present**.
 - Phase 3 / Scorecard A and Design Freeze: **PENDING — depends on Phases 1–2**.
 - Phases 4–7: **NOT AUTHORIZED — depend on Design Freeze and separate AWS action/cost approval**.
 
