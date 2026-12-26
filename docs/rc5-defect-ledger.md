@@ -16,6 +16,7 @@
 | RC4-007 | Medium | `lambdas/orchestrator.py` | SSM compact JSON accepted duplicate keys/non-finite constants; strict JSON parser now rejects them. | `test_ssm_timing_contract_rejects_missing_null_bool_nan_infinity_and_negative` |
 | RC5-008 | High | `lambdas/orchestrator.py` | Unconditional lease writes allowed lost updates under concurrent activity; added S3 conditional create/update with bounded compare-and-swap retries. | `test_durable_lease_uses_compare_and_swap_and_retries_concurrent_updates` |
 | RC5-009 | Critical | `scripts/teardown_audit.py` | Teardown could report clean while resource classes were unverified; VPC API errors were swallowed. Clean now requires complete inventory and no orphans; VPC errors propagate. | `test_teardown_audit_is_not_clean_when_any_resource_class_is_unverified`; `test_teardown_audit_propagates_vpc_inventory_api_errors` |
+| RC5-011 | High | `scripts/run_scenario.py`, `README.md` | Local Gate E omitted online `pg_amcheck` and standalone row-stream verification, and left the restored DB running before offline `pg_checksums`. Added `pg_amcheck --all --install-missing`, recovered-row export plus `verify_row_stream.py`, and a clean stop before checksum verification. | `test_local_recovery_scenario_runs_pg_amcheck_and_standalone_row_stream_verifier` |
 
 ## Open source-contract item
 
@@ -26,7 +27,7 @@
 ## Verification status
 
 - Latest exact-head GitHub Actions run `51981256602` on `7b3ab7847f43a87763f56b7128035c1366e2fd2d`: success.
-- Unit tests: 140, 0 failures, 0 errors, 0 skips.
+- Unit tests: 141, 0 failures, 0 errors, 0 skips.
 - Checkov: 219 passed, 0 failed, 27 documented skips.
 - TFLint 0.66.0, ShellCheck, Terraform fmt/validate (all three roots), structural audit, custom IaC audit, and synthetic evidence checks passed.
 - Gate A strict lockfiles, workstation Terraform/Packer checks, workstation linters, Docker Compose PostgreSQL 17 integration, and Design Freeze remain open.
