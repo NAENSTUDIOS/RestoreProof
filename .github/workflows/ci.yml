@@ -69,7 +69,7 @@ jobs:
           sudo apt-get install -y packer=1.16.3-1
           packer version | grep -F '1.16.3'
           packer init packer/validator-ami.pkr.hcl
-          packer fmt -diff packer/validator-ami.pkr.hcl || true
+          packer fmt -check packer/validator-ami.pkr.hcl
           ZERO_SHA="$(printf '%064d' 0)"
           # Static HCL/plugin/variable validation only. Synthetic inputs are never built or deployed.
           packer validate \
