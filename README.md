@@ -39,7 +39,7 @@ RestoreProof/
 ├── .github/workflows/           # SHA-pinned CI and explicitly gated AWS operations workflow
 ├── web/index.html               # Offline evidence console with schema, SHA-256 and Ed25519 checks
 ├── docs/                        # Architecture, threat model, ADRs, release ledger and runbooks
-└── tests/                       # 156 offline unit, integration, security and cross-runtime tests
+└── tests/                       # 158 offline unit, integration, security and cross-runtime tests
 ```
 
 ## Run offline checks
