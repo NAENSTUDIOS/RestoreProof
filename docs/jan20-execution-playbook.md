@@ -4,7 +4,7 @@ This playbook takes `RestoreProof-v6.2-Hardening-RC4.zip` from an offline-verifi
 
 ## Current gate status (December 26, 2026)
 
-- **Hosted Gate F — PASS:** GitHub Actions run `51981256602` passed the 140-test suite, structural and custom IaC audits, ShellCheck, Terraform format/validation across three roots, Checkov (219 passed, 0 failed, 27 documented skips), and TFLint 0.66.0 across all three roots.
+- **Hosted Gate F — PASS:** GitHub Actions run `51981256602` passed the 141-test suite, structural and custom IaC audits, ShellCheck, Terraform format/validation across three roots, Checkov (219 passed, 0 failed, 27 documented skips), and TFLint 0.66.0 across all three roots.
 - **Connected workstation Gates A–E — OPEN:** Generate and commit strict Python/Terraform lockfiles; run local Terraform/Packer validation and linters; perform the Docker Compose PostgreSQL 17 graceful/crash-recovery drill with evidence.
 - **Gate G — NOT APPROVED:** No Design Freeze or AWS deployment authorization has been granted.
 - **Safety:** No AWS API calls, credentials, apply/destroy, Packer build, or live recovery drill were performed during hosted CI.
@@ -43,7 +43,7 @@ This playbook takes `RestoreProof-v6.2-Hardening-RC4.zip` from an offline-verifi
    py scripts/iac_policy_audit.py
    py -m unittest discover -s tests -p "test_*.py" -v
    ```
-   Confirm **29/29** ASL states reachable, **24/24** IaC policy checks passing, and **140/140** unit/regression tests passing.
+   Confirm **29/29** ASL states reachable, **24/24** IaC policy checks passing, and **141/141** unit/regression tests passing.
 5. **Gate E — Local Docker Compose PostgreSQL 17 Crash-Recovery Harness:**
    ```powershell
    .\scripts\run_local_demo.ps1
@@ -53,7 +53,7 @@ This playbook takes `RestoreProof-v6.2-Hardening-RC4.zip` from an offline-verifi
 ## Phase 2: GitHub CI Verification (Gate F — ₹0, Zero AWS)
 
 1. Push the repository with `requirements.lock`, all 3 `.terraform.lock.hcl` files, and the exact Amazon plugin `source` and `version` pin in `packer/validator-ami.pkr.hcl` to GitHub.
-2. Verify `.github/workflows/ci.yml` passes all automated gates: **140+ tests**, **24/24 Policy-as-Code**, **29/29 Structural ASL Graph**, **ShellCheck**, **Terraform Validate**, **Checkov**, and **TFLint**.
+2. Verify `.github/workflows/ci.yml` passes all automated gates: **141+ tests**, **24/24 Policy-as-Code**, **29/29 Structural ASL Graph**, **ShellCheck**, **Terraform Validate**, **Checkov**, and **TFLint**.
 
 ## Phase 3: Gated AWS Drill (`ap-south-1` Mumbai — Only After Design Freeze Approval)
 
