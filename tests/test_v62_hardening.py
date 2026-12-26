@@ -188,8 +188,8 @@ class TestV62HardeningSuite(unittest.TestCase):
 
     # V62-05: PGDATA mount is incorrect (same filesystem as PGWAL) -> fails BEFORE database startup
     def test_mount_checker_local_docker_mode_is_opt_in_and_does_not_weaken_live_device_check(self) -> None:
-        script = (ROOT / "scripts" / "check_mounts.sh").read_text(encoding="utf-8")
-        compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+        script = (REPO_ROOT / "scripts" / "check_mounts.sh").read_text(encoding="utf-8")
+        compose = (REPO_ROOT / "compose.yaml").read_text(encoding="utf-8")
         self.assertIn('local_docker_mode="${RESTOREPROOF_LOCAL_DOCKER_MODE:-0}"', script)
         self.assertIn('if [[ "$local_docker_mode" == "1" ]]; then', script)
         self.assertIn('[[ "$data_dev" != "$wal_dev" ]] || fail', script)
