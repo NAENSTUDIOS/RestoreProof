@@ -1,0 +1,48 @@
+name: Apply ChatGPT RC5 engineering patch v2
+
+on:
+  push:
+    branches:
+      - chatgpt/rc5-engineering
+    paths:
+      - agent-patches/APPLY_V2
+
+permissions:
+  contents: write
+
+concurrency:
+  group: restoreproof-chatgpt-rc5-patch
+  cancel-in-progress: false
+
+jobs:
+  apply-reviewed-local-patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ChatGPT engineering branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (Node 24)
+        with:
+          ref: chatgpt/rc5-engineering
+          persist-credentials: true
+
+      - name: Verify exact patch and apply
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -s agent-patches/APPLY_V2 ]] || { echo "Missing apply marker."; exit 1; }
+          cat agent-patches/parts/*.b64 | tr -d '[:space:]' > "$RUNNER_TEMP/restoreproof-rc5.patch.gz.b64"
+          base64 --decode "$RUNNER_TEMP/restoreproof-rc5.patch.gz.b64" | gzip -dc > "$RUNNER_TEMP/restoreproof-rc5.patch"
+          echo "c5990981a5e8b70e8cfb768b1bb60b8d0002fce627b1fa141f33ebea01924cb3  $RUNNER_TEMP/restoreproof-rc5.patch" | sha256sum --check -
+          git apply --check --whitespace=fix "$RUNNER_TEMP/restoreproof-rc5.patch"
+          git apply --whitespace=fix "$RUNNER_TEMP/restoreproof-rc5.patch"
+          rm -rf agent-patches
+          rm -f .github/workflows/apply-chatgpt-rc5-patch.yml .github/workflows/apply-chatgpt-rc5-patch-v2.yml
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Patch resulted in no source changes."
+            exit 1
+          fi
+          git commit -m "fix: remediate RC4 audit blockers for RC5"
+          git push origin HEAD:chatgpt/rc5-engineering
