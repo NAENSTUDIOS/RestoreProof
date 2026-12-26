@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://restoreproof.local/schemas/evidence.v1.schema.json",
-  "title": "RestoreProof Stage 2 Final Orchestration Evidence Contract (v6.2-Hardening-RC4)",
+  "title": "RestoreProof Stage 2 Final Orchestration Evidence Contract (v6.2-Hardening-RC5 candidate)",
   "description": "Strict closed schema assembled by lambdas/orchestrator.py (AWS cleanroom) or local harness, verified identically by scripts/verify_evidence.py, web/index.html, and CI. Sets additionalProperties: false at root and aligns schema_version with verifier.",
   "type": "object",
   "additionalProperties": false,
