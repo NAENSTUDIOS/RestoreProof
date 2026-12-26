@@ -20,14 +20,14 @@ The project is at **65/100 weighted completion points**. This is a project-manag
 | Documentation, runbooks and review templates | 10/10 |
 | **Completed baseline** | **65/65** |
 
-Latest verified repository facts (source candidate and branch documentation head):
+Latest verified repository facts:
 - Preserved `main` and `integration/rc5` baseline: `df70af4744467b41bbfa8054568a005202bfb8b2` (RC4; unchanged).
 - Source-code candidate containing the 17 tracked defect closures: `833aa4317ee247a6ef2fa310952c06f18f9be362`.
-- Current ChatGPT engineering branch head: `8c5a67ba3b50378e673ee3d772099d7d940b852f`. The three commits after the source-code candidate changed documentation and phase tracking only; no application, Lambda, script, Terraform, Packer, workflow, state-machine or test source changed.
-- Latest exact branch-head GitHub Actions run [#52004270352](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52004270352): SUCCESS on `8c5a67ba3b50378e673ee3d772099d7d940b852f`; both `offline-verification` and PostgreSQL 17 recovery jobs completed successfully.
-- Source-code candidate run [#52003518182](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52003518182): 158 tests, zero failures, zero errors and zero skips; hosted PostgreSQL 17 graceful and forced-crash/WAL recovery, integrity checks and cleanup passed.
+- Current runner implementation head: `0f5d2e659a478784376e7ffd707df934b735d23a`.
+- Latest exact runner-head GitHub Actions run [#52010843980](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52010843980): SUCCESS on `0f5d2e659a478784376e7ffd707df934b735d23a`; both hosted jobs passed.
+- The offline suite passed 170 tests with zero failures/errors/skips; PowerShell runner syntax and safety-contract tests passed. Terraform all three roots, Packer static validation, Checkov, TFLint, ShellCheck and strict lock inventory passed. Hosted PostgreSQL 17 graceful and forced-crash/WAL recovery, row integrity, `pg_amcheck`, `pg_checksums` and cleanup passed.
 - ChatGPT PR #2 is open, draft and unmerged, targeting `integration/rc5`. Independent reviewer submissions remain pending.
-- Gemini branch head: `dbc6460293a5ac30688ad71f48342d5236ddf21a`; its current diff from RC4 contains the Gemini mandate document only. No Gemini implementation PR or independent review result is recorded yet.
+- Gemini branch head: `dbc6460293a5ac30688ad71f48342d5236ddf21a`; its current diff from RC4 contains the Gemini mandate document only. No independent implementation PR or substantive reviewer assessment is recorded.
 
 These results do **not** prove a live AWS EBS snapshot/restore, Nitro NVMe mapping, a real regional AMI, Windows workstation parity, independent Board approval, or live teardown.
 

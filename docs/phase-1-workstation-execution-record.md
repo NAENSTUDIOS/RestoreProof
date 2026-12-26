@@ -7,8 +7,8 @@
 **Repository:** NAENSTUDIOS/RestoreProof  
 **Branch:** `chatgpt/rc5-engineering`  
 **Source-code candidate:** `833aa4317ee247a6ef2fa310952c06f18f9be362`  
-**Latest engineering commit at runner preparation:** `3088acfc549a555e3d02984cec5792d222efc140`  
-**Hosted CI:** Run [#146](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52004881103) — SUCCESS on the pre-runner documentation head `637a03c3c701211ab9b2931280df93abb3255c1c`. The runner commit requires a fresh exact-head check.
+**Runner implementation revision:** `0f5d2e659a478784376e7ffd707df934b735d23a`  
+**Hosted exact-head CI:** Run [#170](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52010843980) — SUCCESS on the runner revision; both jobs passed, including the 170-test suite and PostgreSQL 17 recovery.
 
 ## Owner execution timing
 
@@ -37,18 +37,20 @@ Scenario-level JSON evidence is also written beneath `artifacts/`. These outputs
 
 | Gate | Scope | Current workstation status | Acceptance |
 |---|---|---|---|
-| A | Python compilation, 158+ offline tests, structural/IaC audits, synthetic evidence/tamper checks, strict lock inventory | NOT RUN | Every command exits zero; tampered forged-PASS fixture returns the expected nonzero status 3; lock report says `all_present: true` and `all_valid: true`. |
+| A | Python compilation, 170 offline tests, structural/IaC audits, synthetic evidence/tamper checks, strict lock inventory | NOT RUN | Every command exits zero; tampered forged-PASS fixture returns the expected nonzero status 3; lock report says `all_present: true` and `all_valid: true`. |
 | B | Terraform fmt and backend-free init/validate of all three roots | NOT RUN | `infra/bootstrap-oidc`, `infra/evidence`, and `infra/cleanroom` all validate with `-backend=false`. |
 | C | Packer 1.16.3 init/fmt/static validate, official AWS CLI ARM64 ZIP digest | NOT RUN | Official installer digest matches `6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b`; Packer static validation passes with a synthetic AMI ID only. |
 | D | Bash syntax, ShellCheck, TFLint x3, Checkov | NOT RUN | All commands exit zero; Checkov 3.2.389, TFLint 0.66.0. |
 | E | Docker Desktop PG17 graceful + forced-crash/WAL recovery, row parity, pg_amcheck, pg_checksums and cleanup | NOT RUN | Both scenarios report `INTEGRITY_OK`, a recovered watermark at or above the highest acknowledged write watermark, pg_amcheck PASS, contiguous rows, payload hash pass and zero mismatches; `pg_checksums` says `Bad checksums: 0`; unique Compose containers, network and named volumes are absent after cleanup. |
-| F | Exact-head GitHub Actions | PASS on prior head only | Latest two-job run must be green for the same commit recorded in the Phase 1 JSON report. |
+| F | Exact-head GitHub Actions | PASS — Run #170 | Latest hosted exact runner-head CI passed on `0f5d2e659a478784376e7ffd707df934b735d23a`; re-check if any code changes are made. |
 
 ## Toolchain and local side effects
 
-Required preinstalled tools: Git, Python Launcher with Python 3.12, Terraform 1.10.5, Packer 1.16.3, Docker Desktop in Linux-container mode with Compose v2, Bash, ShellCheck, and TFLint 0.66.0.
+Machine prerequisites: Git for Windows (including Git Bash), Python Launcher with Python 3.12, Docker Desktop using Linux containers with Compose v2, PowerShell and network access to download pinned tool archives, Python packages, Terraform providers, the Packer Amazon plugin, and the immutable PostgreSQL image.
 
-The runner installs Python packages only inside the ignored repository-local `.venv` and installs Checkov 3.2.389 there. It downloads the official AWS CLI ARM64 installer ZIP solely to verify its pinned SHA-256; it does not execute the AWS CLI. Terraform initialization is backend-free and downloads providers only. Packer does `init`, `fmt -check`, and static `validate` only.
+The runner installs project dependencies in the ignored repository-local `.venv`, Checkov 3.2.389 in a separate ignored `.tools/checkov-venv`, and checksum-pinned Terraform 1.10.5, Packer 1.16.3, ShellCheck 0.10.0 and TFLint 0.66.0 under `.tools/bin`. Downloaded archives are cached in `.tools/cache`, hash-checked on every run and re-extracted before use. No global tools or system PATH entries are modified.
+
+It downloads the official AWS CLI ARM64 installer ZIP solely to verify its pinned SHA-256; it does not execute the AWS CLI. Terraform initialization is backend-free and lockfile-readonly; it downloads providers only. Packer does `init`, `fmt -check` and static `validate` with a synthetic AMI ID only; no image build. Docker uses a local endpoint and an internal Compose network. It does not run a global Docker prune; the base PostgreSQL image and build cache may remain locally to avoid deleting shared caches.
 
 For Docker, the runner generates a unique Compose project name and throwaway local passwords, inventories that project's containers/volumes/networks before startup, and removes only that exact project in `finally`. It restores its process environment variables afterward. It does not use the default `restoreproof` Compose project and will not delete another checkout's named volumes.
 

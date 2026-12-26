@@ -6,14 +6,14 @@
 **Baseline artifact/version:** `v6.2-Hardening-RC4`; **Baseline `main` commit:** `df70af4744467b41bbfa8054568a005202bfb8b2` (unchanged)  
 **Engineering branch:** `chatgpt/rc5-engineering`  
 **Source-code candidate (17 tracked defect closures):** `833aa4317ee247a6ef2fa310952c06f18f9be362`  
-**Current branch head (documentation/phase tracking only):** `8c5a67ba3b50378e673ee3d772099d7d940b852f`  
-**Latest exact branch-head hosted CI:** [Run 52004270352](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52004270352) — SUCCESS; both jobs passed  
-**Source-code candidate CI:** [Run 52003518182](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52003518182) — SUCCESS; 158 tests, 0 failures/errors/skips  
+**Current runner implementation:** `0f5d2e659a478784376e7ffd707df934b735d23a`  
+**Latest exact runner-head hosted CI:** [Run 52010843980](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52010843980) — SUCCESS; both jobs passed  
+**Offline test suite:** 170 tests, 0 failures, 0 errors, 0 skips  
 **PR:** [#2 — Draft RC5](https://github.com/NAENSTUDIOS/RestoreProof/pull/2), open/draft/unmerged.
 
 ## Executive status
 
-RC5 has closed 17 tracked RC4/RC5 source findings and passes both GitHub-hosted CI jobs. The offline job executed 158 tests with zero failures, errors or skips; the local PostgreSQL 17 job passed graceful and forced-crash WAL recovery, row-level integrity verification, `pg_amcheck`, offline `pg_checksums`, and volume teardown. Strict Python/Terraform/Packer artifact-pin validation, Packer 1.16.3 plugin initialization/format/static validation; downloaded AWS CLI 2.44.5 ARM64 archive SHA-256 matched the committed Packer default, Terraform validation, Checkov, TFLint and ShellCheck also passed.
+RC5 has closed 17 tracked RC4/RC5 source findings. Exact-head GitHub Actions Run #170 passed both hosted jobs on runner revision `0f5d2e659a478784376e7ffd707df934b735d23a`. The offline job executed **170 tests with zero failures, errors or skips**; the PowerShell parser and Windows-runner safety contract passed; structural/IaC audits, strict locks, Terraform format/backend-free validation, Packer static validation, Checkov, TFLint and ShellCheck passed. The PostgreSQL 17 job passed graceful and forced-crash WAL recovery, row-level integrity verification, `pg_amcheck`, offline `pg_checksums`, and container/network/volume cleanup.
 
 **Design Freeze is not approved.** Hosted Linux evidence is not represented as execution on the user's Windows workstation. The Packer hosted validation downloaded the pinned AWS CLI 2.44.5 ARM64 ZIP, compared the computed SHA-256 to the Packer default, checked the immutable PostgreSQL image pin, and used a syntax-valid synthetic AMI ID. It does not verify the existence/availability of a real current `ap-south-1` source AMI. No live AWS EBS multi-volume snapshot/restore drill has been executed, so Scorecard B and operational RTO/RPO/zero-orphan claims remain unverified.
 
@@ -84,7 +84,7 @@ The CI runner used separate Docker volumes for PGDATA and PGWAL. The mount contr
 | C — Packer | PASS (static): Packer 1.16.3 plugin init, format and validate. | Real current source AMI ID and AWS CLI ZIP digest must be supplied/pinned for operator-side validation. The CI AMI ID is synthetic and was not looked up in AWS. |
 | D — Static security and linters | PASS: ShellCheck, TFLint, Checkov. | Designated Windows workstation repeat not executed. |
 | E — Docker PG17 | PASS on hosted Ubuntu runner: graceful and SIGKILL recovery, row stream, `pg_amcheck`, `pg_checksums`, teardown. | The user's Windows Docker Desktop run has not been executed by this session. |
-| F — GitHub CI | PASS: run 52003518182, exact head `833aa4317ee247a6ef2fa310952c06f18f9be362`. | Complete on hosted runner. |
+| F — GitHub CI | PASS: exact runner-head Run #170 on `0f5d2e659a478784376e7ffd707df934b735d23a`; both hosted jobs completed successfully. | Complete on hosted runner. |
 | G — six-role review | Not approved. | Six independent signed reviews and owner approval remain outstanding; no scores are fabricated. |
 
 ## Scorecards — independent grading remains pending
@@ -95,7 +95,9 @@ The CI runner used separate Docker volumes for PGDATA and PGWAL. The mount contr
 
 ## Exact remaining operator inputs and approvals
 
-1. On the Windows workstation, run the already-committed lockfile strict check, Terraform init/validate, Packer init/validate with a pinned actual source AMI ID and verified AWS CLI installer SHA, ShellCheck/TFLint/Checkov, and the Docker Compose PG17 harness. The commands are in `docs/jan20-execution-playbook.md`. Independent review forms are in `docs/principal-review-board-scorecards.md`.
+1. At the final handoff, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_phase1_windows.ps1` from a clean checkout of `chatgpt/rc5-engineering`. Review its `phase1-report.json` and transcript; Phase 1 remains open until workstation Gates A–E and exact-head Gate F are evidenced.
+2. After explicit authorization, resolve and pin a real `ap-south-1` AL2023 ARM64 source AMI for static Packer validation. No live AWS actions are part of Phase 1.
+3. Obtain the six actual independent Scorecard A reviews and Design Freeze approval. Scorecard B and all live AWS gates remain pending until a separate cost/security/action approval and live drill.
 2. For the Packer AMI ID, use the AWS-published AL2023 ARM64 SSM public parameter `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64` in `ap-south-1` to discover the current AMI, then pin the returned AMI ID and owner `137112412989` in the operator validation inputs. Do not put a dynamic SSM reference into the pinned `source_ami_id` variable. AWS documents that this public parameter is region-specific and tracks the latest AL2023 ARM64 image: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/finding-an-ami-parameter-store.html.
 3. Have the six review roles independently assess Scorecard A and sign their own reviews; each must exceed 9.2/10. Keep Scorecard B separate.
 4. No AWS deployment or live recovery run until all required gates, Design Freeze, and explicit owner authorization are complete.

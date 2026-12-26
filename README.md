@@ -2,7 +2,7 @@
 
 **RC4 baseline preserved:** `v6.2-Hardening-RC4`. **PostgreSQL 17 crash-consistent multi-volume EBS backup and private cleanroom restore assurance** for AWS `ap-south-1` (Mumbai). RC4 remains the preserved baseline; RC5 is maintained on the separate `chatgpt/rc5-engineering` branch.
 
-> **Release status:** RC5 source hardening and the automatable hosted gates pass. The tested source-code candidate is `833aa4317ee247a6ef2fa310952c06f18f9be362`; its [Run #142](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52003518182) passed **158 tests with 0 failures/errors/skips; 29/29 ASL states reachable; 24/24 custom IaC policies; Checkov 219 passed / 0 failed / 27 documented skips; TFLint 0.66.0; ShellCheck all 4 shell scripts; Terraform fmt/validate all 3 roots; Packer 1.16.3 plugin init/fmt/static validate; the official AWS CLI 2.44.5 ARM64 ZIP SHA-256 pin; strict lockfiles; and hosted PostgreSQL 17 graceful/forced-crash recovery.** The current branch head is documentation-only commit `8c5a67ba3b50378e673ee3d772099d7d940b852f`; its [exact-head Run #145](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52004270352) also passed both jobs. Gate G remains NOT APPROVED. Windows workstation parity and the real pinned `ap-south-1` AMI input remain outstanding. No AWS APIs, credentials, live snapshots, Terraform apply/destroy, Packer build, or AWS spend were used. Target completion: **January 30, 2027**.
+> **Release status:** The RC5 source candidate closes 17 tracked RC4/RC5 findings. The current runner implementation is `0f5d2e659a478784376e7ffd707df934b735d23a`; exact-head [GitHub Actions Run #170](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52010843980) passed both jobs. The offline suite passed **170 tests with zero failures/errors/skips**; all 3 Terraform roots validated; strict lockfiles report `all_present: true` and `all_valid: true`; Checkov reported 219 passed / 0 failed / 27 documented skips; TFLint 0.66.0; ShellCheck covered all 4 tracked shell scripts; Packer 1.16.3 static init/fmt/validate passed; the pinned AWS CLI 2.44.5 ARM64 archive digest matched; hosted PostgreSQL 17 graceful and forced-crash recovery passed. The one-command Windows runner also passed hosted PowerShell parsing and its runner safety-contract tests. **Windows workstation Gates A–E have not been run**, and Phase 1 remains open. Real Mumbai AMI verification, independent Scorecard A reviews, Design Freeze and live AWS readiness remain pending. No AWS APIs, credentials, live snapshots, Terraform apply/destroy, Packer build or AWS spend were used. Target completion: **January 30, 2027**.
 
 RestoreProof tests recoverability, not just backup existence. It verifies separated `PGDATA`/`PGWAL` storage boundaries, Nitro NVMe device resolution, contiguous row sequences and canonical SHA-256 payload integrity, online `pg_amcheck`, `pg_is_in_recovery()`, offline `pg_checksums --check`, strict Stage 1 and Stage 2 evidence schemas, Object Lock retention, immutable S3 evidence versions, durable S3 leases, two-factor orphan cleanup, and paginated regional/global teardown inventory.
 
@@ -15,7 +15,7 @@ RestoreProof tests recoverability, not just backup existence. It verifies separa
 | C — Packer | PASS (static) | Packer 1.16.3, Amazon plugin 1.3.3, `packer init`, `fmt -check`, `validate`. Hosted validate used a syntax-valid synthetic AMI ID; it does not assert that the AMI exists in AWS. No build. |
 | D — Static analysis | PASS | ShellCheck and `bash -n` across all 4 shell files; TFLint 0.66.0; Checkov 219 passed / 0 failed / 27 documented skips. |
 | E — PG17 integration | PASS (hosted Linux) | Graceful and SIGKILL/WAL-recovery scenarios, online `pg_amcheck`, standalone row-stream SHA/sequence verification, offline `pg_checksums` (0 bad checksums), container/network/volume teardown. |
-| F — GitHub CI | PASS | Latest exact branch-head two-job workflow [Run #145](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52004270352); both jobs passed on `8c5a67ba3b50378e673ee3d772099d7d940b852f`. |
+| F — GitHub CI | PASS | Exact-head two-job workflow [Run #170](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52010843980) passed on runner revision `0f5d2e659a478784376e7ffd707df934b735d23a`. |
 | G — Principal Review Board | NOT APPROVED | Six independent reviewers have not submitted signed Scorecard A grades; Scorecard B requires live AWS evidence. |
 
 Hosted runner results are not represented as execution on the user's Windows workstation. No live AWS operational claim (RTO, RPO, or zero orphans) is made.
@@ -27,7 +27,7 @@ RestoreProof/
 ├── app/                         # FastAPI workload and deterministic watermark API
 ├── db/init/                     # PostgreSQL 17 roles and schema
 ├── schemas/                     # Strict SSM Stage 1 and orchestration-evidence Stage 2 schemas
-├── scripts/                     # Local harness, row/evidence verifiers, lockfile, audit, teardown tooling
+├── scripts/                     # Harness, audit/teardown tooling, and one-command Windows Phase 1 runner
 ├── fixtures/synthetic_scenarios/# Offline valid, honest-failure, and tampered evidence fixtures
 ├── infra/
 │   ├── bootstrap-oidc/          # GitHub OIDC provider, split Plan/Apply roles, S3 remote state
@@ -39,7 +39,7 @@ RestoreProof/
 ├── .github/workflows/           # SHA-pinned CI and explicitly gated AWS operations workflow
 ├── web/index.html               # Offline evidence console with schema, SHA-256 and Ed25519 checks
 ├── docs/                        # Architecture, threat model, ADRs, release ledger and runbooks
-└── tests/                       # 158 offline unit, integration, security and cross-runtime tests
+└── tests/                       # 170 offline unit, integration, security and cross-runtime tests
 ```
 
 ## Run offline checks
@@ -58,28 +58,26 @@ The tampered forged-PASS fixture is expected to exit `3` with `HASH_MISMATCH`:
 py scripts/verify_evidence.py fixtures/synthetic_scenarios/04_synthetic_tampered_forged_pass.json
 ```
 
-## Local PostgreSQL 17 recovery harness
+## Phase 1 — one-command Windows workstation verification
 
-The hosted CI has already run these scenarios successfully on Ubuntu. To repeat on your Windows workstation (requires Docker Desktop and Linux containers):
+The hosted Linux workflow has passed, but the designated Windows workstation has **not** yet run Gates A–E. At final handoff, use the consolidated runner from the repository root:
 
 ```powershell
-py scripts/preflight.py
-docker compose up -d --build --wait db api
-docker compose exec -T db bash /usr/local/bin/check_restoreproof_mounts.sh
-py scripts/run_scenario.py graceful
-py scripts/run_scenario.py crash --crash-after-seconds 3
-py scripts/pg_checksums.py restored-db
-docker compose --profile restore --profile tools down -v --remove-orphans
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_phase1_windows.ps1
 ```
 
-The hosted test used the immutable image `postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85`; its results prove local Docker-volume crash/WAL recovery, not AWS EBS multi-volume snapshot recovery.
+Machine prerequisites: Git for Windows (including Bash), Python Launcher with Python 3.12, Docker Desktop using Linux containers, and network access to download the pinned packages and container image. The runner provisions Terraform 1.10.5, Packer 1.16.3, ShellCheck 0.10.0, TFLint 0.66.0 and Checkov 3.2.389 into ignored repository-local environments; it does not install global tools or call AWS.
+
+The script executes the local checks in order, saves a JSON report and transcript beneath `artifacts/phase-1-windows/run-<UTC timestamp>/`, and stops at the first failure. It uses a unique local Compose project and only cleans that project after proving its containers, volumes, networks and unique API-image tag were absent before start. It never runs the AWS CLI; the AWS CLI installer archive is downloaded only to verify its SHA-256.
+
+The PostgreSQL 17 exercise proves local Docker-volume graceful and forced-crash/WAL recovery. It does **not** simulate or prove AWS EBS multi-volume snapshot recovery, Nitro NVMe mapping, AWS Object Lock retention, or live teardown.
 
 ## Remaining human gates
 
-1. Repeat hosted-passed Terraform, Packer and static checks on the designated Windows workstation.
-2. Supply a real pinned AL2023 ARM64 source AMI ID for `ap-south-1` for operator-side Packer validation. The AWS CLI 2.44.5 SHA-256 and PostgreSQL 17 image digest are already pinned and checked by hosted CI. The CI Packer check is static and does not call EC2/SSM to discover or verify the AMI.
-3. Obtain independent signed Scorecard A reviews from all six specified roles; each must score above 9.2/10. Scorecard B remains separate and cannot be completed without a separately authorized live AWS drill.
-4. Do not deploy, build an AMI, call AWS control-plane APIs, or run a live EBS drill until explicit human authorization and Design Freeze approval.
+1. Run the one-command Windows Phase 1 procedure above at the final implementation handoff. Gates A–E remain NOT RUN on the workstation until the generated report is reviewed; hosted Linux CI is not a substitute.
+2. Resolve and pin a real AL2023 ARM64 source AMI ID for `ap-south-1` only after explicit approval for the required AWS Systems Manager/EC2 reads. Hosted Packer validation uses a synthetic AMI ID and does not verify regional AMI existence.
+3. Obtain six independent signed Scorecard A reviews; each actual reviewer must score above 9.2/10. Scorecard B remains separate and requires a separately authorized live AWS drill.
+4. Do not deploy, build an AMI, call AWS control-plane APIs or run a live EBS drill until Design Freeze, cost/security review and separate explicit owner authorization.
 
 ## Documentation
 

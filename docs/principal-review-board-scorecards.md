@@ -20,7 +20,9 @@
 
 ### Evidence pack
 
-- Tested source-code candidate: `833aa4317ee247a6ef2fa310952c06f18f9be362`; full 158-test hosted verification [run 52003518182](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52003518182).\n- Latest exact branch-head CI: [run 52004270352](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52004270352), documentation/phase-tracking head `8c5a67ba3b50378e673ee3d772099d7d940b852f`; both hosted jobs succeeded.
+- Tested source-code candidate: `833aa4317ee247a6ef2fa310952c06f18f9be362`; 17 tracked RC4/RC5 source findings closed with regression coverage.
+- Tested runner revision: `0f5d2e659a478784376e7ffd707df934b735d23a`; exact-head two-job hosted verification [Run #170](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52010843980) passed both jobs and all 170 offline tests.
+- Windows Phase 1 workstation Gates A–E remain NOT RUN; hosted Linux success is not substituted for workstation evidence.
 - Source defect ledger with current file:line references: [`docs/rc5-defect-ledger.md`](rc5-defect-ledger.md).
 - Full offline/build verification and gate boundaries: [`BUILD_REPORT.md`](../BUILD_REPORT.md).
 - Workstation checks and gated operator execution plan: [`docs/jan20-execution-playbook.md`](jan20-execution-playbook.md).
