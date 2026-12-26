@@ -282,6 +282,13 @@ class RC5LeaseAndSSMContractTests(unittest.TestCase):
             with self.subTest(schema_value=bad), self.assertRaises(jsonschema.ValidationError):
                 jsonschema.validate({**base, "pg_crash_recovery_seconds": bad}, schema)
 
+    def test_packer_shell_runtime_variables_are_escaped_from_hcl_interpolation(self) -> None:
+        template = (ROOT / "packer" / "validator-ami.pkr.hcl").read_text(encoding="utf-8")
+        self.assertIn("$${AWS_CLI_OUT}", template)
+        self.assertIn("$${SSM_VER}", template)
+        self.assertIn("${var.aws_cli_version}", template)
+        self.assertIn("${path.root}", template)
+
     def test_packer_pins_current_aws_cli_v2_and_requires_exact_sha256(self) -> None:
         template = (ROOT / "packer" / "validator-ami.pkr.hcl").read_text(encoding="utf-8")
         version_block = template[template.index('variable "aws_cli_version"'):template.index('variable "aws_cli_zip_sha256"')]
