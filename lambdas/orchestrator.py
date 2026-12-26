@@ -760,7 +760,8 @@ def parse_ssm_compact_result(
         raise ValueError(f"SSM stdout hit 24,000-char truncation ceiling ({len(stdout)} chars)")
     if len(stderr) >= MAX_SSM_INLINE_STDERR:
         raise ValueError(f"SSM stderr hit 8,000-char truncation ceiling ({len(stderr)} chars)")
-    parsed = json.loads(stdout)
+    # SSM stdout is an evidence boundary: reject duplicate keys and non-finite JSON constants.
+    parsed = _strict_json_loads(stdout)
     if not isinstance(parsed, dict):
         raise ValueError("SSM validator output must be a JSON object")
 
