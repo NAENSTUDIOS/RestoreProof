@@ -33,6 +33,7 @@ $script:ComposeCleanupStatus = "NOT_REQUIRED"
 
 $envNames = @(
     "COMPOSE_PROJECT_NAME",
+    "COMPOSE_FILE",
     "POSTGRES_SUPERUSER_PASSWORD",
     "APP_DB_PASSWORD",
     "POSTGRES_IMAGE",
@@ -235,6 +236,16 @@ try {
         if ($ck.Output -notmatch "3\.2\.389") { throw "Checkov 3.2.389 is required to match hosted CI." }
         $script:ToolVersions.checkov = $ck.Output.Trim()
 
+        $dockerContext = Invoke-NativeCaptured -Label "Docker context" -Executable "docker" -Arguments @("context", "show")
+        $dockerEndpoint = Invoke-NativeCaptured -Label "Docker daemon endpoint" -Executable "docker" -Arguments @(
+            "context", "inspect", $dockerContext.Output.Trim(), "--format", "{{(index .Endpoints \"docker\").Host}}"
+        )
+        if ($dockerEndpoint.Output.Trim() -notmatch "^(npipe://|unix://)") {
+            throw "The active Docker endpoint is not a local named-pipe or Unix socket. Refusing to operate on a remote Docker daemon."
+        }
+        $script:ToolVersions.docker_context = $dockerContext.Output.Trim()
+        $script:ToolVersions.docker_endpoint = $dockerEndpoint.Output.Trim()
+
         $dockerOs = Invoke-NativeCaptured -Label "Docker engine operating-system mode" -Executable "docker" -Arguments @("info", "--format", "{{.OSType}}")
         if ($dockerOs.Output.Trim() -ne "linux") {
             throw "Docker Desktop must be running Linux containers for the PostgreSQL recovery harness."
@@ -320,6 +331,7 @@ try {
 
     Invoke-Gate -Name "Gate E — Docker Desktop PostgreSQL 17 graceful and crash recovery" -Action {
         $env:COMPOSE_PROJECT_NAME = $projectName
+        $env:COMPOSE_FILE = Join-Path $repoRoot "compose.yaml"
         $env:POSTGRES_SUPERUSER_PASSWORD = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
         $env:APP_DB_PASSWORD = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
         $env:POSTGRES_IMAGE = "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85"
