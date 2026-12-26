@@ -569,7 +569,7 @@ resource "aws_lambda_function" "orchestrator" {
   }
 }
 
-#checkov:skip=CKV_AWS_116:EventBridge invokes the reaper synchronously/as an AWS service target with Lambda retry semantics; a Lambda async DLQ would not apply to the current direct schedule target contract.
+#checkov:skip=CKV_AWS_116:EventBridge invokes this function asynchronously, but an SQS/SNS DLQ is deliberately omitted to avoid an additional billable queue/topic and storage/requests. The reaper is idempotent, fails closed on uncertain ownership, and the recurring six-hour sweep retries discovery/cleanup on later invocations.
 #checkov:skip=CKV_AWS_117:Reaper is a control-plane Lambda and must reach EC2/Step Functions/S3 APIs; attaching it to the isolated validator subnet would require endpoints/egress and add cost.
 #checkov:skip=CKV_AWS_272:Lambda code signing requires an AWS Signer profile and signing workflow not available under the current zero-additional-spend constraint; deployable source is pinned and reviewed.
 #checkov:skip=CKV_AWS_50:Active X-Ray tracing can create per-trace charges; structured CloudWatch logs and durable S3 reaper evidence are used instead.
