@@ -5,7 +5,7 @@
 # and full provenance manifest in /etc/restoreproof/ami-manifest.json.
 
 packer {
-  required_version = ">= 1.11.0"
+  required_version = ">= 1.16.3"
   required_plugins {
     amazon = {
       version = "= 1.3.3"
@@ -74,7 +74,7 @@ variable "git_commit" {
 
 variable "packer_version" {
   type        = string
-  default     = "1.11.x"
+  default     = "1.16.3"
   description = "Packer CLI version recorded in build provenance manifest."
 }
 
@@ -166,7 +166,7 @@ build {
       # Pull immutable SHA-256 pinned PostgreSQL 17 image
       "sudo docker pull '${var.postgres_image}'",
       # Assert SSM Agent >= 3.3.40.0 (required for ssmmessages-only private cleanroom without ec2messages)
-      "SSM_VER=$(rpm -q --qf '%{VERSION}' amazon-ssm-agent)",
+      "SSM_VER=$(rpm -q --qf '%%{VERSION}' amazon-ssm-agent)",
       "echo \"Installed amazon-ssm-agent version: ${SSM_VER}\"",
       "python3 -c \"import sys; v=tuple(int(x) for x in '${SSM_VER}'.split('.')[:3]); assert v >= (3,3,40), f'SSM agent {v} < 3.3.40'\"",
       # Record full build provenance manifest
@@ -193,11 +193,11 @@ manifest = {
     "kernel_version": platform.release(),
     "docker_version": _cmd(["docker", "--version"]),
     "postgres_image": "${var.postgres_image}",
-    "ssm_agent_version": _cmd(["rpm", "-q", "--qf", "%{VERSION}", "amazon-ssm-agent"]),
+    "ssm_agent_version": _cmd(["rpm", "-q", "--qf", "%%{VERSION}", "amazon-ssm-agent"]),
     "aws_cli_version": _cmd(["aws", "--version"]),
     "python_version": platform.python_version(),
     "installed_packages": {
-        pkg: _cmd(["rpm", "-q", "--qf", "%{VERSION}-%{RELEASE}", pkg])
+        pkg: _cmd(["rpm", "-q", "--qf", "%%{VERSION}-%{RELEASE}", pkg])
         for pkg in ("docker", "python3", "nvme-cli", "amazon-ssm-agent")
     },
     "packer_version": "${var.packer_version}",
