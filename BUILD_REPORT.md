@@ -13,7 +13,7 @@
 
 RC5 has closed the tracked RC4 and subsequent RC5 source findings and passes both GitHub-hosted CI jobs. The offline job executed 156 tests with zero failures, errors or skips; the local PostgreSQL 17 job passed graceful and forced-crash WAL recovery, row-level integrity verification, `pg_amcheck`, offline `pg_checksums`, and volume teardown. Strict Python/Terraform/Packer artifact-pin validation, Packer 1.16.3 plugin initialization/format/static validation; downloaded AWS CLI 2.44.5 ARM64 archive SHA-256 matched the committed Packer default, Terraform validation, Checkov, TFLint and ShellCheck also passed.
 
-**Design Freeze is not approved.** Hosted Linux evidence is not represented as execution on the user's Windows workstation. The Packer hosted validation used a syntax-valid synthetic AMI ID and does not verify the existence/availability of a real current `ap-south-1` source AMI. No live AWS EBS multi-volume snapshot/restore drill has been executed, so Scorecard B and operational RTO/RPO/zero-orphan claims remain unverified.
+**Design Freeze is not approved.** Hosted Linux evidence is not represented as execution on the user's Windows workstation. The Packer hosted validation downloaded the pinned AWS CLI 2.44.5 ARM64 ZIP, compared the computed SHA-256 to the Packer default, checked the immutable PostgreSQL image pin, and used a syntax-valid synthetic AMI ID. It does not verify the existence/availability of a real current `ap-south-1` source AMI. No live AWS EBS multi-volume snapshot/restore drill has been executed, so Scorecard B and operational RTO/RPO/zero-orphan claims remain unverified.
 
 ## Safety and execution boundary
 
@@ -92,7 +92,7 @@ The CI runner used separate Docker volumes for PGDATA and PGWAL. The mount contr
 
 ## Exact remaining operator inputs and approvals
 
-1. On the Windows workstation, run the already-committed lockfile strict check, Terraform init/validate, Packer init/validate with a pinned actual source AMI ID and verified AWS CLI installer SHA, ShellCheck/TFLint/Checkov, and the Docker Compose PG17 harness. The commands are in `docs/jan20-execution-playbook.md`.
+1. On the Windows workstation, run the already-committed lockfile strict check, Terraform init/validate, Packer init/validate with a pinned actual source AMI ID and verified AWS CLI installer SHA, ShellCheck/TFLint/Checkov, and the Docker Compose PG17 harness. The commands are in `docs/jan20-execution-playbook.md`. Independent review forms are in `docs/principal-review-board-scorecards.md`.
 2. For the Packer AMI ID, use the AWS-published AL2023 ARM64 SSM public parameter `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64` in `ap-south-1` to discover the current AMI, then pin the returned AMI ID and owner `137112412989` in the operator validation inputs. Do not put a dynamic SSM reference into the pinned `source_ami_id` variable. AWS documents that this public parameter is region-specific and tracks the latest AL2023 ARM64 image: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/finding-an-ami-parameter-store.html.
 3. Have the six review roles independently assess Scorecard A and sign their own reviews; each must exceed 9.2/10. Keep Scorecard B separate.
 4. No AWS deployment or live recovery run until all required gates, Design Freeze, and explicit owner authorization are complete.
