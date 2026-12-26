@@ -1,0 +1,408 @@
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+Set-Location $repoRoot
+
+$artifactDir = Join-Path $repoRoot "artifacts/phase-1-windows"
+New-Item -ItemType Directory -Path $artifactDir -Force | Out-Null
+$transcriptPath = Join-Path $artifactDir "phase1-transcript.txt"
+$reportPath = Join-Path $artifactDir "phase1-report.json"
+$zipPath = Join-Path $env:TEMP ("restoreproof-awscli-v2.44.5-" + $PID + ".zip")
+$projectName = "restoreproof-p1-" + ([guid]::NewGuid().ToString("N").Substring(0, 8))
+
+$script:GateResults = @()
+$script:FailureMessage = $null
+$script:Failed = $false
+$script:ComposeContextReady = $false
+$script:TranscriptStarted = $false
+$script:CommitSha = $null
+$script:BranchName = $null
+$script:ToolVersions = [ordered]@{}
+$script:ComposeCleanupStatus = "NOT_REQUIRED"
+
+$envNames = @(
+    "COMPOSE_PROJECT_NAME",
+    "POSTGRES_SUPERUSER_PASSWORD",
+    "APP_DB_PASSWORD",
+    "POSTGRES_IMAGE",
+    "API_IMAGE"
+)
+$originalEnv = @{}
+foreach ($name in $envNames) {
+    $originalEnv[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
+}
+
+function Invoke-NativeCaptured {
+    param(
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][string]$Executable,
+        [Parameter(Mandatory = $true)][string[]]$Arguments,
+        [int[]]$AllowedExitCodes = @(0)
+    )
+
+    Write-Host ""
+    Write-Host ("> " + $Label) -ForegroundColor Cyan
+    $output = & $Executable @Arguments 2>&1
+    $exitCode = $LASTEXITCODE
+    $text = ($output | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine
+    if (-not [string]::IsNullOrWhiteSpace($text)) {
+        Write-Host $text
+    }
+
+    if ($AllowedExitCodes -notcontains $exitCode) {
+        throw ($Label + " returned exit code " + $exitCode + ".")
+    }
+
+    return [pscustomobject]@{
+        ExitCode = $exitCode
+        Output = $text
+    }
+}
+
+function Invoke-Native {
+    param(
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][string]$Executable,
+        [Parameter(Mandatory = $true)][string[]]$Arguments
+    )
+
+    [void](Invoke-NativeCaptured -Label $Label -Executable $Executable -Arguments $Arguments)
+}
+
+function Invoke-Gate {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][scriptblock]$Action
+    )
+
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+    Write-Host ""
+    Write-Host ("========== " + $Name + " ==========") -ForegroundColor Yellow
+    try {
+        & $Action
+        $timer.Stop()
+        $script:GateResults += [pscustomobject]@{
+            gate = $Name
+            status = "PASS"
+            duration_seconds = [math]::Round($timer.Elapsed.TotalSeconds, 2)
+            detail = $null
+        }
+        Write-Host ($Name + ": PASS") -ForegroundColor Green
+    }
+    catch {
+        $timer.Stop()
+        $message = $_.Exception.Message
+        $script:GateResults += [pscustomobject]@{
+            gate = $Name
+            status = "FAIL"
+            duration_seconds = [math]::Round($timer.Elapsed.TotalSeconds, 2)
+            detail = $message
+        }
+        throw
+    }
+}
+
+function Get-DockerProjectResources {
+    param([string]$ResourceType)
+    $filter = "label=com.docker.compose.project=$projectName"
+    $result = Invoke-NativeCaptured -Label ("Inventory Docker " + $ResourceType) -Executable "docker" -Arguments @(
+        $ResourceType, "ls", "-q", "--filter", $filter
+    )
+    return @($result.Output -split "\r?\n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+}
+
+try {
+    Start-Transcript -Path $transcriptPath -Force | Out-Null
+    $script:TranscriptStarted = $true
+
+    Write-Host "RestoreProof Phase 1 — Windows workstation parity"
+    Write-Host "Repository: $repoRoot"
+    Write-Host "Temporary Compose project: $projectName"
+    Write-Host "Safety: no AWS CLI command, AWS SDK call, Terraform apply/destroy, Packer build or AWS deployment is performed."
+    Write-Host "The AWS CLI ZIP step below downloads and hashes the official installer archive only."
+
+    Invoke-Gate -Name "Repository identity and clean-worktree preflight" -Action {
+        $top = (& git rev-parse --show-toplevel 2>&1 | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0) { throw "Unable to resolve Git repository root." }
+        if ([IO.Path]::GetFullPath($top) -ne [IO.Path]::GetFullPath($repoRoot)) {
+            throw "The script is not running from the Git repository root."
+        }
+
+        $script:BranchName = (& git branch --show-current 2>&1 | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0) { throw "Unable to identify the current Git branch." }
+        if ($script:BranchName -ne "chatgpt/rc5-engineering") {
+            throw "Expected branch chatgpt/rc5-engineering; found '$script:BranchName'."
+        }
+
+        $dirty = @(& git status --porcelain 2>&1)
+        if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Git working-tree status." }
+        if ($dirty.Count -gt 0) {
+            throw "Working tree is not clean. No files were changed by this script; preserve and review local changes before retrying."
+        }
+
+        $script:CommitSha = (& git rev-parse HEAD 2>&1 | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $script:CommitSha -notmatch "^[0-9a-f]{40}$") {
+            throw "Unable to capture a valid Git commit SHA."
+        }
+        Write-Host ("Branch: " + $script:BranchName)
+        Write-Host ("Commit: " + $script:CommitSha)
+    }
+
+    Invoke-Gate -Name "Toolchain preflight" -Action {
+        $requiredTools = @("git", "py", "terraform", "packer", "docker", "bash", "shellcheck", "tflint", "checkov")
+        foreach ($tool in $requiredTools) {
+            if ($null -eq (Get-Command $tool -ErrorAction SilentlyContinue)) {
+                throw "Required tool '$tool' is not on PATH. Install the documented toolchain, then rerun this script."
+            }
+        }
+
+        $py = Invoke-NativeCaptured -Label "Python version" -Executable "py" -Arguments @("--version")
+        $pyNumeric = Invoke-NativeCaptured -Label "Python numeric version" -Executable "py" -Arguments @("-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))")
+        $pythonVersion = [version]$pyNumeric.Output.Trim()
+        if ($pythonVersion -lt [version]"3.12") { throw "Python 3.12 or newer is required." }
+        $script:ToolVersions.python = $py.Output.Trim()
+
+        $tf = Invoke-NativeCaptured -Label "Terraform version" -Executable "terraform" -Arguments @("version")
+        if ($tf.Output -notmatch "Terraform v1\.10\.5") { throw "Terraform 1.10.5 is required to match hosted CI." }
+        $script:ToolVersions.terraform = (($tf.Output -split "\r?\n")[0]).Trim()
+
+        $pk = Invoke-NativeCaptured -Label "Packer version" -Executable "packer" -Arguments @("version")
+        if ($pk.Output -notmatch "Packer v1\.16\.3") { throw "Packer 1.16.3 is required to match hosted CI." }
+        $script:ToolVersions.packer = (($pk.Output -split "\r?\n")[0]).Trim()
+
+        $dc = Invoke-NativeCaptured -Label "Docker Compose version" -Executable "docker" -Arguments @("compose", "version")
+        if ($dc.Output -notmatch "Docker Compose version v?2\.") { throw "Docker Compose v2 is required." }
+        $script:ToolVersions.docker_compose = (($dc.Output -split "\r?\n")[0]).Trim()
+
+        $sh = Invoke-NativeCaptured -Label "Bash version" -Executable "bash" -Arguments @("--version")
+        $script:ToolVersions.bash = (($sh.Output -split "\r?\n")[0]).Trim()
+
+        $sc = Invoke-NativeCaptured -Label "ShellCheck version" -Executable "shellcheck" -Arguments @("--version")
+        $script:ToolVersions.shellcheck = (($sc.Output -split "\r?\n" | Where-Object { $_ -match "version:" } | Select-Object -First 1)).Trim()
+
+        $tl = Invoke-NativeCaptured -Label "TFLint version" -Executable "tflint" -Arguments @("--version")
+        if ($tl.Output -notmatch "0\.66\.0") { throw "TFLint 0.66.0 is required to match hosted CI." }
+        $script:ToolVersions.tflint = (($tl.Output -split "\r?\n")[0]).Trim()
+
+        $ck = Invoke-NativeCaptured -Label "Checkov version" -Executable "checkov" -Arguments @("--version")
+        if ($ck.Output -notmatch "3\.2\.389") { throw "Checkov 3.2.389 is required to match hosted CI." }
+        $script:ToolVersions.checkov = $ck.Output.Trim()
+
+        $dockerOs = Invoke-NativeCaptured -Label "Docker engine operating-system mode" -Executable "docker" -Arguments @("info", "--format", "{{.OSType}}")
+        if ($dockerOs.Output.Trim() -ne "linux") {
+            throw "Docker Desktop must be running Linux containers for the PostgreSQL recovery harness."
+        }
+        $script:ToolVersions.docker_engine_mode = $dockerOs.Output.Trim()
+    }
+
+    Invoke-Gate -Name "Gate A — Python tests, structural audits and strict supply-chain locks" -Action {
+        Invoke-Native -Label "Compile Python source" -Executable "py" -Arguments @("-m", "compileall", "-q", "app", "scripts", "lambdas", "tests")
+        Invoke-Native -Label "Full offline test suite" -Executable "py" -Arguments @("-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v")
+        Invoke-Native -Label "Step Functions and structural audit" -Executable "py" -Arguments @("scripts/structural_audit.py")
+        Invoke-Native -Label "Custom infrastructure policy audit" -Executable "py" -Arguments @("scripts/iac_policy_audit.py")
+        Invoke-Native -Label "Synthetic evidence pass/failure/tamper fixtures" -Executable "py" -Arguments @(
+            "scripts/verify_evidence.py",
+            "fixtures/synthetic_scenarios/01_synthetic_pass.json",
+            "fixtures/synthetic_scenarios/02_synthetic_watermark_regression.json",
+            "fixtures/synthetic_scenarios/03_synthetic_checksum_corruption.json"
+        )
+
+        $tampered = Invoke-NativeCaptured -Label "Expected rejection of forged-PASS evidence fixture" -Executable "py" -Arguments @(
+            "scripts/verify_evidence.py",
+            "fixtures/synthetic_scenarios/04_synthetic_tampered_forged_pass.json"
+        ) -AllowedExitCodes @(3)
+        if ($tampered.ExitCode -ne 3) { throw "Tampered forged-PASS fixture did not return expected exit code 3." }
+
+        Invoke-Native -Label "Strict Python, Terraform and Packer pin inventory" -Executable "py" -Arguments @("scripts/generate_lockfiles.py", "--strict")
+    }
+
+    Invoke-Gate -Name "Gate B — Terraform format and offline validation of all roots" -Action {
+        Invoke-Native -Label "Terraform format check" -Executable "terraform" -Arguments @("fmt", "-check", "-recursive", "infra/")
+        $roots = @("infra/bootstrap-oidc", "infra/evidence", "infra/cleanroom")
+        foreach ($root in $roots) {
+            Invoke-Native -Label ("Terraform backend-free init: " + $root) -Executable "terraform" -Arguments @("-chdir=" + $root, "init", "-backend=false", "-input=false")
+            Invoke-Native -Label ("Terraform validate: " + $root) -Executable "terraform" -Arguments @("-chdir=" + $root, "validate")
+        }
+    }
+
+    Invoke-Gate -Name "Gate C — Packer static validation and installer digest verification" -Action {
+        $awsCliVersion = "2.44.5"
+        $expectedSha = "6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b"
+        $postgresImage = "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85"
+
+        $uri = "https://awscli.amazonaws.com/awscli-exe-linux-aarch64-" + $awsCliVersion + ".zip"
+        Write-Host "Downloading pinned AWS CLI installer archive from the official vendor URL (no AWS API call)."
+        Invoke-WebRequest -Uri $uri -OutFile $zipPath -UseBasicParsing
+        $actualSha = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        Write-Host ("AWS CLI installer ZIP SHA-256: " + $actualSha)
+        if ($actualSha -ne $expectedSha) { throw "AWS CLI installer archive SHA-256 does not match the committed pin." }
+
+        Invoke-Native -Label "Packer plugin initialization" -Executable "packer" -Arguments @("init", "packer/validator-ami.pkr.hcl")
+        Invoke-Native -Label "Packer format check" -Executable "packer" -Arguments @("fmt", "-check", "packer/validator-ami.pkr.hcl")
+        Invoke-Native -Label "Packer static validation (synthetic AMI ID only; no build)" -Executable "packer" -Arguments @(
+            "validate",
+            "-var=source_ami_id=ami-0123456789abcdef0",
+            "-var=source_ami_owner=137112412989",
+            "-var=aws_cli_version=" + $awsCliVersion,
+            "-var=aws_cli_zip_sha256=" + $expectedSha,
+            "-var=postgres_image=" + $postgresImage,
+            "-var=git_commit=windows-phase1-static-validation",
+            "packer/validator-ami.pkr.hcl"
+        )
+    }
+
+    Invoke-Gate -Name "Gate D — Bash, ShellCheck, TFLint and Checkov" -Action {
+        $shellFiles = @(Get-ChildItem -Path $repoRoot -Recurse -File -Filter "*.sh" | Where-Object { $_.FullName -notmatch "[\\/]\.git[\\/]" })
+        if ($shellFiles.Count -ne 4) {
+            throw ("Expected the four tracked shell scripts used by CI; discovered " + $shellFiles.Count + ". Review the checkout before continuing.")
+        }
+        foreach ($file in $shellFiles) {
+            Invoke-Native -Label ("Bash syntax: " + $file.Name) -Executable "bash" -Arguments @("-n", $file.FullName)
+            Invoke-Native -Label ("ShellCheck: " + $file.Name) -Executable "shellcheck" -Arguments @("-S", "warning", $file.FullName)
+        }
+
+        foreach ($root in @("infra/bootstrap-oidc", "infra/evidence", "infra/cleanroom")) {
+            Invoke-Native -Label ("TFLint: " + $root) -Executable "tflint" -Arguments @("--chdir=" + $root)
+        }
+        Invoke-Native -Label "Checkov Terraform security scan" -Executable "checkov" -Arguments @(
+            "-d", "infra/", "--framework", "terraform", "--compact", "--quiet", "--soft-fail-on", "LOW"
+        )
+    }
+
+    Invoke-Gate -Name "Gate E — Docker Desktop PostgreSQL 17 graceful and crash recovery" -Action {
+        $env:COMPOSE_PROJECT_NAME = $projectName
+        $env:POSTGRES_SUPERUSER_PASSWORD = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
+        $env:APP_DB_PASSWORD = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
+        $env:POSTGRES_IMAGE = "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85"
+        $env:API_IMAGE = "restoreproof-api:phase1"
+        $script:ComposeContextReady = $true
+
+        $containers = Get-DockerProjectResources -ResourceType "ps"
+        $volumes = Get-DockerProjectResources -ResourceType "volume"
+        $networks = Get-DockerProjectResources -ResourceType "network"
+        if ($containers.Count -gt 0 -or $volumes.Count -gt 0 -or $networks.Count -gt 0) {
+            throw "The randomly named Docker Compose project unexpectedly already has resources. Refusing to touch them."
+        }
+
+        Invoke-Native -Label "Validate Docker Compose configuration" -Executable "docker" -Arguments @("compose", "config", "--quiet")
+        Invoke-Native -Label "Local environment preflight (no AWS SDK or CLI calls)" -Executable "py" -Arguments @("scripts/preflight.py")
+        Invoke-Native -Label "Start local PostgreSQL 17 and API containers" -Executable "docker" -Arguments @("compose", "up", "-d", "--build", "--wait", "db", "api")
+        Invoke-Native -Label "Verify PGDATA and PGWAL mount contract" -Executable "docker" -Arguments @(
+            "compose", "exec", "-T", "db", "bash", "/usr/local/bin/check_restoreproof_mounts.sh"
+        )
+        Invoke-Native -Label "Graceful-stop copy and recovery scenario" -Executable "py" -Arguments @("scripts/run_scenario.py", "graceful")
+        Invoke-Native -Label "Forced-crash and WAL recovery scenario" -Executable "py" -Arguments @("scripts/run_scenario.py", "crash", "--crash-after-seconds", "3")
+
+        $checksum = Invoke-NativeCaptured -Label "Offline pg_checksums on cleanly stopped restored PostgreSQL 17" -Executable "py" -Arguments @("scripts/pg_checksums.py", "restored-db")
+        if ($checksum.Output -notmatch "Bad checksums:\s*0") {
+            throw "pg_checksums output did not explicitly report Bad checksums: 0."
+        }
+
+        $gracefulPath = Join-Path $repoRoot "artifacts/graceful-scenario-result.json"
+        $crashPath = Join-Path $repoRoot "artifacts/crash-scenario-result.json"
+        foreach ($path in @($gracefulPath, $crashPath)) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+                throw ("Expected scenario evidence file is missing: " + $path)
+            }
+            $evidence = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+            if ($evidence.integrity -ne "INTEGRITY_OK") { throw "A scenario did not report INTEGRITY_OK." }
+            if ([int]$evidence.expected_acknowledged_sequence -ne [int]$evidence.recovered_watermark) {
+                throw "A scenario's recovered watermark did not equal the expected acknowledged watermark."
+            }
+            if ($evidence.pg_amcheck_status -ne "PASS") { throw "A scenario did not report pg_amcheck PASS." }
+            if ($evidence.row_stream_verification.contiguous_rows_verified -ne $true) {
+                throw "A scenario did not verify contiguous recovered rows."
+            }
+            if ($evidence.row_stream_verification.payload_hashes_verified -ne $true) {
+                throw "A scenario did not verify all recovered payload SHA-256 hashes."
+            }
+            if ([int]$evidence.row_stream_verification.payload_hash_mismatch_count -ne 0) {
+                throw "A scenario reported recovered payload hash mismatches."
+            }
+        }
+        Write-Host "Graceful and forced-crash scenario evidence assertions: PASS"
+    }
+}
+catch {
+    $script:Failed = $true
+    $script:FailureMessage = $_.Exception.Message
+    Write-Host ""
+    Write-Host ("PHASE 1 FAILED: " + $script:FailureMessage) -ForegroundColor Red
+}
+finally {
+    if ($script:ComposeContextReady) {
+        if ($script:Failed) {
+            Write-Host ""
+            Write-Host "Capturing Docker diagnostics before cleanup." -ForegroundColor Yellow
+            try { [void](Invoke-NativeCaptured -Label "Docker Compose service inventory" -Executable "docker" -Arguments @("compose", "ps", "--all") -AllowedExitCodes @(0, 1)) } catch {}
+            try { [void](Invoke-NativeCaptured -Label "Docker Compose logs" -Executable "docker" -Arguments @("compose", "logs", "--no-color", "--tail=300") -AllowedExitCodes @(0, 1)) } catch {}
+        }
+
+        try {
+            [void](Invoke-NativeCaptured -Label "Remove only this unique Phase 1 Compose project" -Executable "docker" -Arguments @(
+                "compose", "--profile", "restore", "--profile", "tools", "down", "-v", "--remove-orphans"
+            ))
+            $remainingContainers = Get-DockerProjectResources -ResourceType "ps"
+            $remainingVolumes = Get-DockerProjectResources -ResourceType "volume"
+            $remainingNetworks = Get-DockerProjectResources -ResourceType "network"
+            if ($remainingContainers.Count -gt 0 -or $remainingVolumes.Count -gt 0 -or $remainingNetworks.Count -gt 0) {
+                throw "Docker cleanup audit found resources still labelled with the Phase 1 project."
+            }
+            $script:ComposeCleanupStatus = "PASS — containers, project network and named volumes absent"
+            Write-Host $script:ComposeCleanupStatus -ForegroundColor Green
+        }
+        catch {
+            $script:ComposeCleanupStatus = "FAIL — " + $_.Exception.Message
+            $script:Failed = $true
+            if ([string]::IsNullOrWhiteSpace($script:FailureMessage)) { $script:FailureMessage = $script:ComposeCleanupStatus }
+            Write-Host $script:ComposeCleanupStatus -ForegroundColor Red
+        }
+    }
+
+    foreach ($name in $envNames) {
+        [Environment]::SetEnvironmentVariable($name, $originalEnv[$name], "Process")
+    }
+
+    if (Test-Path -LiteralPath $zipPath) {
+        Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
+    }
+
+    $report = [ordered]@{
+        project = "RestoreProof"
+        phase = "1 — Windows workstation parity"
+        generated_at_utc = [DateTime]::UtcNow.ToString("o")
+        repository_root = $repoRoot
+        branch = $script:BranchName
+        commit_sha = $script:CommitSha
+        compose_project = $projectName
+        tool_versions = $script:ToolVersions
+        gates = $script:GateResults
+        docker_cleanup = $script:ComposeCleanupStatus
+        aws_api_calls_attempted = $false
+        terraform_apply_or_destroy_attempted = $false
+        packer_build_attempted = $false
+        overall = if ($script:Failed) { "FAIL — see transcript" } elseif ($script:GateResults.Count -ge 6 -and @($script:GateResults | Where-Object { $_.status -ne "PASS" }).Count -eq 0 -and $script:ComposeCleanupStatus -like "PASS*") { "LOCAL GATES A–E PASS — GitHub exact-head Gate F must be verified separately" } else { "INCOMPLETE" }
+        failure = $script:FailureMessage
+        transcript = $transcriptPath
+    }
+    $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+
+    if ($script:TranscriptStarted) {
+        try { Stop-Transcript | Out-Null } catch {}
+    }
+}
+
+Write-Host ""
+Write-Host ("Report: " + $reportPath)
+Write-Host ("Transcript: " + $transcriptPath)
+if ($script:Failed) {
+    Write-Host "Do not mark Phase 1 complete. Preserve the report and transcript for remediation." -ForegroundColor Red
+    exit 1
+}
+
+Write-Host "Local Phase 1 checks completed. Verify GitHub Actions Gate F on this exact commit before closing the phase." -ForegroundColor Green
+exit 0
