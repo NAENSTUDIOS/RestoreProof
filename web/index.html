@@ -557,7 +557,7 @@
             <div class="panel-head"><div><h2>Step 3 · Run the recovery scenarios</h2><p>Run each scenario separately and keep its JSON output.</p></div><span class="tag">LOCAL WAL RECOVERY</span></div>
             <div class="command-block"><div class="command-head"><span>Graceful stop and recovery</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/run_scenario.py graceful</code></div>
             <div class="command-block"><div class="command-head"><span>Forced crash and WAL replay</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/run_scenario.py crash --crash-after-seconds 3</code></div>
-            <div class="command-block"><div class="command-head"><span>Optional offline data-page checksum verification</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/pg_checksums.py db</code></div>
+            <div class="command-block"><div class="command-head"><span>Optional offline data-page checksum verification</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/pg_checksums.py restored-db</code></div>
             <p class="mode-note">Expected: each scenario writes a result JSON file in <span class="path">artifacts/</span>. A crash scenario should only count as successful if PostgreSQL recovers and the acknowledged watermark is present.</p>
           </div>
           <div class="panel">
