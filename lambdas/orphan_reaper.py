@@ -26,6 +26,28 @@ def _log_json(event_name: str, **fields: Any) -> None:
     _LOGGER.info(json.dumps({"component": __name__, "event": event_name, **fields}, sort_keys=True, default=str))
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject duplicate keys in Step Functions execution input before ownership parsing."""
+    value: dict[str, Any] = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError(f"Duplicate JSON key in execution input: {key!r}")
+        value[key] = item
+    return value
+
+
+def _reject_non_finite_json_constant(value: str) -> None:
+    raise ValueError(f"Non-finite JSON constant in execution input: {value}")
+
+
+def _strict_json_loads(raw: str) -> Any:
+    return json.loads(
+        raw,
+        object_pairs_hook=_reject_duplicate_json_keys,
+        parse_constant=_reject_non_finite_json_constant,
+    )
+
+
 PROTECTED_ROLES = {"SourceWorkload", "SourceDatabase", "EvidenceVault", "EvidenceBucket", "CleanroomValidatorAMI"}
 REAPABLE_TYPES = {
     "cleanroom_validator_instance",
@@ -49,8 +71,6 @@ LEASE_STATES = {
     "TERMINAL_FAILURE",
     "OWNERSHIP_UNKNOWN",
 }
-PROTECTED_LEASE_STATES = {"CREATED", "ACTIVE", "CLEANUP_IN_PROGRESS", "OWNERSHIP_UNKNOWN"}
-EXPIRABLE_LEASE_STATES = {"CREATED", "ACTIVE", "CLEANUP_IN_PROGRESS"}
 REAPER_ELIGIBLE_LEASE_STATES = {"CLEANUP_VERIFIED", "TERMINAL_SUCCESS", "TERMINAL_FAILURE"}
 TERMINAL_SFN_STATUSES = {"SUCCEEDED", "FAILED", "TIMED_OUT", "ABORTED"}
 
@@ -73,20 +93,26 @@ def discover_terminal_execution_arns(
     run_leases: dict[str, dict[str, Any]],
     now_utc: datetime | None = None,
 ) -> set[str]:
-    """Two-factor abandoned-lease verification (RP-RC3-004):
-    For leases in CREATED/ACTIVE/CLEANUP_IN_PROGRESS whose lease_expires_utc is validly in the past,
-    query SFN DescribeExecution on lease['execution_arn']. Only execution ARNs conclusively confirmed
-    in TERMINAL_SFN_STATUSES are returned; any error, missing ARN, or RUNNING status stays fail-closed.
+    """Resolve terminal Step Functions executions for every expired, well-formed run lease.
+
+    Reaper eligibility metadata is advisory only. Every candidate must satisfy both factors:
+    lease_expires_utc <= now_utc AND DescribeExecution conclusively reports a terminal status.
     """
     if not sfn_client or not hasattr(sfn_client, "describe_execution"):
-        return set()
+        raise ReaperOwnershipUncertaintyError(
+            "Step Functions DescribeExecution is unavailable; refusing destructive orphan sweep."
+        )
     now = now_utc or datetime.now(timezone.utc)
     terminal_arns: set[str] = set()
     for run_id, lease in run_leases.items():
         if not isinstance(lease, dict):
-            continue
-        lstate = str(lease.get("state", "OWNERSHIP_UNKNOWN"))
-        if lstate not in EXPIRABLE_LEASE_STATES or lease.get("reaper_eligible") is True:
+            raise ReaperOwnershipUncertaintyError(f"Malformed durable lease for run_id={run_id!r}")
+        lstate = lease.get("state")
+        if lstate not in LEASE_STATES:
+            raise ReaperOwnershipUncertaintyError(
+                f"Unsupported durable lease state for run_id={run_id!r}: {lstate!r}"
+            )
+        if lstate == "OWNERSHIP_UNKNOWN":
             continue
         expires_dt = _parse_utc_iso(lease.get("lease_expires_utc"))
         if expires_dt is None or expires_dt > now:
@@ -96,9 +122,6 @@ def discover_terminal_execution_arns(
             continue
         try:
             desc = sfn_client.describe_execution(executionArn=exec_arn.strip())
-            status = str(desc.get("status") or "").upper()
-            if status in TERMINAL_SFN_STATUSES:
-                terminal_arns.add(exec_arn.strip())
         except Exception as exc:  # noqa: BLE001
             _log_json(
                 "expired_lease_sfn_verify_failed_fail_closed",
@@ -106,6 +129,13 @@ def discover_terminal_execution_arns(
                 execution_arn=exec_arn,
                 error=str(exc),
             )
+            raise ReaperOwnershipUncertaintyError(
+                f"Unable to verify terminal Step Functions status for run_id={run_id!r}, "
+                f"execution_arn={exec_arn!r}: {exc}; aborting destructive sweep."
+            ) from exc
+        status = str(desc.get("status") or "").upper()
+        if status in TERMINAL_SFN_STATUSES:
+            terminal_arns.add(exec_arn.strip())
     return terminal_arns
 
 
@@ -212,25 +242,24 @@ def _check_lease_protection(
     now: datetime,
     verified_non_running_execution_arns: set[str] | None,
 ) -> tuple[bool, str]:
-    """Return (allowed_to_reap, reason_code) enforcing two-factor expired-lease recovery (RP-RC3-004)."""
-    lstate = str(lease.get("state", "OWNERSHIP_UNKNOWN"))
-    if lstate not in PROTECTED_LEASE_STATES and lease.get("reaper_eligible") is True:
-        return True, "eligible_orphan"
-    if lstate == "OWNERSHIP_UNKNOWN":
+    """Require BOTH an expired durable lease and a terminal Step Functions execution."""
+    lstate = lease.get("state", "OWNERSHIP_UNKNOWN")
+    if lstate not in LEASE_STATES or lstate == "OWNERSHIP_UNKNOWN":
         return False, "durable_lease_ownership_unknown"
 
     expires_dt = _parse_utc_iso(lease.get("lease_expires_utc"))
-    if expires_dt is not None and expires_dt <= now:
-        exec_arn = lease.get("execution_arn")
-        if (
-            isinstance(exec_arn, str)
-            and exec_arn.strip()
-            and verified_non_running_execution_arns is not None
-            and exec_arn.strip() in verified_non_running_execution_arns
-        ):
-            return True, "eligible_orphan_expired_lease_terminal_sfn"
-        return False, f"expired_lease_unverified_sfn_{lstate.lower()}"
-    return False, f"durable_lease_{lstate.lower()}"
+    if expires_dt is None:
+        return False, f"durable_lease_expiry_invalid_{str(lstate).lower()}"
+    if expires_dt > now:
+        return False, f"durable_lease_{str(lstate).lower()}"
+
+    exec_arn = lease.get("execution_arn")
+    if not isinstance(exec_arn, str) or not exec_arn.strip():
+        return False, "expired_lease_missing_execution_arn"
+    if verified_non_running_execution_arns is None or exec_arn.strip() not in verified_non_running_execution_arns:
+        return False, f"expired_lease_unverified_sfn_{str(lstate).lower()}"
+
+    return True, "eligible_orphan_expired_lease_terminal_sfn"
 
 
 def is_reapable_candidate(
@@ -318,13 +347,17 @@ def _tags_dict(tags: list[dict[str, str]] | None) -> dict[str, str]:
 
 
 def discover_active_run_ids(sfn_client: Any | None, state_machine_arn: str | None) -> set[str]:
-    """Query RUNNING Step Functions executions and resolve authoritative `run_id` from execution input (RP6-16).
+    """Discover every RUNNING execution and resolve its exact run_id from strict execution input.
 
-    Fail-closed: raises ReaperOwnershipUncertaintyError on incomplete pagination or DescribeExecution failure.
+    Missing SFN configuration, incomplete pagination, malformed/duplicate execution input, and
+    DescribeExecution errors abort the sweep. Execution names are never guessed to be run IDs.
     """
     if not sfn_client or not state_machine_arn:
-        return set()
-    active: set[str] = set()
+        raise ReaperOwnershipUncertaintyError(
+            "STATE_MACHINE_ARN and a Step Functions client are required for active-execution protection."
+        )
+    if not hasattr(sfn_client, "describe_execution"):
+        raise ReaperOwnershipUncertaintyError("Step Functions DescribeExecution is unavailable.")
     if hasattr(sfn_client, "get_paginator"):
         pages = list(
             sfn_client.get_paginator("list_executions").paginate(
@@ -340,29 +373,29 @@ def discover_active_run_ids(sfn_client: Any | None, state_machine_arn: str | Non
             )
         pages = [first_page]
 
+    active: set[str] = set()
     for page in pages:
-        for ex in page.get("executions", []):
-            exec_arn = ex.get("executionArn")
-            run_id_found = False
-            if exec_arn and hasattr(sfn_client, "describe_execution"):
-                try:
-                    desc = sfn_client.describe_execution(executionArn=exec_arn)
-                    raw_input = desc.get("input")
-                    if isinstance(raw_input, str) and raw_input.strip():
-                        parsed = json.loads(raw_input)
-                        if isinstance(parsed, dict) and isinstance(parsed.get("run_id"), str) and parsed["run_id"].strip():
-                            active.add(parsed["run_id"].strip())
-                            run_id_found = True
-                except Exception as exc:  # noqa: BLE001
-                    _log_json("describe_execution_error", execution_arn=exec_arn, error=str(exc))
-                    if "AccessDenied" in str(exc) or "Unauthorized" in str(exc):
-                        raise PermissionError(f"Reaper inventory/SFN DescribeExecution denied: {exc}") from exc
-                    raise ReaperOwnershipUncertaintyError(
-                        f"SFN DescribeExecution failed for {exec_arn}: {exc}; aborting destructive sweep."
-                    ) from exc
-            name = ex.get("name")
-            if name and not run_id_found:
-                active.add(name)
+        for execution in page.get("executions", []):
+            exec_arn = execution.get("executionArn")
+            if not isinstance(exec_arn, str) or not exec_arn.strip():
+                raise ReaperOwnershipUncertaintyError(
+                    f"RUNNING Step Functions execution has no executionArn: {execution!r}"
+                )
+            try:
+                desc = sfn_client.describe_execution(executionArn=exec_arn.strip())
+                raw_input = desc.get("input")
+                if not isinstance(raw_input, str) or not raw_input.strip():
+                    raise ValueError("DescribeExecution returned empty or non-string execution input")
+                parsed = _strict_json_loads(raw_input)
+                if not isinstance(parsed, dict) or not isinstance(parsed.get("run_id"), str) or not parsed["run_id"].strip():
+                    raise ValueError("Execution input does not contain a non-empty string run_id")
+                active.add(parsed["run_id"].strip())
+            except Exception as exc:  # noqa: BLE001
+                _log_json("describe_execution_error", execution_arn=exec_arn, error=str(exc))
+                raise ReaperOwnershipUncertaintyError(
+                    f"Unable to resolve exact run_id for RUNNING execution {exec_arn!r}: {exc}; "
+                    "aborting destructive sweep."
+                ) from exc
     return active
 
 
@@ -505,8 +538,22 @@ def lambda_handler(
         import boto3  # noqa: PLC0415
 
         ec2_client = boto3.client("ec2", region_name=region)
-    sfn_arn = os.environ.get("STATE_MACHINE_ARN")
-    if sfn_arn and sfn_client is None:
+    sfn_arn = (os.environ.get("STATE_MACHINE_ARN") or "").strip()
+    if not sfn_arn:
+        message = "STATE_MACHINE_ARN is not configured; refusing orphan reaping without active-execution and terminal-status protection."
+        _log_json("reaper_state_machine_arn_missing_fail_closed")
+        return {
+            "cleanup_status": "UNKNOWN",
+            "status": "FAILED",
+            "reason": "STATE_MACHINE_ARN_NOT_CONFIGURED",
+            "error": message,
+            "reaped": [],
+            "already_gone": [],
+            "errors": [message],
+            "to_delete_count": 0,
+            "skipped_count": 0,
+        }
+    if sfn_client is None:
         import boto3  # noqa: PLC0415
 
         sfn_client = boto3.client("stepfunctions", region_name=region)
