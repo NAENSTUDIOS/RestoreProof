@@ -129,6 +129,15 @@ jobs:
       - name: Verify restored PostgreSQL data-page checksums offline
         run: python3 scripts/pg_checksums.py restored-db
 
+      - name: Dump PostgreSQL and API diagnostics on failure
+        if: failure()
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color --tail=400 db api restored-db restored-api || true
+          for container in $(docker compose ps -aq); do
+            docker inspect "$container" --format '{{.Name}} {{json .State}}' || true
+          done
+
       - name: Preserve concise integration evidence in job summary
         if: always()
         run: |
