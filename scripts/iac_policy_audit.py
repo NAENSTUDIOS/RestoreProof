@@ -91,9 +91,10 @@ def run_audit() -> dict[str, Any]:
             if m and not SHA40_RE.search(line):
                 unpinned.append(f"{wf.name}: {m.group(1)}")
     check("POL-12", "All GitHub Actions Pinned to 40-Character Commit SHAs", len(unpinned) == 0, detail=unpinned)
-    check("POL-13", "All Three Terraform Roots Verified (bootstrap-oidc State Bucket Creator + evidence/cleanroom S3 Backends)",
+    check("POL-13", "All Three Terraform Roots Use S3 Remote State with Native Lockfiles",
           'required_version = ">= 1.10.0"' in bo_tf
           and 'tf_state_bucket_name' in bo_tf
+          and 'backend "s3" {}' in bo_tf
           and 'backend "s3" {}' in ev_tf
           and 'backend "s3" {}' in cl_tf)
     check("POL-14", "Separate Plan vs Apply OIDC Roles & Per-Job id-token: write",
