@@ -8,6 +8,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from lambdas import orphan_reaper
 from lambdas.orchestrator import (
     build_create_snapshots_request,
     build_create_volume_request,
