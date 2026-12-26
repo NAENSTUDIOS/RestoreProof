@@ -1,1 +1,1 @@
-Apply the RC5 patch bundle only after verifying both embedded SHA-256 digests. Do not run AWS operations.
+Diagnostic run 2: report exact transferred part hashes and assembled bundle size. Do not patch source.
