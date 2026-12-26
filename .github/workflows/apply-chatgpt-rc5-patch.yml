@@ -1,0 +1,49 @@
+name: Apply ChatGPT RC5 engineering patch
+
+on:
+  push:
+    branches:
+      - chatgpt/rc5-engineering
+    paths:
+      - agent-patches/rc5.patch.gz.b64
+
+permissions:
+  contents: write
+
+concurrency:
+  group: restoreproof-chatgpt-rc5-patch
+  cancel-in-progress: false
+
+jobs:
+  apply-reviewed-local-patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ChatGPT engineering branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (Node 24)
+        with:
+          ref: chatgpt/rc5-engineering
+          persist-credentials: true
+
+      - name: Apply only the committed RC5 patch bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATCH_B64="agent-patches/rc5.patch.gz.b64"
+          if [[ ! -s "$PATCH_B64" ]]; then
+            echo "No patch payload remains; nothing to apply."
+            exit 0
+          fi
+          base64 --decode "$PATCH_B64" | gzip -dc > "$RUNNER_TEMP/restoreproof-rc5.patch"
+          git apply --check --whitespace=fix "$RUNNER_TEMP/restoreproof-rc5.patch"
+          git apply --whitespace=fix "$RUNNER_TEMP/restoreproof-rc5.patch"
+          rm -f "$PATCH_B64"
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Patch resulted in no source changes."
+            exit 0
+          fi
+          git commit -m "fix: remediate RC4 audit blockers for RC5"
+          git push origin HEAD:chatgpt/rc5-engineering
