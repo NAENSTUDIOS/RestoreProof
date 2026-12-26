@@ -72,7 +72,12 @@ jobs:
         run: |
           pip install --quiet checkov==3.2.389
           checkov -d infra/ --framework terraform --compact --quiet --soft-fail-on LOW
-          curl -s https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/tflint_linux_amd64.zip" https://github.com/terraform-linters/tflint/releases/download/v0.66.0/tflint_linux_amd64.zip
+          echo "22be11cadc25cd02401e94c0ccc91aa63467debb8485c2a755d98f4c0a9d1e2e  $RUNNER_TEMP/tflint_linux_amd64.zip" | sha256sum --check -
+          mkdir -p "$RUNNER_TEMP/tflint"
+          unzip -q "$RUNNER_TEMP/tflint_linux_amd64.zip" -d "$RUNNER_TEMP/tflint"
+          sudo install -m 0755 "$RUNNER_TEMP/tflint/tflint" /usr/local/bin/tflint
+          tflint --version
           tflint --chdir=infra/bootstrap-oidc
           tflint --chdir=infra/evidence
           tflint --chdir=infra/cleanroom
