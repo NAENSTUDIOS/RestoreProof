@@ -279,7 +279,7 @@ try {
         Invoke-Native -Label "Terraform format check" -Executable "terraform" -Arguments @("fmt", "-check", "-recursive", "infra/")
         $roots = @("infra/bootstrap-oidc", "infra/evidence", "infra/cleanroom")
         foreach ($root in $roots) {
-            Invoke-Native -Label ("Terraform backend-free init: " + $root) -Executable "terraform" -Arguments @("-chdir=" + $root, "init", "-backend=false", "-input=false")
+            Invoke-Native -Label ("Terraform backend-free init: " + $root) -Executable "terraform" -Arguments @("-chdir=" + $root, "init", "-backend=false", "-input=false", "-lockfile=readonly")
             Invoke-Native -Label ("Terraform validate: " + $root) -Executable "terraform" -Arguments @("-chdir=" + $root, "validate")
         }
     }

@@ -5,4 +5,12 @@ __pycache__/
 *.py[cod]
 artifacts/*
 !artifacts/.gitkeep
+# Terraform provider cache and local state files from backend-free validation
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform.tfstate.lock.info
+crash.log
+crash.*.log
 .DS_Store

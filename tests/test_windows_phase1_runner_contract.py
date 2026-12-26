@@ -11,6 +11,7 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         repo_root = Path(__file__).resolve().parents[1]
         cls.runner = repo_root / "scripts" / "run_phase1_windows.ps1"
         cls.source = cls.runner.read_text(encoding="utf-8")
+        cls.gitignore = (repo_root / ".gitignore").read_text(encoding="utf-8")
 
     def test_all_five_local_gates_are_explicit_and_ordered(self) -> None:
         gate_names = re.findall(r'Invoke-Gate -Name "(Gate [A-E] —[^"]+)"', self.source)
@@ -45,7 +46,7 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         self.assertLess(venv_creation, venv_python_use)
 
     def test_terraform_init_is_backend_free_and_versions_match_ci(self) -> None:
-        self.assertIn('"init", "-backend=false", "-input=false"', self.source)
+        self.assertIn('"init", "-backend=false", "-input=false", "-lockfile=readonly"', self.source)
         self.assertIn("Terraform v1\\.10\\.5", self.source)
         self.assertIn("Packer v1\\.16\\.3", self.source)
         self.assertIn("0\\.66\\.0", self.source)
@@ -77,6 +78,13 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         )
         self.assertIn("payload_hash_mismatch_count", self.source)
         self.assertIn("Bad checksums:\\s*0", self.source)
+
+    def test_terraform_local_state_and_provider_cache_are_ignored(self) -> None:
+        self.assertIn(".terraform/", self.gitignore)
+        self.assertIn("*.tfstate", self.gitignore)
+        self.assertIn("*.tfstate.*", self.gitignore)
+        self.assertIn("*.tfplan", self.gitignore)
+        self.assertNotIn(".terraform.lock.hcl", self.gitignore)
 
     def test_report_requires_each_local_gate_a_through_e_to_pass(self) -> None:
         self.assertIn(
