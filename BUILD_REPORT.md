@@ -5,8 +5,8 @@
 **Target completion:** January 30, 2027  
 **Baseline artifact/version:** `v6.2-Hardening-RC4`; **Baseline `main` commit:** `df70af4744467b41bbfa8054568a005202bfb8b2` (unchanged)  
 **Engineering branch:** `chatgpt/rc5-engineering`  
-**Current source/workflow candidate at latest green hosted run:** `f68067763582861bd720d78b284e53e8e2f603c8`  
-**Latest exact-head hosted CI:** [Run 52001830666](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52001830666) — SUCCESS  
+**Current source/workflow candidate at latest green hosted run:** `be2d392868ff88a2e6a900a3a42dfa10bb509a9c`  
+**Latest exact-head hosted CI:** [Run 52002839517](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52002839517) — SUCCESS  
 **PR:** [#2 — Draft RC5](https://github.com/NAENSTUDIOS/RestoreProof/pull/2), open/draft/unmerged.
 
 ## Executive status
@@ -81,7 +81,7 @@ The CI runner used separate Docker volumes for PGDATA and PGWAL. The mount contr
 | C — Packer | PASS (static): Packer 1.16.3 plugin init, format and validate. | Real current source AMI ID and AWS CLI ZIP digest must be supplied/pinned for operator-side validation. The CI AMI ID is synthetic and was not looked up in AWS. |
 | D — Static security and linters | PASS: ShellCheck, TFLint, Checkov. | Designated Windows workstation repeat not executed. |
 | E — Docker PG17 | PASS on hosted Ubuntu runner: graceful and SIGKILL recovery, row stream, `pg_amcheck`, `pg_checksums`, teardown. | The user's Windows Docker Desktop run has not been executed by this session. |
-| F — GitHub CI | PASS: run 52001830666, exact head `f68067763582861bd720d78b284e53e8e2f603c8`. | Complete on hosted runner. |
+| F — GitHub CI | PASS: run 52002839517, exact head `be2d392868ff88a2e6a900a3a42dfa10bb509a9c`. | Complete on hosted runner. |
 | G — six-role review | Not approved. | Six independent signed reviews and owner approval remain outstanding; no scores are fabricated. |
 
 ## Scorecards — independent grading remains pending

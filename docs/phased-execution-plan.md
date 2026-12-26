@@ -22,8 +22,8 @@ The project is at **65/100 weighted completion points**. This is a project-manag
 
 Latest verified repository facts at the current candidate head:
 - Preserved `main` and `integration/rc5` baseline: `df70af4744467b41bbfa8054568a005202bfb8b2` (RC4; unchanged).
-- ChatGPT engineering branch head: `f68067763582861bd720d78b284e53e8e2f603c8`.
-- Latest exact-head GitHub Actions run [#52001830666](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52001830666): completed successfully on that commit; both jobs passed.
+- ChatGPT engineering branch head: `be2d392868ff88a2e6a900a3a42dfa10bb509a9c`.
+- Latest exact-head GitHub Actions run [#52002839517](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52002839517): completed successfully on that commit; both jobs passed.
 - Offline suite in the hosted job log: 156 tests, zero failures, zero errors and zero skips.
 - Hosted PostgreSQL 17 graceful and forced-crash/WAL recovery passed; row integrity, online `pg_amcheck`, offline checksums and cleanup steps passed.
 - ChatGPT PR #2 is open, draft and unmerged, targeting `integration/rc5`. No review submissions or review comments are recorded yet.
