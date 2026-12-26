@@ -318,9 +318,9 @@ resource "aws_iam_role_policy" "orchestrator_policy" {
         }
       },
       {
-        Sid    = "EC2TagOnCreateOnly"
-        Effect = "Allow"
-        Action = ["ec2:CreateTags"]
+        Sid      = "EC2TagOnCreateOnly"
+        Effect   = "Allow"
+        Action   = ["ec2:CreateTags"]
         Resource = "*"
         Condition = {
           StringEquals = {
@@ -371,9 +371,9 @@ resource "aws_iam_role_policy" "orchestrator_policy" {
         }
       },
       {
-        Sid      = "WriteManifestAndControlPlaneState"
-        Effect   = "Allow"
-        Action   = ["s3:PutObject"]
+        Sid    = "WriteManifestAndControlPlaneState"
+        Effect = "Allow"
+        Action = ["s3:PutObject"]
         Resource = [
           "${var.evidence_bucket_arn}/runs/*",
           "${var.evidence_bucket_arn}/ssm-logs/*",
@@ -382,9 +382,9 @@ resource "aws_iam_role_policy" "orchestrator_policy" {
         ]
       },
       {
-        Sid      = "VerifyDiagnosticLogs"
-        Effect   = "Allow"
-        Action   = ["s3:GetObject"]
+        Sid    = "VerifyDiagnosticLogs"
+        Effect = "Allow"
+        Action = ["s3:GetObject"]
         Resource = [
           "${var.evidence_bucket_arn}/ssm-logs/*",
           "${var.evidence_bucket_arn}/leases/*",
@@ -604,8 +604,8 @@ resource "aws_iam_role_policy" "sfn_invoke" {
 
 resource "aws_sfn_state_machine" "drill" {
   depends_on = [aws_iam_role_policy.sfn_invoke, aws_cloudwatch_log_group.sfn]
-  name     = "restoreproof-drill-${var.environment}"
-  role_arn = aws_iam_role.sfn.arn
+  name       = "restoreproof-drill-${var.environment}"
+  role_arn   = aws_iam_role.sfn.arn
   definition = templatefile("${path.module}/../../statemachine/restoreproof_drill.asl.json", {
     orchestrator_lambda_arn = aws_lambda_function.orchestrator.arn
   })
