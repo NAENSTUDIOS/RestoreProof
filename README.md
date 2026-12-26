@@ -1,93 +1,90 @@
 # RestoreProof (`v6.2-Hardening-RC5` engineering candidate)
 
-**PostgreSQL 17 crash-consistent multi-volume EBS backup & private, internet-isolated cleanroom restore verification** for AWS `ap-south-1` (Mumbai), baseline preserved from `v6.2-Hardening-RC4` (RC4 archive SHA-256: `1383ccd732206a96cd3d53227eff59bc361298ee4e2ef6a219d8c0e00405fbdc`). RC5 engineering changes close seven RC4 findings and two additional final-review defects while re-verifying the nine RC3 audit closures.
+**PostgreSQL 17 crash-consistent multi-volume EBS backup and private cleanroom restore assurance** for AWS `ap-south-1` (Mumbai). RC4 remains the preserved baseline; RC5 is maintained on the separate `chatgpt/rc5-engineering` branch.
 
-> **Release status:** RC5 source hardening passes the offline suite (`141/141` tests, `29/29` ASL states reachable, `24/24` custom IaC policy checks) and the latest source/workflow GitHub CI run 51981933263 (source/workflow head c273e41b83d36dd1a8bb883a7ce1bc9d20268cf9) (ShellCheck, Terraform fmt/validate across all three roots, Checkov `219 passed / 0 failed / 27 documented skips`, and TFLint across all three roots). **Design Freeze and AWS deployment are NOT approved.** Hosted CI Gate F has passed. Hosted Gate A strict lock generation is now complete (`requirements.lock` and all three Terraform provider lockfiles; strict checker `all_present: true`, `all_valid: true`; Packer 1.16.3 initialized Amazon plugin 1.3.3). Connected Workstation Gates B–E and formal Gate G remain open: workstation Terraform/Packer validation, workstation linters, Docker Compose PostgreSQL 17 graceful/crash recovery, and owner/board sign-off. RC5 additionally closes the durable-lease lost-update race, enforces the orphan reaper's two-factor expiry/terminal-SFN gate without bypasses, declares S3 remote state for all three Terraform roots, and audits the complete regional/global teardown resource inventory. Hosted CI is not a substitute for the local crash-recovery drill. Target completion date: **January 30, 2027**.
+> **Release status:** RC5 source hardening and all currently automatable hosted gates pass on GitHub Actions run [51997126886](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/51997126886), exact source/workflow head `80a06756ee9c4b0dafcd93dd02a2377b8c0a39bc`: **155 tests passed, 0 failures/errors/skips; 29/29 ASL states reachable; 24/24 custom IaC policies; Checkov 219 passed / 0 failed / 27 documented skips; TFLint 0.66.0; ShellCheck all 4 shell scripts; Terraform fmt/validate all 3 roots; Packer 1.16.3 plugin init/fmt/static validate; strict lockfiles all present/valid; and hosted PostgreSQL 17 graceful/forced-crash recovery passed.** Gate G remains NOT APPROVED. Connected Windows workstation parity and the real pinned `ap-south-1` AMI input remain outstanding. No AWS APIs, credentials, live snapshots, Terraform apply/destroy, Packer build, or AWS spend were used. Target completion: **January 30, 2027**.
 
-RestoreProof proves recoverability—not just backup existence—by verifying separate `PGDATA`/`PGWAL` mount boundaries, Nitro NVMe EBS device resolution, contiguous row counts and canonical 64-hex `payload_sha256` integrity (`scripts/verify_row_stream.py`) across graceful and forced-crash recovery, online `pg_amcheck`, `pg_is_in_recovery()` completion, offline `pg_checksums --check`, strict two-stage schemas (`restoreproof.ssm_result.v1` and `restoreproof.evidence.v1` with `additionalProperties: false`), S3 Object Lock (`GOVERNANCE`) with future `RetainUntilDate` verification, durable S3 run leases with two-factor expired-lease orphan recovery, and paginated direct-API teardown audits including ENIs and `--include-untagged`.
+RestoreProof tests recoverability, not just backup existence. It verifies separated `PGDATA`/`PGWAL` storage boundaries, Nitro NVMe device resolution, contiguous row sequences and canonical SHA-256 payload integrity, online `pg_amcheck`, `pg_is_in_recovery()`, offline `pg_checksums --check`, strict Stage 1 and Stage 2 evidence schemas, Object Lock retention, immutable S3 evidence versions, durable S3 leases, two-factor orphan cleanup, and paginated regional/global teardown inventory.
 
-## Repository Layout
+## Verified hosted gate summary
+
+| Gate | Hosted result | Boundary |
+|---|---|---|
+| A — Lockfiles | PASS | `requirements.lock` and all 3 Terraform provider lockfiles committed; strict checker reports `all_present: true`, `all_valid: true`. Packer uses exact `required_plugins` + `packer init`, not `.packer.lock.hcl`. |
+| B — Terraform | PASS | All three roots pass `terraform fmt -check`, `init -backend=false`, and `validate`. No remote backend access. |
+| C — Packer | PASS (static) | Packer 1.16.3, Amazon plugin 1.3.3, `packer init`, `fmt -check`, `validate`. Hosted validate used a syntax-valid synthetic AMI ID; it does not assert that the AMI exists in AWS. No build. |
+| D — Static analysis | PASS | ShellCheck and `bash -n` across all 4 shell files; TFLint 0.66.0; Checkov 219 passed / 0 failed / 27 documented skips. |
+| E — PG17 integration | PASS (hosted Linux) | Graceful and SIGKILL/WAL-recovery scenarios, online `pg_amcheck`, standalone row-stream SHA/sequence verification, offline `pg_checksums` (0 bad checksums), container/network/volume teardown. |
+| F — GitHub CI | PASS | Exact-head two-job workflow run linked above. |
+| G — Principal Review Board | NOT APPROVED | Six independent reviewers have not submitted signed Scorecard A grades; Scorecard B requires live AWS evidence. |
+
+Hosted runner results are not represented as execution on the user's Windows workstation. No live AWS operational claim (RTO, RPO, or zero orphans) is made.
+
+## Repository layout
 
 ```text
 RestoreProof/
-├── app/                         # FastAPI workload & deterministic watermark service
-├── db/init/                     # PostgreSQL 17 role/schema bootstrap
-├── schemas/                     # Strict Stage 1 (ssm_result.v1) & Stage 2 (evidence.v1) JSON Schemas
-├── scripts/                     # Local harness, restoreproof_validate.sh, verify_row_stream.py, verify_evidence.py, iac_policy_audit.py (24 rules), structural_audit.py, generate_lockfiles.py, resolve_ebs_device.py, pg_checksums.py, teardown_audit.py
-├── fixtures/synthetic_scenarios/# Deterministic offline chaos fixtures (strictly tagged synthetic_fixture)
+├── app/                         # FastAPI workload and deterministic watermark API
+├── db/init/                     # PostgreSQL 17 roles and schema
+├── schemas/                     # Strict SSM Stage 1 and orchestration-evidence Stage 2 schemas
+├── scripts/                     # Local harness, row/evidence verifiers, lockfile, audit, teardown tooling
+├── fixtures/synthetic_scenarios/# Offline valid, honest-failure, and tampered evidence fixtures
 ├── infra/
-│   ├── bootstrap-oidc/          # One-time GitHub OIDC provider + separated Plan/Apply IAM roles + remote state bucket
-│   ├── evidence/                # Isolated long-lived Terraform state: S3 Object Lock (GOVERNANCE), mandatory VPCE PrincipalArn precondition, separated lifecycle & break-glass principals
-│   └── cleanroom/               # Ephemeral Terraform state: private, internet-isolated VPC (0 NAT, 0 IGW), SSM + ssmmessages + S3 Gateway EPs, SFN, Budgets, durable-lease Reaper
-├── statemachine/                # Fully async Step Functions Standard ASL (29/29 reachable states, zero blocking Lambda waiters, persistent poll counters)
-├── lambdas/                     # Async Orchestrator (fail-closed durable lease & S3 snapshot journal, Object Lock retention verification) & two-factor Orphan Reaper
-├── packer/                      # AL2023 arm64 PG17 Validator AMI (source_ami_filter binding image-id + owner with most_recent=false, pinned AWS CLI v2 SHA-256, SSM >= 3.3.40.0)
-├── .github/workflows/           # Node 24 SHA-pinned CI + dual-role OIDC ephemeral-ops (separate plan/apply roles + S3 use_lockfile=true)
-├── web/index.html               # Static Evidence Console (Web Crypto SHA-256 + Ed25519 signature verification + duplicate-key rejection + interactive pipeline)
-├── docs/                        # architecture.md, threat-model.md, cost-model.md, compliance-and-benchmark.md, adr/, jan20-execution-playbook.md, runbook-teardown.md
-└── tests/                       # 141 offline unit, control-plane, verifier, policy, RC2/RC3/RC4/RC5 hardening, and Node-vs-Python parity tests
+│   ├── bootstrap-oidc/          # GitHub OIDC provider, split Plan/Apply roles, S3 remote state
+│   ├── evidence/                # Long-lived S3 Object Lock evidence vault
+│   └── cleanroom/               # Ephemeral isolated VPC, endpoints, Step Functions, Lambdas, reaper
+├── statemachine/                # Async Step Functions Standard workflows
+├── lambdas/                     # Durable-lease orchestrator and orphan reaper
+├── packer/                      # AL2023 ARM64 validator AMI template
+├── .github/workflows/           # SHA-pinned CI and explicitly gated AWS operations workflow
+├── web/index.html               # Offline evidence console with schema, SHA-256 and Ed25519 checks
+├── docs/                        # Architecture, threat model, ADRs, release ledger and runbooks
+└── tests/                       # 155 offline unit, integration, security and cross-runtime tests
 ```
 
-## 1. Run Offline Verification First (₹0, Zero AWS Credentials)
+## Run offline checks
 
 ```powershell
 py -m compileall -q app scripts lambdas tests
 py scripts/structural_audit.py
 py scripts/iac_policy_audit.py
 py -m unittest discover -s tests -p "test_*.py" -v
+py scripts/verify_evidence.py fixtures/synthetic_scenarios/01_synthetic_pass.json fixtures/synthetic_scenarios/02_synthetic_watermark_regression.json fixtures/synthetic_scenarios/03_synthetic_checksum_corruption.json
 ```
 
-### Offline Tamper & Forged-Verdict Detection CLI
+The tampered forged-PASS fixture is expected to exit `3` with `HASH_MISMATCH`:
 
 ```powershell
-# Valid 3-link synthetic hash chain (exits 0)
-py scripts/verify_evidence.py fixtures/synthetic_scenarios/01_synthetic_pass.json fixtures/synthetic_scenarios/02_synthetic_watermark_regression.json fixtures/synthetic_scenarios/03_synthetic_checksum_corruption.json
-
-# 1-byte tampered fixture attempting to hide corruption as PASS (exits 3: HASH_MISMATCH)
 py scripts/verify_evidence.py fixtures/synthetic_scenarios/04_synthetic_tampered_forged_pass.json
 ```
 
-### Open the Static Evidence Console
+## Local PostgreSQL 17 recovery harness
 
-```powershell
-py -m http.server 8080 --directory web
-```
-
-Then open `http://127.0.0.1:8080`.
-
-### Local Docker Compose Crash-Recovery Harness (Connected Workstation Gate)
+The hosted CI has already run these scenarios successfully on Ubuntu. To repeat on your Windows workstation (requires Docker Desktop and Linux containers):
 
 ```powershell
 py scripts/preflight.py
 docker compose up -d --build --wait db api
 docker compose exec -T db bash /usr/local/bin/check_restoreproof_mounts.sh
 py scripts/run_scenario.py graceful
-py scripts/run_scenario.py crash --crash-after-seconds 3  # includes pg_amcheck + verify_row_stream.py
+py scripts/run_scenario.py crash --crash-after-seconds 3
 py scripts/pg_checksums.py restored-db
-docker compose --profile restore --profile tools down -v
+docker compose --profile restore --profile tools down -v --remove-orphans
 ```
 
-## 2. Connected Workstation Gates & Gated AWS Deployment (`ap-south-1`)
+The hosted test used the immutable image `postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85`; its results prove local Docker-volume crash/WAL recovery, not AWS EBS multi-volume snapshot recovery.
 
-> **Safety default:** Nothing in this repository deploys to AWS automatically. All AWS operations require explicit manual invocation or GitHub Environment approval (`aws-ephemeral-plan` / `aws-ephemeral-drill`).
+## Remaining human gates
 
-1. **Generate & Verify Supply-Chain Lockfiles (Connected Workstation Gate A):**
-   - `py scripts/generate_lockfiles.py --apply`
-   - `py scripts/generate_lockfiles.py --strict` (verifies non-empty `--hash=sha256:` in `requirements.lock`, AWS provider hashes in all 3 `.terraform.lock.hcl` files, and the exact Packer Amazon plugin source/version pin in `packer/validator-ami.pkr.hcl`; Packer plugin initialization is verified with `packer init`, not a Terraform-style lockfile)
-2. **Run Real Tooling Gates (Gates B–G):** `terraform validate` (all 3 roots), `packer validate`, `tflint`, `checkov`, `shellcheck`, Docker Compose PostgreSQL 17 integration, and GitHub Actions CI.
-3. **Gated AWS Execution (Only After Design Freeze & Explicit Authorization):**
-   - Provision `infra/bootstrap-oidc/` and `infra/evidence/` (S3 remote state with `use_lockfile=true`).
-   - Build Validator AMI (`packer/validator-ami.pkr.hcl`) with pinned `source_ami_id`, `source_ami_owner`, `aws_cli_zip_sha256`, and `postgres:17-bookworm@sha256:<64-hex>`.
-   - Run ephemeral cleanroom drill (`infra/cleanroom/`), verify evidence, destroy ephemeral stack, and prove zero leftovers:
-     ```powershell
-     py scripts/teardown_audit.py --live --include-untagged --region ap-south-1 --project RestoreProof
-     ```
+1. Repeat hosted-passed Terraform, Packer and static checks on the designated Windows workstation.
+2. Supply a real pinned AL2023 ARM64 source AMI ID for `ap-south-1`, and the matching pinned AWS CLI archive SHA-256 for an operator-side Packer validation. The CI Packer check is static and does not call EC2/SSM to discover or verify the AMI.
+3. Obtain independent signed Scorecard A reviews from all six specified roles; each must score above 9.2/10. Scorecard B remains separate and cannot be completed without a separately authorized live AWS drill.
+4. Do not deploy, build an AMI, call AWS control-plane APIs, or run a live EBS drill until explicit human authorization and Design Freeze approval.
 
 ## Documentation
 
-- [`BUILD_REPORT.md`](BUILD_REPORT.md) — latest source defect closures and remaining RC5 contract item
-- [`docs/rc5-defect-ledger.md`](docs/rc5-defect-ledger.md) — RC4/RC5 findings, regression tests, and open Design Freeze work
-- [`docs/jan20-execution-playbook.md`](docs/jan20-execution-playbook.md) — Connected workstation validation, GitHub CI, and gated AWS drill runbook (target completion: January 30, 2027)
-- [`docs/compliance-and-benchmark.md`](docs/compliance-and-benchmark.md) — AWS Backup comparison, SOC 2 / ISO 27001 / NIST CSF 2.0 / MITRE T1490 / RBI mapping, and Nitro/PG17 traps
-- [`docs/adr/`](docs/adr/) — Four numbered Architecture Decision Records (`ADR-001` through `ADR-004`)
-- [`docs/architecture.md`](docs/architecture.md), [`docs/threat-model.md`](docs/threat-model.md), [`docs/cost-model.md`](docs/cost-model.md), [`docs/console-guide.md`](docs/console-guide.md), [`docs/runbook-teardown.md`](docs/runbook-teardown.md)
+- [`BUILD_REPORT.md`](BUILD_REPORT.md) — latest exact-head checks, gate status and safety boundary
+- [`docs/rc5-defect-ledger.md`](docs/rc5-defect-ledger.md) — RC4/RC5 findings, fixes and regression tests
+- [`docs/jan20-execution-playbook.md`](docs/jan20-execution-playbook.md) — connected workstation checks and gated operator runbook
+- [`docs/architecture.md`](docs/architecture.md), [`docs/threat-model.md`](docs/threat-model.md), [`docs/cost-model.md`](docs/cost-model.md)
+- [`docs/console-guide.md`](docs/console-guide.md), [`docs/runbook-teardown.md`](docs/runbook-teardown.md), and [`docs/adr/`](docs/adr/)
