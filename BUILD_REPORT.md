@@ -55,7 +55,7 @@ Detailed individual regression tests are listed in [`docs/rc5-defect-ledger.md`]
 | Check | Command / job | Exact result |
 |---|---|---|
 | Python compilation | `python3 -m compileall -q app scripts lambdas tests` | Exit 0 |
-| Unit/integration/regression suite | `python3 -m unittest discover -s tests -p "test_*.py" -v` | `Ran 158 tests in 1.504s`; `OK`; 0 failures, 0 errors, 0 skips |
+| Unit/integration/regression suite | `python3 -m unittest discover -s tests -p "test_*.py" -v` | Exact runner-head CI Run #170: `Ran 170 tests`; `OK`; 0 failures, 0 errors, 0 skips |
 | Structural ASL/HCL audit | `python3 scripts/structural_audit.py` | Pass; 29 reachable ASL states; 2 workflows parsed |
 | Custom IaC policy audit | `python3 scripts/iac_policy_audit.py` | Pass; 24/24 policies |
 | Stage 2 synthetic chain | `python3 scripts/verify_evidence.py` with fixtures 01–03 | Pass; tampered fixture 04 exits 3 as expected |
