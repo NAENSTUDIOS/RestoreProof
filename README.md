@@ -62,8 +62,8 @@ py scripts/preflight.py
 docker compose up -d --build --wait db api
 docker compose exec -T db /usr/local/bin/check_restoreproof_mounts.sh
 py scripts/run_scenario.py graceful
-py scripts/run_scenario.py crash --crash-after-seconds 3
-py scripts/pg_checksums.py db
+py scripts/run_scenario.py crash --crash-after-seconds 3  # includes pg_amcheck + verify_row_stream.py
+py scripts/pg_checksums.py restored-db
 docker compose --profile restore --profile tools down -v
 ```
 
