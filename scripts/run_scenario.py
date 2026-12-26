@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from scripts.client import atomic_json_write, request_json  # noqa: E402
+
 
 
 def run(command: list[str], *, check: bool = True, capture: bool = False) -> subprocess.CompletedProcess:
@@ -29,27 +29,66 @@ def compose(*args: str, check: bool = True, capture: bool = False) -> subprocess
     return run(["docker", "compose", *args], check=check, capture=capture)
 
 
-def wait_health(url: str, timeout: int = 90) -> None:
+def api_request(service: str, path: str, payload: dict | None = None, timeout: int = 15) -> dict:
+    """Call a Compose API from inside its own container over the private bridge network.
+
+    This avoids dependence on runner-host port forwarding while retaining loopback-only
+    published ports for interactive local use.
+    """
+    script = (
+        "import json,sys,urllib.error,urllib.request; "
+        "url=sys.argv[1]; raw=sys.stdin.read(); "
+        "data=raw.encode('utf-8') if raw else None; "
+        "req=urllib.request.Request(url,data=data,headers={'Content-Type':'application/json'} if data else {},"
+        "method='POST' if data else 'GET'); "
+        "exec('try:\\n with urllib.request.urlopen(req,timeout=15) as r: print(r.read().decode(\\'utf-8\\'))"
+        "\\nexcept urllib.error.HTTPError as e:\\n print(e.read().decode(\\'utf-8\\'),file=sys.stderr); sys.exit(1)')"
+    )
+    proc = subprocess.run(
+        ["docker", "compose", "exec", "-T", service, "python", "-c", script, f"http://127.0.0.1:8000{path}"],
+        cwd=ROOT,
+        input="" if payload is None else json.dumps(payload),
+        text=True,
+        capture_output=True,
+        timeout=timeout,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"Compose API request failed service={service} path={path} rc={proc.returncode}: "
+            f"{proc.stderr or proc.stdout}"
+        )
+    try:
+        value = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Compose API returned non-JSON response: {proc.stdout!r}") from exc
+    if not isinstance(value, dict):
+        raise RuntimeError(f"Compose API returned unexpected JSON type: {type(value).__name__}")
+    return value
+
+
+def wait_health(service: str, timeout: int = 90) -> None:
     deadline = time.time() + timeout
     last_error: Exception | None = None
     while time.time() < deadline:
         try:
-            request_json(url)
+            api_request(service, "/health")
             return
         except Exception as exc:  # noqa: BLE001
             last_error = exc
             time.sleep(2)
-    raise RuntimeError(f"Service did not become healthy: {url}; last_error={last_error}")
+    raise RuntimeError(f"Compose API service did not become healthy: {service}; last_error={last_error}")
 
 
-def append_batch(api: str, run_id: str, seed: str, count: int) -> dict:
-    return request_json(
-        f"{api}/v1/runs/{run_id}/append",
+def append_batch(service: str, run_id: str, seed: str, count: int) -> dict:
+    return api_request(
+        service,
+        f"/v1/runs/{run_id}/append",
         {"batch_id": str(uuid.uuid4()), "count": count, "seed": seed},
     )
 
 
-def restore_and_verify(run_id: str, api_port: int, expected_ack: int, mode: str) -> dict:
+def restore_and_verify(run_id: str, expected_ack: int, mode: str) -> dict:
     # Do not overwrite recovery volumes while a previous restored-db container is mounted.
     compose("--profile", "restore", "stop", "restored-api", "restored-db", check=False)
     compose("--profile", "restore", "rm", "-f", "restored-api", "restored-db", check=False)
@@ -60,10 +99,9 @@ def restore_and_verify(run_id: str, api_port: int, expected_ack: int, mode: str)
     if cluster_state_record.get("cluster_state") != expected_cluster_state:
         raise RuntimeError(f"Unexpected source cluster state before recovery: {cluster_state_record}")
     compose("--profile", "restore", "up", "-d", "--wait", "restored-db", "restored-api")
-    api = f"http://127.0.0.1:{api_port}"
-    wait_health(f"{api}/health")
+    wait_health("restored-api")
     compose("--profile", "restore", "exec", "-T", "restored-db", "/usr/local/bin/check_restoreproof_mounts.sh")
-    result = request_json(f"{api}/v1/runs/{run_id}/verify")
+    result = api_request("restored-api", f"/v1/runs/{run_id}/verify")
     if result["integrity"] != "INTEGRITY_OK":
         raise RuntimeError(f"Recovered database failed integrity: {result}")
     if result["highest_contiguous_sequence"] < expected_ack:
@@ -149,10 +187,10 @@ def main() -> int:
         parser.error("--baseline-count must be between 1 and 500")
 
     compose("up", "-d", "--build", "--wait", "db", "api")
-    wait_health("http://127.0.0.1:8000/health")
+    wait_health("api")
     compose("exec", "-T", "db", "/usr/local/bin/check_restoreproof_mounts.sh")
     run_id = str(uuid.uuid4())
-    baseline = append_batch("http://127.0.0.1:8000", run_id, args.seed, args.baseline_count)
+    baseline = append_batch("api", run_id, args.seed, args.baseline_count)
     expected_ack = int(baseline["highest_contiguous_sequence"])
 
     if args.mode == "graceful":
@@ -186,7 +224,7 @@ def main() -> int:
             receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
             expected_ack = max(expected_ack, int(receipt["highest_contiguous_sequence"]))
 
-    restore_and_verify(run_id, 8001, expected_ack, args.mode)
+    restore_and_verify(run_id, expected_ack, args.mode)
     return 0
 
 
