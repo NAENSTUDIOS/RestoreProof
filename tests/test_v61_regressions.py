@@ -283,6 +283,11 @@ class TestV61Regressions(unittest.TestCase):
             self.assertIn("$$" + name, copier)
         self.assertNotIn("cluster_state=$(pg_controldata ", copier)
 
+    def test_pg_checksums_state_probe_uses_shell_safe_sed_extraction(self) -> None:
+        script = (ROOT / "scripts" / "pg_checksums.py").read_text(encoding="utf-8")
+        self.assertIn("sed -n 's/^Database cluster state:[[:space:]]*//p'", script)
+        self.assertNotIn('gsub(/^[ \\t]+/, "", $2)', script)
+
     def test_local_recovery_scenario_calls_api_inside_compose_containers(self) -> None:
         scenario = (ROOT / "scripts" / "run_scenario.py").read_text(encoding="utf-8")
         self.assertIn('"docker", "compose", "exec", "-T", service, "python", "-c", script', scenario)
