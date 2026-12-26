@@ -1021,6 +1021,35 @@ def build_evidence_manifest(
         "cleanup_status": cleanup_status,
         "checks": checks,
     }
+    body["drill_status"] = verdict
+    # The builder only assembles a local manifest. The write_evidence action
+    # upgrades this to WRITTEN_IMMUTABLE only after S3 version/retention proof.
+    body["evidence_status"] = "LOCAL_UNSIGNED"
+    body["aws_origin_established"] = False
+    body["phase_timings"] = {
+        "clock_source": "utc_orchestrator_and_validator",
+        "snapshot_completion_seconds": None,
+        "cleanroom_provision_seconds": None,
+        "pg_crash_recovery_seconds": None,
+        "validation_scan_seconds": None,
+        "cleanup_duration_seconds": None,
+        "recovery_validation_duration_seconds": None,
+        "total_drill_duration_seconds": round(float(rto_seconds), 2),
+    }
+    body["integrity_layers"] = {
+        "semantic": "PASSED" if (
+            recovered_watermark >= expected_watermark
+            and contiguous_rows_verified is True
+            and payload_hashes_verified is True
+            and payload_hash_mismatch_count == 0
+        ) else "FAILED",
+        "structural_pg_amcheck": "PASSED" if (
+            amcheck_status == "PASS" and amcheck_bt_errors == 0 and amcheck_heapam_rows == 0
+        ) else "FAILED",
+        "physical_pg_checksums": "PASSED" if (
+            checksum_status == "PASS" and pg_checksums_exit_code == 0 and pg_checksums_bad_checksums == 0
+        ) else "FAILED",
+    }
     canonical = json.dumps(
         body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
     ).encode("utf-8")
