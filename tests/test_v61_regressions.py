@@ -271,6 +271,7 @@ class TestV61Regressions(unittest.TestCase):
         self.assertIn('"verify_row_stream.py"', scenario)
         self.assertIn('"--input"', scenario)
         self.assertIn('"row_stream_verification": row_summary', scenario)
+        self.assertIn('compose("--profile", "restore", "stop", "-t", "30", "restored-api", "restored-db")', scenario)
 
     def test_rp6_11_and_rp6_12_ps1_restored_db_and_bootstrap_lockfile_check(self) -> None:
         ps1 = (ROOT / "scripts" / "run_local_demo.ps1").read_text(encoding="utf-8")
