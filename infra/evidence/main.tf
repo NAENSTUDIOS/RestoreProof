@@ -85,11 +85,11 @@ variable "lifecycle_management_principal_arns" {
   description = "Optional Terraform/deployment principal ARNs exempt ONLY from DenyUnauthorizedLifecycleMutation (retains full delete/delete-version/retention-bypass deny)"
 }
 
-#checkov:skip=CKV_AWS_144:Cross-region replication duplicates Object Lock evidence and creates ongoing replication/storage charges; the zero-spend dev design keeps the evidence vault in ap-south-1 with versioning and GOVERNANCE retention.
-#checkov:skip=CKV2_AWS_62:S3 event notifications require an additional destination/consumer and are not used by the evidence writer or verifier state machine.
-#checkov:skip=CKV_AWS_18:Access logging requires a separate destination and additional retained writes; the evidence objects themselves are versioned and Object Lock protected.
-#checkov:skip=CKV_AWS_145:SSE-S3 (AES256) is deliberately used to encrypt evidence at rest without customer-managed KMS key or request charges.
 resource "aws_s3_bucket" "evidence" {
+  #checkov:skip=CKV_AWS_144:Cross-region replication duplicates Object Lock evidence and creates ongoing replication/storage charges; the zero-spend dev design keeps the evidence vault in ap-south-1 with versioning and GOVERNANCE retention.
+  #checkov:skip=CKV2_AWS_62:S3 event notifications require an additional destination/consumer and are not used by the evidence writer or verifier state machine.
+  #checkov:skip=CKV_AWS_18:Access logging requires a separate destination and additional retained writes; the evidence objects themselves are versioned and Object Lock protected.
+  #checkov:skip=CKV_AWS_145:SSE-S3 (AES256) is deliberately used to encrypt evidence at rest without customer-managed KMS key or request charges.
   bucket              = var.evidence_bucket_name
   object_lock_enabled = true
   force_destroy       = false
