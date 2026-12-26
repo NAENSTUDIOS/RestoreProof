@@ -31,7 +31,7 @@ All 9 findings from the independent RC3 audit have been remediated and covered b
 | Shell syntax | PASS | `bash -n` across all packaged `.sh` files (exit `0`) |
 | Structural audit | PASS | `python3 scripts/structural_audit.py` — **29/29 ASL states reachable**, 2 workflows parsed, HCL structural checks passed |
 | Policy-as-Code static gate | PASS | `python3 scripts/iac_policy_audit.py` — **24/24 PASS** (exit `0`) |
-| Unit, Control-Plane, Verifier, Hardening & Parity tests | PASS | `python3 -m unittest discover -s tests -p "test_*.py" -v` — **137 passed**, 0 failed, 0 errors, 0 skipped |
+| Unit, Control-Plane, Verifier, Hardening & Parity tests | PASS | `python3 -m unittest discover -s tests -p "test_*.py" -v` — **140 passed**, 0 failed, 0 errors, 0 skipped |
 | Supply-chain lockfile gate (`--strict`) | PENDING | `python3 scripts/generate_lockfiles.py --strict` exits `1` (offline VM has no internet/Terraform/Packer/pip-compile; must run on connected workstation) |
 
 ## Required Connected Workstation Gates Before Design Freeze (Gates A–G)
@@ -47,7 +47,7 @@ All 9 findings from the independent RC3 audit have been remediated and covered b
 
 ## RC5 Independent Remediation — Implemented on `chatgpt/rc5-engineering`
 
-The RC4 independent review identified six additional issues. The following code and regression-test changes have now been made in the ChatGPT engineering workspace; they are not yet merged into `main`.
+The RC4 independent review identified seven findings (RC4-001 through RC4-007). Two further final-review defects were reproduced and remediated after the first RC5 CI run. The following code and regression-test changes have now been made in the ChatGPT engineering workspace; they are not yet merged into `main`.
 
 | Finding | Severity | RC5 change | Verification evidence |
 | :--- | :--- | :--- | :--- |
@@ -67,7 +67,7 @@ The RC4 independent review identified six additional issues. The following code 
 | `bash -n` for all packaged `*.sh` files | PASS | Exit `0` |
 | `python scripts/structural_audit.py` | PASS | `29/29` ASL states reachable; 2 workflows parsed; HCL structure passed |
 | `python scripts/iac_policy_audit.py` | PASS | `24/24` policies passed; 0 failed |
-| `python -m unittest discover -s tests -p "test_*.py" -v` | PASS | `137` passed; 0 failed; 0 errors; 0 skipped |
+| `python -m unittest discover -s tests -p "test_*.py" -v` | PASS | `140` passed; 0 failed; 0 errors; 0 skipped |
 | `python scripts/generate_lockfiles.py --strict` | PENDING | Exit `1`: Python dependency lock and 3 Terraform provider lockfiles are not present. The Packer Amazon plugin is pinned in the template; no `.packer.lock.hcl` is required. |
 
 **Boundary:** No AWS API calls, AWS credentials, Terraform apply/destroy, Packer build, or live recovery drill were performed. Hosted CI Gate F passed; connected workstation Gates A–E and formal Gate G remain open. Design Freeze remains NOT APPROVED.
@@ -76,9 +76,9 @@ The RC4 independent review identified six additional issues. The following code 
 ## Latest GitHub-Hosted CI Verification (zero AWS operations)
 
 The complete pull-request CI run on the current `chatgpt/rc5-engineering` head completed successfully:
-- GitHub Actions run: `51978127131`
+- GitHub Actions run: `51981256602` (exact head `7b3ab7847f43a87763f56b7128035c1366e2fd2d`)
 - Job conclusion: `success`
-- Unit tests: `137` passed (0 failures, 0 errors, 0 skips)
+- Unit tests: `140` passed (0 failures, 0 errors, 0 skips)
 - Structural audit: `29/29` ASL states reachable
 - Custom IaC policy audit: `24/24` passed
 - ShellCheck: passed
