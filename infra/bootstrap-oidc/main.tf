@@ -11,6 +11,8 @@ terraform {
       version = "~> 5.80"
     }
   }
+  # The first apply bootstraps this bucket using -backend=false; then migrate the local state here.
+  backend "s3" {}
 }
 
 provider "aws" {
