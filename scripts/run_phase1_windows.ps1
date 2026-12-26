@@ -195,7 +195,7 @@ try {
         $env:PATH = $venvScripts + ";" + $env:PATH
         $pyNumeric = Invoke-NativeCaptured -Label "Isolated Python numeric version" -Executable $script:PythonExe -Arguments @("-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))")
         $pythonVersion = [version]$pyNumeric.Output.Trim()
-        if ($pythonVersion -lt [version]"3.12") { throw "The repository .venv must use Python 3.12 or newer." }
+        if ($pythonVersion.Major -ne 3 -or $pythonVersion.Minor -ne 12) { throw "The repository .venv must use Python 3.12 to match hosted CI." }
         $script:ToolVersions.python = "Python " + $pythonVersion.ToString()
         $script:ToolVersions.python_executable = $script:PythonExe
 
@@ -323,7 +323,7 @@ try {
         $env:POSTGRES_SUPERUSER_PASSWORD = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
         $env:APP_DB_PASSWORD = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
         $env:POSTGRES_IMAGE = "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85"
-        $env:API_IMAGE = "restoreproof-api:phase1"
+        $env:API_IMAGE = "restoreproof-api:" + $projectName
         $script:ComposeContextReady = $true
 
         $containers = Get-DockerProjectResources -ResourceType "container"
@@ -445,7 +445,12 @@ finally {
             if ($remainingContainers.Count -gt 0 -or $remainingVolumes.Count -gt 0 -or $remainingNetworks.Count -gt 0) {
                 throw "Docker cleanup audit found resources still labelled with the Phase 1 project."
             }
-            $script:ComposeCleanupStatus = "PASS — containers, project network and named volumes absent"
+
+            $image = Invoke-NativeCaptured -Label "Inspect only this run's uniquely tagged API image" -Executable "docker" -Arguments @("image", "inspect", $env:API_IMAGE) -AllowedExitCodes @(0, 1)
+            if ($image.ExitCode -eq 0) {
+                Invoke-Native -Label "Remove only this run's unique API image tag" -Executable "docker" -Arguments @("image", "rm", $env:API_IMAGE)
+            }
+            $script:ComposeCleanupStatus = "PASS — containers, project network, named volumes and unique API image tag absent"
             Write-Host $script:ComposeCleanupStatus -ForegroundColor Green
         }
         catch {
