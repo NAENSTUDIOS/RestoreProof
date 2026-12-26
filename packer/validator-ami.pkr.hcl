@@ -79,7 +79,7 @@ variable "packer_version" {
 }
 
 source "amazon-ebs" "validator" {
-  region                   = var.aws_region
+  region = var.aws_region
   # RP-RC3-008: Enforce BOTH explicit pinned AMI ID and AWS owner account (most_recent = false prevents silent drift)
   source_ami_filter {
     filters = {
