@@ -556,6 +556,24 @@ class TestRestoreProofControlPlane(unittest.TestCase):
             dirty_file.write_text(json.dumps({"network_interfaces": ["eni-leak"]}), encoding="utf-8")
             self.assertEqual(teardown_main(["--inventory-json", str(dirty_file)]), 2)
 
+    def test_teardown_audit_is_not_clean_when_any_resource_class_is_unverified(self) -> None:
+        report = evaluate_teardown_inventory({"ec2_instances": []})
+        self.assertFalse(report["teardown_clean"])
+        self.assertTrue(report["unverified_resource_classes"])
+
+    def test_teardown_audit_propagates_vpc_inventory_api_errors(self) -> None:
+        class _VpcFailureEC2:
+            def get_paginator(self, op_name: str):
+                class _P:
+                    def paginate(_self, **_kwargs):
+                        if op_name == "describe_vpcs":
+                            raise RuntimeError("AccessDenied: describe_vpcs denied")
+                        return iter([{}])
+                return _P()
+
+        with self.assertRaisesRegex(RuntimeError, "describe_vpcs denied"):
+            collect_live_direct_inventory("ap-south-1", "RestoreProof", ec2_client=_VpcFailureEC2())
+
     def test_poll_validation_handles_invocation_does_not_exist(self) -> None:
         class RaceSsm:
             def get_command_invocation(self, **_kw):
