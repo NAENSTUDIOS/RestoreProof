@@ -987,11 +987,19 @@ class TestV62RC2ChatGPTAmendments(unittest.TestCase):
 
         class FakeSFN:
             def list_executions(self, **_kwargs: Any) -> dict[str, Any]:
-                return {"executions": []}
+                return {"executions": [
+                    {"executionArn": arn_active, "name": "active-old"},
+                    {"executionArn": arn_cleanup, "name": "cleanup-ip"},
+                ]}
 
             def describe_execution(self, executionArn: str) -> dict[str, Any]:
                 status = "FAILED" if executionArn == arn_terminal else "RUNNING"
-                return {"executionArn": executionArn, "status": status, "input": json.dumps({"run_id": executionArn.rsplit(":", 1)[-1]})}
+                run_id = {
+                    arn_active: "run-active-old",
+                    arn_cleanup: "run-cleanup-ip",
+                    arn_terminal: "run-terminal",
+                }[executionArn]
+                return {"executionArn": executionArn, "status": status, "input": json.dumps({"run_id": run_id})}
 
         os.environ["LEASE_BUCKET"] = "rp-evidence"
         os.environ["STATE_MACHINE_ARN"] = "arn:aws:states:ap-south-1:123456789012:stateMachine:rp"
