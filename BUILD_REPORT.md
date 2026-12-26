@@ -5,13 +5,13 @@
 **Target completion:** January 30, 2027  
 **Baseline artifact/version:** `v6.2-Hardening-RC4`; **Baseline `main` commit:** `df70af4744467b41bbfa8054568a005202bfb8b2` (unchanged)  
 **Engineering branch:** `chatgpt/rc5-engineering`  
-**Current source/workflow candidate at latest green hosted run:** `80a06756ee9c4b0dafcd93dd02a2377b8c0a39bc`  
-**Latest exact-head hosted CI:** [Run 51997126886](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/51997126886) — SUCCESS  
+**Current source/workflow candidate at latest green hosted run:** `d6c1f98596e7ff3175ea08c5f138e61bb5ed8bc7`  
+**Latest exact-head hosted CI:** [Run 51998580813](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/51997126886) — SUCCESS  
 **PR:** [#2 — Draft RC5](https://github.com/NAENSTUDIOS/RestoreProof/pull/2), open/draft/unmerged.
 
 ## Executive status
 
-RC5 has closed the tracked RC4 and subsequent RC5 source findings and passes both GitHub-hosted CI jobs. The offline job executed 155 tests with zero failures, errors or skips; the local PostgreSQL 17 job passed graceful and forced-crash WAL recovery, row-level integrity verification, `pg_amcheck`, offline `pg_checksums`, and volume teardown. Strict Python/Terraform lockfile validation, Packer 1.16.3 plugin initialization/format/static validation, Terraform validation, Checkov, TFLint and ShellCheck also passed.
+RC5 has closed the tracked RC4 and subsequent RC5 source findings and passes both GitHub-hosted CI jobs. The offline job executed 156 tests with zero failures, errors or skips; the local PostgreSQL 17 job passed graceful and forced-crash WAL recovery, row-level integrity verification, `pg_amcheck`, offline `pg_checksums`, and volume teardown. Strict Python/Terraform/Packer artifact-pin validation, Packer 1.16.3 plugin initialization/format/static validation; downloaded AWS CLI 2.44.5 ARM64 archive SHA-256 matched the committed Packer default, Terraform validation, Checkov, TFLint and ShellCheck also passed.
 
 **Design Freeze is not approved.** Hosted Linux evidence is not represented as execution on the user's Windows workstation. The Packer hosted validation used a syntax-valid synthetic AMI ID and does not verify the existence/availability of a real current `ap-south-1` source AMI. No live AWS EBS multi-volume snapshot/restore drill has been executed, so Scorecard B and operational RTO/RPO/zero-orphan claims remain unverified.
 
@@ -42,7 +42,8 @@ RC5 has closed the tracked RC4 and subsequent RC5 source findings and passes bot
 | RC5-012 | Critical | `lambdas/orphan_reaper.py`, tests | Removed reaper eligibility bypass; deletion needs both lease expiry and conclusive terminal Step Functions status. Missing inputs, malformed leases, pagination gaps and API errors fail closed. |
 | RC5-013 | High | `infra/bootstrap-oidc/main.tf`, `scripts/iac_policy_audit.py`, playbook | Added S3 backend to bootstrap root; documented local first bootstrap then S3 state migration with `use_lockfile=true`. |
 | RC5-014 | High | `scripts/teardown_audit.py`, tests | Expanded inventory to network, EventBridge, IAM, Budgets and S3 classes with token/Marker pagination and truncated-page fail-closed checks. |
-| RC5-015 | High | `packer/validator-ami.pkr.hcl`, `tests/test_rc5_remediation.py` | Escaped shell `${AWS_CLI_OUT}` and `${SSM_VER}` references as `$${...}` so HCL does not interpret them as Packer variables. |
+| RC5-015 | High | `packer/validator-ami.pkr.hcl`, `tests/test_rc5_remediation.py` | Escaped shell `${AWS_CLI_OUT}` and `${SSM_VER}` references as `${...}` so HCL does not interpret them as Packer variables. |
+| RC5-016 | High | `packer/validator-ami.pkr.hcl`, `scripts/generate_lockfiles.py`, `.env.example`, `.github/workflows/ci.yml`, tests | Pinned the verified AWS CLI 2.44.5 ARM64 ZIP SHA-256 (`6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b`) and immutable PG17 digest in Packer defaults. Strict validation enforces both; CI downloads the official ZIP and compares its computed SHA-256 with the committed pin. |
 
 Detailed individual regression tests are listed in [`docs/rc5-defect-ledger.md`](docs/rc5-defect-ledger.md).
 
@@ -51,7 +52,7 @@ Detailed individual regression tests are listed in [`docs/rc5-defect-ledger.md`]
 | Check | Command / job | Exact result |
 |---|---|---|
 | Python compilation | `python3 -m compileall -q app scripts lambdas tests` | Exit 0 |
-| Unit/integration/regression suite | `python3 -m unittest discover -s tests -p "test_*.py" -v` | `Ran 155 tests in 1.215s`; `OK`; 0 failures, 0 errors, 0 skips |
+| Unit/integration/regression suite | `python3 -m unittest discover -s tests -p "test_*.py" -v` | `Ran 156 tests in 1.215s`; `OK`; 0 failures, 0 errors, 0 skips |
 | Structural ASL/HCL audit | `python3 scripts/structural_audit.py` | Pass; 29 reachable ASL states; 2 workflows parsed |
 | Custom IaC policy audit | `python3 scripts/iac_policy_audit.py` | Pass; 24/24 policies |
 | Stage 2 synthetic chain | `python3 scripts/verify_evidence.py` with fixtures 01–03 | Pass; tampered fixture 04 exits 3 as expected |
