@@ -84,13 +84,13 @@ def restore_and_verify(run_id: str, api_port: int, expected_ack: int, mode: str)
     row_sql = (
         "SELECT sequence, payload::text, payload_sha256 "
         "FROM restoreproof.committed_writes "
-        "WHERE run_id = :'run_id' ORDER BY sequence ASC;\\n"
+        "WHERE run_id = :'run_id' ORDER BY sequence ASC;\n"
     )
     row_dump = subprocess.run(
         [
             "docker", "compose", "--profile", "restore", "exec", "-T", "restored-db",
             "psql", "-U", "restoreproof_bootstrap", "-d", "restoreproof",
-            "-v", f"run_id={run_id}", "-v", "ON_ERROR_STOP=1", "-At", "-F", "\\t",
+            "-v", f"run_id={run_id}", "-v", "ON_ERROR_STOP=1", "-At", "-F", "\t",
         ],
         cwd=ROOT,
         input=row_sql,
