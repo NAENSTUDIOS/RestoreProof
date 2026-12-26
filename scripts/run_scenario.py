@@ -70,6 +70,51 @@ def restore_and_verify(run_id: str, api_port: int, expected_ack: int, mode: str)
         raise RuntimeError(
             f"Recovered watermark {result['highest_contiguous_sequence']} is below acknowledged {expected_ack}"
         )
+
+    # Independently check online PostgreSQL structure after WAL replay.
+    amcheck = compose(
+        "--profile", "restore", "exec", "-T", "restored-db",
+        "pg_amcheck", "--all", "--install-missing", "--username=restoreproof_bootstrap",
+        capture=True,
+    )
+    print(amcheck.stdout or "", flush=True)
+
+    # Export the recovered run's rows through psql stdin, then run the standalone
+    # canonical SHA-256/1..N verifier against the exported stream.
+    row_sql = (
+        "SELECT sequence, payload::text, payload_sha256 "
+        "FROM restoreproof.committed_writes "
+        "WHERE run_id = :'run_id' ORDER BY sequence ASC;\\n"
+    )
+    row_dump = subprocess.run(
+        [
+            "docker", "compose", "--profile", "restore", "exec", "-T", "restored-db",
+            "psql", "-U", "restoreproof_bootstrap", "-d", "restoreproof",
+            "-v", f"run_id={run_id}", "-v", "ON_ERROR_STOP=1", "-At", "-F", "\\t",
+        ],
+        cwd=ROOT,
+        input=row_sql,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if row_dump.returncode != 0:
+        raise RuntimeError(f"Unable to export recovered row stream: {row_dump.stderr or row_dump.stdout}")
+    row_stream_path = ROOT / "artifacts" / f"{mode}-rows.tsv"
+    row_stream_path.write_text(row_dump.stdout, encoding="utf-8")
+    row_check = run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "verify_row_stream.py"),
+            str(expected_ack),
+            "--input",
+            str(row_stream_path),
+        ],
+        capture=True,
+    )
+    row_summary = json.loads(row_check.stdout or "{}")
+    if row_summary.get("contiguous_rows_verified") is not True or row_summary.get("payload_hashes_verified") is not True:
+        raise RuntimeError(f"Standalone recovered row-stream verification failed: {row_summary}")
     evidence = {
         "scenario": mode,
         "run_id": run_id,
@@ -77,6 +122,8 @@ def restore_and_verify(run_id: str, api_port: int, expected_ack: int, mode: str)
         "recovered_watermark": result["highest_contiguous_sequence"],
         "chain_sha256": result["chain_sha256"],
         "integrity": result["integrity"],
+        "pg_amcheck_status": "PASS",
+        "row_stream_verification": row_summary,
         "pre_recovery_cluster_state": cluster_state_record["cluster_state"],
         "note": "Local Docker-volume recovery exercise; not an AWS EBS multi-volume snapshot test.",
     }
