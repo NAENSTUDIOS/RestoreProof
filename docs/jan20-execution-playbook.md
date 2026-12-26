@@ -2,6 +2,14 @@
 
 This playbook takes `RestoreProof-v6.2-Hardening-RC4.zip` from an offline-verified release candidate through **Connected Workstation Gates A–G**, **Design Freeze**, and (only after explicit authorization) the gated `ap-south-1` AWS drill. Target portfolio completion date: **January 30, 2027**.
 
+## Current gate status (December 26, 2026)
+
+- **Hosted Gate F — PASS:** GitHub Actions run `51978127131` passed the 137-test suite, structural and custom IaC audits, ShellCheck, Terraform format/validation across three roots, Checkov (219 passed, 0 failed, 27 documented skips), and TFLint 0.66.0 across all three roots.
+- **Connected workstation Gates A–E — OPEN:** Generate and commit strict Python/Terraform lockfiles; run local Terraform/Packer validation and linters; perform the Docker Compose PostgreSQL 17 graceful/crash-recovery drill with evidence.
+- **Gate G — NOT APPROVED:** No Design Freeze or AWS deployment authorization has been granted.
+- **Safety:** No AWS API calls, credentials, apply/destroy, Packer build, or live recovery drill were performed during hosted CI.
+
+
 ## Phase 1: Connected Workstation Validation (Gates A–E — ₹0, Zero AWS)
 
 1. **Extract & Install Local Python Dependencies:**
