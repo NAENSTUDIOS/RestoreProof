@@ -1,4 +1,4 @@
-name: Apply ChatGPT RC5 engineering patch
+name: Verify and apply ChatGPT RC5 engineering patch
 
 on:
   push:
@@ -24,26 +24,15 @@ jobs:
           ref: chatgpt/rc5-engineering
           persist-credentials: true
 
-      - name: Verify and apply exact RC5 patch bundle
+      - name: Diagnose patch integrity before applying
         shell: bash
         run: |
           set -euo pipefail
           [[ -s agent-patches/READY ]] || { echo "Missing patch readiness marker."; exit 1; }
           cat agent-patches/parts/*.b64 > "$RUNNER_TEMP/restoreproof-rc5.patch.gz.b64"
-          echo "390b31d157928fc996dab39eed0d6c1ff378304b031232f45fd2e9ecfc46d1ba  $RUNNER_TEMP/restoreproof-rc5.patch.gz.b64" | sha256sum --check -
-          base64 --decode "$RUNNER_TEMP/restoreproof-rc5.patch.gz.b64" | gzip -dc > "$RUNNER_TEMP/restoreproof-rc5.patch"
-          echo "c5990981a5e8b70e8cfb768b1bb60b8d0002fce627b1fa141f33ebea01924cb3  $RUNNER_TEMP/restoreproof-rc5.patch" | sha256sum --check -
-          git apply --check --whitespace=fix "$RUNNER_TEMP/restoreproof-rc5.patch"
-          git apply --whitespace=fix "$RUNNER_TEMP/restoreproof-rc5.patch"
-          rm -rf agent-patches
-          rm -f .github/workflows/apply-chatgpt-rc5-patch.yml
-          git diff --check
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "Patch resulted in no source changes."
-            exit 1
-          fi
-          git commit -m "fix: remediate RC4 audit blockers for RC5"
-          git push origin HEAD:chatgpt/rc5-engineering
+          echo "EXPECTED_B64_SHA256=390b31d157928fc996dab39eed0d6c1ff378304b031232f45fd2e9ecfc46d1ba"
+          echo "ACTUAL_B64_SHA256=$(sha256sum "$RUNNER_TEMP/restoreproof-rc5.patch.gz.b64" | cut -d' ' -f1)"
+          echo "ACTUAL_B64_LENGTH=$(wc -c < "$RUNNER_TEMP/restoreproof-rc5.patch.gz.b64")"
+          echo "PART_LENGTHS:"
+          wc -c agent-patches/parts/*.b64
+          echo "No source files will be modified unless both checksums match."
