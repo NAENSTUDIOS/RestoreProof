@@ -10,7 +10,7 @@ RestoreProof tests recoverability, not just backup existence. It verifies separa
 
 | Gate | Hosted result | Boundary |
 |---|---|---|
-| A — Lockfiles | PASS | `requirements.lock` and all 3 Terraform provider lockfiles committed; strict checker reports `all_present: true`, `all_valid: true`. Packer uses exact `required_plugins` + `packer init`, not `.packer.lock.hcl`. |
+| A — Lockfiles | PASS | `requirements.lock` and all 3 Terraform provider lockfiles committed; strict checker reports `all_present: true`, `all_valid: true`, including `packer_artifact_pins: true`. Packer uses exact `required_plugins` + `packer init`, not `.packer.lock.hcl`. |
 | B — Terraform | PASS | All three roots pass `terraform fmt -check`, `init -backend=false`, and `validate`. No remote backend access. |
 | C — Packer | PASS (static) | Packer 1.16.3, Amazon plugin 1.3.3, `packer init`, `fmt -check`, `validate`. Hosted validate used a syntax-valid synthetic AMI ID; it does not assert that the AMI exists in AWS. No build. |
 | D — Static analysis | PASS | ShellCheck and `bash -n` across all 4 shell files; TFLint 0.66.0; Checkov 219 passed / 0 failed / 27 documented skips. |
