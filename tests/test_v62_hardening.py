@@ -194,6 +194,8 @@ class TestV62HardeningSuite(unittest.TestCase):
         self.assertIn('if [[ "$local_docker_mode" == "1" ]]; then', script)
         self.assertIn('[[ "$data_dev" != "$wal_dev" ]] || fail', script)
         self.assertIn("mount_identity", script)
+        self.assertIn('"${data_owner%%:*}" == "$expected_uid"', script)
+        self.assertIn('"$data_owner" == "$expected_uid:$expected_gid"', script)
         self.assertIn('RESTOREPROOF_LOCAL_DOCKER_MODE: "1"', compose)
         self.assertIn('"distinct_filesystems":%s', script)
     def test_v62_05_pgdata_mount_incorrect_fails_before_pg_start(self) -> None:
