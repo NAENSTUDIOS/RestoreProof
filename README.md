@@ -1,6 +1,6 @@
 # RestoreProof (`v6.2-Hardening-RC5` engineering candidate)
 
-**PostgreSQL 17 crash-consistent multi-volume EBS backup and private cleanroom restore assurance** for AWS `ap-south-1` (Mumbai). RC4 remains the preserved baseline; RC5 is maintained on the separate `chatgpt/rc5-engineering` branch.
+**RC4 baseline preserved:** `v6.2-Hardening-RC4`. **PostgreSQL 17 crash-consistent multi-volume EBS backup and private cleanroom restore assurance** for AWS `ap-south-1` (Mumbai). RC4 remains the preserved baseline; RC5 is maintained on the separate `chatgpt/rc5-engineering` branch.
 
 > **Release status:** RC5 source hardening and all currently automatable hosted gates pass on GitHub Actions run [51997126886](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/51997126886), exact source/workflow head `80a06756ee9c4b0dafcd93dd02a2377b8c0a39bc`: **155 tests passed, 0 failures/errors/skips; 29/29 ASL states reachable; 24/24 custom IaC policies; Checkov 219 passed / 0 failed / 27 documented skips; TFLint 0.66.0; ShellCheck all 4 shell scripts; Terraform fmt/validate all 3 roots; Packer 1.16.3 plugin init/fmt/static validate; strict lockfiles all present/valid; and hosted PostgreSQL 17 graceful/forced-crash recovery passed.** Gate G remains NOT APPROVED. Connected Windows workstation parity and the real pinned `ap-south-1` AMI input remain outstanding. No AWS APIs, credentials, live snapshots, Terraform apply/destroy, Packer build, or AWS spend were used. Target completion: **January 30, 2027**.
 
