@@ -11,6 +11,7 @@ services:
       POSTGRES_INITDB_WALDIR: /pgwal-volume/wal
       PGDATA: /pgdata-volume/cluster
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Copy .env.example to .env and set APP_DB_PASSWORD}
+      RESTOREPROOF_LOCAL_DOCKER_MODE: "1"
     volumes:
       - pgdata:/pgdata-volume
       - pgwal:/pgwal-volume
@@ -63,6 +64,7 @@ services:
       POSTGRES_USER: restoreproof_bootstrap
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?Set POSTGRES_SUPERUSER_PASSWORD}
       PGDATA: /pgdata-volume/cluster
+      RESTOREPROOF_LOCAL_DOCKER_MODE: "1"
     volumes:
       - restored_pgdata:/pgdata-volume
       - restored_pgwal:/pgwal-volume
