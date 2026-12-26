@@ -287,6 +287,7 @@ class TestV61Regressions(unittest.TestCase):
     def test_rp6_11_and_rp6_12_ps1_restored_db_and_bootstrap_lockfile_check(self) -> None:
         ps1 = (ROOT / "scripts" / "run_local_demo.ps1").read_text(encoding="utf-8")
         self.assertIn("py scripts/pg_checksums.py restored-db", ps1)
+        self.assertIn("bash /usr/local/bin/check_restoreproof_mounts.sh", ps1)
         self.assertNotIn("py scripts/pg_checksums.py db\n", ps1)
         self.assertIn("[switch]$ExportPdf", ps1)
 
