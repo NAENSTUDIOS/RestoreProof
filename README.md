@@ -60,7 +60,7 @@ Then open `http://127.0.0.1:8080`.
 ```powershell
 py scripts/preflight.py
 docker compose up -d --build --wait db api
-docker compose exec -T db /usr/local/bin/check_restoreproof_mounts.sh
+docker compose exec -T db bash /usr/local/bin/check_restoreproof_mounts.sh
 py scripts/run_scenario.py graceful
 py scripts/run_scenario.py crash --crash-after-seconds 3  # includes pg_amcheck + verify_row_stream.py
 py scripts/pg_checksums.py restored-db
