@@ -218,7 +218,7 @@ def discover_run_leases(s3_client: Any | None, bucket: str | None) -> dict[str, 
             try:
                 resp = s3_client.get_object(Bucket=bucket, Key=key)
                 raw = resp["Body"].read() if hasattr(resp["Body"], "read") else bytes(resp["Body"])
-                parsed = json.loads(raw.decode("utf-8"))
+                parsed = _strict_json_loads(raw.decode("utf-8"))
                 if not isinstance(parsed, dict) or parsed.get("state") not in LEASE_STATES:
                     raise ValueError(f"Malformed lease record at {key}")
                 rid = str(parsed.get("run_id") or fallback_run_id)
