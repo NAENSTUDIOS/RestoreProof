@@ -32,11 +32,6 @@ variable "aws_region" {
   default = "ap-south-1"
 }
 
-variable "github_repo" {
-  type        = string
-  description = "GitHub repository in 'owner/repo' format (metadata reference; exact OIDC sub claims are passed explicitly below)"
-}
-
 variable "github_oidc_sub_plan" {
   type        = string
   description = "Exact verified GitHub Actions OIDC 'sub' claim for the aws-ephemeral-plan environment (e.g., repo:OWNER@ID/REPO@ID:environment:aws-ephemeral-plan)"
