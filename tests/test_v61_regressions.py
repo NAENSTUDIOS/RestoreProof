@@ -265,6 +265,13 @@ class TestV61Regressions(unittest.TestCase):
                 env={"EVIDENCE_BUCKET": "rp-ev"},
             )
 
+    def test_local_recovery_scenario_runs_pg_amcheck_and_standalone_row_stream_verifier(self) -> None:
+        scenario = (ROOT / "scripts" / "run_scenario.py").read_text(encoding="utf-8")
+        self.assertIn('"pg_amcheck", "--all", "--install-missing"', scenario)
+        self.assertIn('"verify_row_stream.py"', scenario)
+        self.assertIn('"--input"', scenario)
+        self.assertIn('"row_stream_verification": row_summary', scenario)
+
     def test_rp6_11_and_rp6_12_ps1_restored_db_and_bootstrap_lockfile_check(self) -> None:
         ps1 = (ROOT / "scripts" / "run_local_demo.ps1").read_text(encoding="utf-8")
         self.assertIn("py scripts/pg_checksums.py restored-db", ps1)
