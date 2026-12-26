@@ -64,7 +64,7 @@ def evaluate_teardown_inventory(
     return {
         "project": project,
         "region": region,
-        "teardown_clean": len(unexpected_orphans) == 0,
+        "teardown_clean": len(unexpected_orphans) == 0 and len(unverified) == 0,
         "unexpected_orphans": unexpected_orphans,
         "declared_retained_exceptions": retained_exceptions,
         "queried_resource_classes": queried_classes,
@@ -124,13 +124,10 @@ def collect_live_direct_inventory(
 
     vpcs: list[str] = []
     if hasattr(ec2_client, "describe_vpcs") or hasattr(ec2_client, "get_paginator"):
-        try:
-            for page in _paginate(ec2_client, "describe_vpcs", Filters=proj_filter):
-                for vpc in page.get("Vpcs", []):
-                    if not vpc.get("IsDefault", False):
-                        vpcs.append(vpc["VpcId"])
-        except Exception:  # noqa: BLE001
-            pass
+        for page in _paginate(ec2_client, "describe_vpcs", Filters=proj_filter):
+            for vpc in page.get("Vpcs", []):
+                if not vpc.get("IsDefault", False):
+                    vpcs.append(vpc["VpcId"])
 
     vpces: list[str] = []
     for page in _paginate(ec2_client, "describe_vpc_endpoints", Filters=proj_filter):
