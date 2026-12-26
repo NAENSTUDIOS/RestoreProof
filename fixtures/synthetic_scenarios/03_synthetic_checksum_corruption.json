@@ -4,7 +4,7 @@
   "not_a_live_run": true,
   "run_id": "rp-synth-0003-checksum-corruption",
   "sequence_no": 3,
-  "prev_evidence_sha256": "8caaa1601af1205692a7a54c8a0f6701b3bade40e4d2431d341a0711613c0aea",
+  "prev_evidence_sha256": "47874da6d2c15d24ba6813ee87d4285b870e90ff405f8ab3974a11b55fcc50a9",
   "timestamp_ms": 1798064052000,
   "aws_region": "ap-south-1",
   "pg_major_version": 17,
@@ -21,7 +21,34 @@
     "amcheck_heapam_rows": 1,
     "watermark_expected_seq": 10042,
     "watermark_recovered_seq": 10042,
-    "orphan_aws_resources": []
+    "orphan_aws_resources": [],
+    "amcheck_status": "FAIL",
+    "recovered_row_count": 10042,
+    "contiguous_rows_verified": true,
+    "payload_hashes_verified": true,
+    "payload_hash_mismatch_count": 0,
+    "diagnostic_log_s3_verified": true
   },
-  "evidence_sha256": "29e1a612e1184928351154f13c4498acc7586e8df3d47bb67efaf1fd022bb191"
+  "drill_status": "FAIL",
+  "evidence_status": "LOCAL_UNSIGNED",
+  "cleanup_status": "VERIFIED_ZERO_ORPHANS",
+  "evidence_provenance": "synthetic_fixture",
+  "aws_origin_established": false,
+  "phase_timings": {
+    "clock_source": "synthetic_fixture",
+    "snapshot_completion_seconds": null,
+    "cleanroom_provision_seconds": null,
+    "pg_crash_recovery_seconds": 10,
+    "validation_scan_seconds": 27,
+    "cleanup_duration_seconds": null,
+    "recovery_validation_duration_seconds": 37,
+    "total_drill_duration_seconds": 171
+  },
+  "integrity_layers": {
+    "semantic": "PASSED",
+    "structural_pg_amcheck": "FAILED",
+    "physical_pg_checksums": "FAILED"
+  },
+  "evidence_sha256": "f8eb8dcba6a1a0ef3c9ab0868377239de9fabeda144fcf6e5587e0d6390c0781",
+  "manifest_sha256": "f8eb8dcba6a1a0ef3c9ab0868377239de9fabeda144fcf6e5587e0d6390c0781"
 }
