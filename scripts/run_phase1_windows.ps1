@@ -7,7 +7,9 @@ $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $repoRoot
 
-$artifactDir = Join-Path $repoRoot "artifacts/phase-1-windows"
+$artifactBaseDir = Join-Path $repoRoot "artifacts/phase-1-windows"
+$runStamp = [DateTime]::UtcNow.ToString("yyyyMMddTHHmmssfffZ")
+$artifactDir = Join-Path $artifactBaseDir ("run-" + $runStamp)
 New-Item -ItemType Directory -Path $artifactDir -Force | Out-Null
 $transcriptPath = Join-Path $artifactDir "phase1-transcript.txt"
 $reportPath = Join-Path $artifactDir "phase1-report.json"
@@ -131,6 +133,7 @@ try {
     Write-Host "RestoreProof Phase 1 — Windows workstation parity"
     Write-Host "Repository: $repoRoot"
     Write-Host "Temporary Compose project: $projectName"
+    Write-Host "Per-run evidence directory: $artifactDir"
     Write-Host "Safety: no AWS CLI command, AWS SDK call, Terraform apply/destroy, Packer build or AWS deployment is performed."
     Write-Host "The AWS CLI ZIP step below downloads and hashes the official installer archive only."
     Write-Host "Python runtime/development dependencies and Checkov are installed into the ignored .venv directory; no system Python packages are changed."
@@ -343,11 +346,18 @@ try {
         $script:ScenarioArtifactOutputDir = Join-Path $artifactDir "scenario-results"
         New-Item -ItemType Directory -Path $script:ScenarioArtifactBackupDir -Force | Out-Null
         New-Item -ItemType Directory -Path $script:ScenarioArtifactOutputDir -Force | Out-Null
+        $script:ScenarioArtifactBackups = @()
+        $script:ScenarioArtifactInitiallyAbsent = @()
         foreach ($artifactName in $script:ScenarioArtifactNames) {
             $sourceArtifact = Join-Path (Join-Path $repoRoot "artifacts") $artifactName
             if (Test-Path -LiteralPath $sourceArtifact -PathType Leaf) {
-                Copy-Item -LiteralPath $sourceArtifact -Destination (Join-Path $script:ScenarioArtifactBackupDir $artifactName) -Force
+                $backupArtifact = Join-Path $script:ScenarioArtifactBackupDir $artifactName
+                Copy-Item -LiteralPath $sourceArtifact -Destination $backupArtifact -Force
+                $script:ScenarioArtifactBackups += $artifactName
                 Remove-Item -LiteralPath $sourceArtifact -Force
+            }
+            else {
+                $script:ScenarioArtifactInitiallyAbsent += $artifactName
             }
         }
 
@@ -434,17 +444,20 @@ finally {
         }
     }
 
-    if ($script:ComposeContextReady -and $null -ne $script:ScenarioArtifactNames) {
-        foreach ($artifactName in $script:ScenarioArtifactNames) {
+    if ($script:ComposeContextReady -and $null -ne $script:ScenarioArtifactNames -and $null -ne $script:ScenarioArtifactBackups) {
+        foreach ($artifactName in $script:ScenarioArtifactBackups) {
             $rootArtifact = Join-Path (Join-Path $repoRoot "artifacts") $artifactName
             $backupArtifact = Join-Path $script:ScenarioArtifactBackupDir $artifactName
+            if (Test-Path -LiteralPath $rootArtifact -PathType Leaf) {
+                Remove-Item -LiteralPath $rootArtifact -Force
+            }
             if (Test-Path -LiteralPath $backupArtifact -PathType Leaf) {
-                if (Test-Path -LiteralPath $rootArtifact -PathType Leaf) {
-                    Remove-Item -LiteralPath $rootArtifact -Force
-                }
                 Copy-Item -LiteralPath $backupArtifact -Destination $rootArtifact -Force
             }
-            elseif (Test-Path -LiteralPath $rootArtifact -PathType Leaf) {
+        }
+        foreach ($artifactName in $script:ScenarioArtifactInitiallyAbsent) {
+            $rootArtifact = Join-Path (Join-Path $repoRoot "artifacts") $artifactName
+            if (Test-Path -LiteralPath $rootArtifact -PathType Leaf) {
                 Remove-Item -LiteralPath $rootArtifact -Force
             }
         }
