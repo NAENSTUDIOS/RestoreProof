@@ -151,8 +151,8 @@ build {
       "rm -rf /tmp/awscliv2.zip /tmp/awscli-install",
       "command -v aws >/dev/null",
       "AWS_CLI_OUT=$(aws --version 2>&1)",
-      "echo \"Installed AWS CLI: ${AWS_CLI_OUT}\"",
-      "echo \"${AWS_CLI_OUT}\" | grep -q \"aws-cli/${var.aws_cli_version} \"",
+      "echo \"Installed AWS CLI: $${AWS_CLI_OUT}\"",
+      "echo \"$${AWS_CLI_OUT}\" | grep -q \"aws-cli/${var.aws_cli_version} \"",
       # Install and syntax-verify baked scripts
       "sudo install -m 0755 /tmp/restoreproof_validate.sh /usr/local/bin/restoreproof_validate.sh",
       "sudo install -m 0755 /tmp/resolve_ebs_device.py /usr/local/bin/resolve_ebs_device.py",
@@ -167,8 +167,8 @@ build {
       "sudo docker pull '${var.postgres_image}'",
       # Assert SSM Agent >= 3.3.40.0 (required for ssmmessages-only private cleanroom without ec2messages)
       "SSM_VER=$(rpm -q --qf '%%{VERSION}' amazon-ssm-agent)",
-      "echo \"Installed amazon-ssm-agent version: ${SSM_VER}\"",
-      "python3 -c \"import sys; v=tuple(int(x) for x in '${SSM_VER}'.split('.')[:3]); assert v >= (3,3,40), f'SSM agent {v} < 3.3.40'\"",
+      "echo \"Installed amazon-ssm-agent version: $${SSM_VER}\"",
+      "python3 -c \"import sys; v=tuple(int(x) for x in '$${SSM_VER}'.split('.')[:3]); assert v >= (3,3,40), f'SSM agent {v} < 3.3.40'\"",
       # Record full build provenance manifest
       "sudo mkdir -p /etc/restoreproof",
       <<-EOPY
