@@ -1139,6 +1139,53 @@ class TestV62RC3ProductionIntegration(unittest.TestCase):
         self.assertFalse(eligible)
         self.assertEqual(reason, "missing_durable_lease_fail_closed")
 
+    def test_rc3_10_reaper_rejects_lease_key_payload_run_id_mismatch(self) -> None:
+        now = datetime.now(timezone.utc)
+        old = now - timedelta(hours=5)
+        execution_arn = "arn:aws:states:ap-south-1:123456789012:execution:restoreproof:run-payload"
+
+        lease = orphan_reaper.build_run_lease_record(
+            "run-payload",
+            "TERMINAL_FAILURE",
+            execution_arn=execution_arn,
+            lease_ttl_seconds=60,
+            now_utc=old,
+        )
+        lease_bytes = json.dumps(lease).encode("utf-8")
+
+        class MismatchedLeaseS3:
+            def list_objects_v2(self, **_kwargs: Any) -> dict[str, Any]:
+                return {"IsTruncated": False, "Contents": [{"Key": "leases/run-key.json"}]}
+
+            def get_object(self, Bucket: str, Key: str) -> dict[str, Any]:
+                return {"Body": io.BytesIO(lease_bytes)}
+
+        class TerminalSFN:
+            def describe_execution(self, executionArn: str) -> dict[str, Any]:
+                return {"executionArn": executionArn, "status": "FAILED"}
+
+        leases = orphan_reaper.discover_run_leases(MismatchedLeaseS3(), "rp-evidence")
+        terminal_arns = orphan_reaper.discover_terminal_execution_arns(TerminalSFN(), leases, now_utc=now)
+        candidate = {
+            "id": "i-run-payload",
+            "resource_type": "cleanroom_validator_instance",
+            "tags": {
+                "Project": "RestoreProof",
+                "OwnerLayer": "RestoreProofWorkflow",
+                "RunId": "run-payload",
+            },
+            "age_minutes": 999.0,
+        }
+
+        eligible, reason = orphan_reaper.is_reapable_candidate(
+            candidate,
+            stale_threshold_minutes=60.0,
+            run_leases=leases,
+            now_utc=now,
+            verified_non_running_execution_arns=terminal_arns,
+        )
+        self.assertFalse(eligible, f"Mismatched lease key must not authorize deletion: {reason}")
+
     # RC2-02: Production dispatch_action("create_snapshots") uses durable S3 journal and prevents duplicates across timeout
     def test_rc3_02_production_dispatch_create_snapshots_uses_durable_s3_journal_across_timeout(self) -> None:
         s3_store: dict[str, bytes] = {}
