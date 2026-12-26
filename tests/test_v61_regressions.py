@@ -279,6 +279,7 @@ class TestV61Regressions(unittest.TestCase):
         copier = compose[compose.index("  volume-copier:"):compose.index("\\nvolumes:")]
         self.assertIn("/usr/lib/postgresql/17/bin/pg_controldata", copier)
         for name in ("EXPECTED_CLUSTER_STATE", "cluster_state", "data_uid_gid", "wal_uid_gid"):
+            self.assertIn("$" + name, copier)
             self.assertIn("$$" + name, copier)
         self.assertNotIn("pg_controldata /restore-pgdata", copier)
     def test_local_recovery_scenario_calls_api_inside_compose_containers(self) -> None:
