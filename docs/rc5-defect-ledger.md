@@ -1,37 +1,48 @@
 # RestoreProof RC5 defect ledger
 
 **Branch:** `chatgpt/rc5-engineering`  
-**Baseline:** `main` / `baseline/v6.2-hardening-rc4`  
-**Source candidate:** `v6.2-Hardening-RC5`  
-**Status:** Source hardening in progress; Design Freeze NOT APPROVED.
+**Baseline:** `main` / `integration/rc5` at RC4 `df70af4744467b41bbfa8054568a005202bfb8b2`  
+**Candidate:** `v6.2-Hardening-RC5`  
+**Status:** Tracked source defects closed; hosted CI green; Design Freeze and live AWS operational readiness remain NOT APPROVED.
 
 | ID | Severity | File(s) | Root cause / remediation | Regression coverage |
 |---|---|---|---|---|
-| RC4-001 | Critical | `scripts/restoreproof_validate.sh`, `scripts/dump_recovered_rows.sh` | Fragile psql interpolation/stdin collision; moved row export to psql stdin with quoted variable substitution and mode-0600 temp file. | `test_dump_recovered_rows_uses_psql_stdin_variables_and_propagates_failure` |
+| RC4-001 | Critical | `scripts/restoreproof_validate.sh`, `scripts/dump_recovered_rows.sh` | Fragile psql interpolation/stdin collision; row export now uses psql stdin, quoted variable substitution, and a mode-0600 temp file. | `test_dump_recovered_rows_uses_psql_stdin_variables_and_propagates_failure` |
 | RC4-002 | High | `scripts/restoreproof_validate.sh` | EXIT trap replacement risk; row-temp cleanup now uses the existing cleanup handler. | `test_validator_cleanup_trap_is_not_overwritten_by_row_temp_cleanup` |
-| RC4-003 | High | `statemachine/restoreproof_drill.asl.json`, `lambdas/orchestrator.py` | Lease ownership metadata could be lost; propagated Step Functions execution ARN and merged immutable ownership/resource metadata. | `test_every_orchestrator_task_receives_step_functions_execution_id`; `test_durable_lease_updates_preserve_execution_arn_and_merge_resource_ids`; `test_durable_lease_rejects_missing_or_changed_execution_arn` |
-| RC4-004 | High | `scripts/generate_lockfiles.py`, `packer/validator-ami.pkr.hcl` | Substring lock checks accepted fabricated content; structural checks now validate pip hashes, Terraform provider lock content, and exact Packer plugin source/version. | `test_lockfile_checker_rejects_selected_provider_version_outside_constraint` |
-| RC4-005 | Medium | `lambdas/orchestrator.py`, `schemas/ssm_result.v1.schema.json` | Invalid/missing timings could be silently accepted; requires finite non-negative numeric timing values and no RTO substitution. | `test_ssm_timing_contract_rejects_missing_null_bool_nan_infinity_and_negative` |
-| RC4-006 | Medium | `scripts/verify_row_stream.py` | Invalid row streams could exit successfully; malformed streams, gaps, and digest mismatches now exit nonzero. | `test_row_stream_verifier_exit_code_is_nonzero_for_every_invalid_stream` |
-| RC4-007 | Medium | `lambdas/orchestrator.py` | SSM compact JSON accepted duplicate keys/non-finite constants; strict JSON parser now rejects them. | `test_ssm_timing_contract_rejects_missing_null_bool_nan_infinity_and_negative` |
-| RC5-008 | High | `lambdas/orchestrator.py` | Unconditional lease writes allowed lost updates under concurrent activity; added S3 conditional create/update with bounded compare-and-swap retries. | `test_durable_lease_uses_compare_and_swap_and_retries_concurrent_updates` |
-| RC5-009 | Critical | `scripts/teardown_audit.py` | Teardown initially could report clean while resource classes were unverified; VPC API errors were swallowed. Clean now requires complete inventory, all relevant resource classes, and no unexpected resources. | `test_teardown_audit_is_not_clean_when_any_resource_class_is_unverified`; `test_teardown_audit_propagates_vpc_inventory_api_errors`; complete regional/global inventory tests |
-| RC5-011 | High | `scripts/run_scenario.py`, `README.md` | Local Gate E omitted online `pg_amcheck` and standalone row-stream verification, and left the restored DB running before offline `pg_checksums`. Added `pg_amcheck --all --install-missing`, recovered-row export plus `verify_row_stream.py`, and a clean stop before checksum verification. | `test_local_recovery_scenario_runs_pg_amcheck_and_standalone_row_stream_verifier` |
-| RC5-012 | Critical | `lambdas/orphan_reaper.py`, `tests/test_v62_hardening.py`, `tests/test_aws_control_plane.py` | Removed the `reaper_eligible` bypass. Every resource deletion now requires a well-formed lease with `lease_expires_utc <= now_utc` AND a conclusively terminal `DescribeExecution` result. Missing `STATE_MACHINE_ARN`, malformed active-execution input, duplicate JSON keys, pagination gaps, and SFN errors fail closed. | `test_rc2_durable_lease_requires_expiry_and_terminal_sfn_even_when_reaper_eligible`; `test_rc2_reaper_fails_closed_when_state_machine_arn_missing`; strict SFN error/duplicate-input tests. |
-| RC5-013 | High | `infra/bootstrap-oidc/main.tf`, `scripts/iac_policy_audit.py`, `docs/jan20-execution-playbook.md` | The bootstrap Terraform root lacked the S3 backend despite the three-root remote-state requirement. Added backend `s3 {}`; the playbook now specifies local `init -backend=false` for first bootstrap, then `init -migrate-state` to S3 with `use_lockfile=true`. | `test_rp6_01_and_rp6_09_bootstrap_iam_split_and_non_wildcard_oidc_sub`; POL-13 requires all 3 roots to declare S3 backend. |
-| RC5-014 | High | `scripts/teardown_audit.py`, `tests/test_aws_control_plane.py` | Expanded teardown inventory beyond 14 resource classes to cover VPC subnets/routes/IGWs/SGs/NACLs, EventBridge targets, IAM roles/policies/profiles/OIDC providers, Budgets, and regional S3 buckets. Added token/Marker pagination fallback and fail-closed truncated-page handling. | `test_teardown_inventory_covers_vpc_iam_budgets_s3_and_eventbridge_targets`; `test_teardown_pagination_fallback_uses_next_token_and_rejects_token_cycles`; fail-closed inventory tests. |
+| RC4-003 | High | `statemachine/restoreproof_drill.asl.json`, `lambdas/orchestrator.py` | Execution ownership metadata could be lost; all orchestrator tasks propagate Step Functions execution ARN and lease updates preserve immutable ARN/resource ownership metadata. | `test_every_orchestrator_task_receives_step_functions_execution_id`; lease preservation and changed-ARN rejection tests |
+| RC4-004 | High | `scripts/generate_lockfiles.py`, `packer/validator-ami.pkr.hcl` | Substring lock checks accepted fabricated content; structural validators now check pip hashes, Terraform provider locks, and exact Packer plugin source/version. | `test_lockfile_checker_rejects_selected_provider_version_outside_constraint` and malformed-lock negative tests |
+| RC4-005 | Medium | `lambdas/orchestrator.py`, `schemas/ssm_result.v1.schema.json` | Missing/invalid timings could be silently accepted; requires finite non-negative numeric phase timings and never substitutes RTO for validation duration. | `test_ssm_timing_contract_rejects_missing_null_bool_nan_infinity_and_negative` |
+| RC4-006 | Medium | `scripts/verify_row_stream.py` | Invalid row streams could exit successfully; malformed input, gaps, empty unexpected streams, and hash mismatches now exit nonzero. | `test_row_stream_verifier_exit_code_is_nonzero_for_every_invalid_stream` |
+| RC4-007 | Medium | `lambdas/orchestrator.py` | SSM compact JSON accepted duplicate keys/non-finite constants; strict JSON parsing now rejects them. | SSM duplicate-key and non-finite timing regression tests |
+| RC5-008 | High | `lambdas/orchestrator.py` | Unconditional lease writes allowed lost updates; creation uses `IfNoneMatch="*"`, updates use ETag `IfMatch`, and bounded CAS retries re-read/merge concurrent metadata. | `test_durable_lease_uses_compare_and_swap_and_retries_concurrent_updates` |
+| RC5-009 | Critical | `scripts/teardown_audit.py` | Teardown could report clean while resource classes were unverified; clean now requires complete inventory and zero unexpected resources, and API errors propagate. | `test_teardown_audit_is_not_clean_when_any_resource_class_is_unverified`; VPC inventory failure tests |
+| RC5-010 | High | `schemas/evidence.v1.schema.json`, `scripts/verify_evidence.py`, `web/index.html`, `lambdas/orchestrator.py` | Python and browser now enforce the full Stage 2 schema; builder emits complete fields/cross-field assertions; Python/JS canonical JSON now matches ECMAScript number/string/key-order behavior. | `test_stage2_schema_rejects_missing_fields_unknown_keys_and_invalid_nested_values`; `test_stage2_rejects_digest_alias_drift_and_cross_field_inconsistency`; browser schema/parity tests |
+| RC5-011 | High | `scripts/run_scenario.py`, `README.md` | Recovery harness omitted `pg_amcheck` and standalone row verification and did not stop restored DB before checksums; now runs both validations and cleanly stops before `pg_checksums`. | `test_local_recovery_scenario_runs_pg_amcheck_and_standalone_row_stream_verifier`; hosted PG17 integration job |
+| RC5-012 | Critical | `lambdas/orphan_reaper.py`, `tests/test_v62_hardening.py`, `tests/test_aws_control_plane.py` | Removed `reaper_eligible` bypass; resource deletion requires both expired lease and conclusive terminal Step Functions status; malformed input, missing ARN, pagination gaps and API errors fail closed. | `test_rc2_durable_lease_requires_expiry_and_terminal_sfn_even_when_reaper_eligible`; missing-ARN and SFN failure tests |
+| RC5-013 | High | `infra/bootstrap-oidc/main.tf`, `scripts/iac_policy_audit.py`, `docs/jan20-execution-playbook.md` | Bootstrap root lacked S3 backend; added `backend "s3" {}` and documented local bootstrap followed by state migration with `use_lockfile=true`. | `test_rp6_01_and_rp6_09_bootstrap_iam_split_and_non_wildcard_oidc_sub`; policy POL-13 |
+| RC5-014 | High | `scripts/teardown_audit.py`, `tests/test_aws_control_plane.py` | Teardown inventory expanded to VPC/subnet/routes/IGW/SG/NACL, EventBridge targets, IAM roles/policies/profiles/OIDC providers, Budgets and S3, with token pagination and fail-closed truncated-page checks. | `test_teardown_inventory_covers_vpc_iam_budgets_s3_and_eventbridge_targets`; pagination/cycle/fail-closed tests |
+| RC5-015 | High | `packer/validator-ami.pkr.hcl`, `tests/test_rc5_remediation.py` | Shell runtime references `${AWS_CLI_OUT}` and `${SSM_VER}` were interpreted as HCL interpolation; escaped with `$${...}` so Bash receives the variable references. | `test_packer_shell_runtime_variables_are_escaped_from_hcl_interpolation`; hosted Packer 1.16.3 validate |
 
-## Open source-contract item
+## Current verified release evidence
 
-| ID | Severity | File(s) | Finding | Required closure |
-|---|---|---|---|---|
-| RC5-010 | High | `schemas/evidence.v1.schema.json`, `scripts/verify_evidence.py`, `web/index.html`, `lambdas/orchestrator.py` | Python and browser now enforce the complete Stage 2 schema; Python and browser canonical JSON use ECMAScript-compatible number rendering; builder emits all required schema fields and cross-field integrity checks. | Stage 2 schema adversarial Python tests; browser Node parity/validation tests; three synthetic chain fixtures rehashed under canonical format. |
+- Exact-head GitHub Actions run: `51997126886` — **success**.
+- Exact head: `80a06756ee9c4b0dafcd93dd02a2377b8c0a39bc`.
+- Offline unit/regression suite: **155 tests**, 0 failures, 0 errors, 0 skips.
+- Structural audit: **29/29** ASL states reachable; 2 workflows parsed.
+- Custom IaC policy audit: **24/24** policies pass.
+- Checkov: **219 passed, 0 failed, 27 documented skips**.
+- TFLint: v0.66.0; all three Terraform roots pass.
+- `bash -n` and ShellCheck: pass for all 4 repository `.sh` files.
+- Strict lockfile audit: `all_present: true`, `all_valid: true`; `requirements.lock` and all 3 `.terraform.lock.hcl` files committed. Packer correctly uses pinned `required_plugins` + `packer init`, not a Terraform-style `.packer.lock.hcl`.
+- Packer 1.16.3: plugin init, `packer fmt -check`, and static `packer validate` pass. The CI validation used a format-valid synthetic AMI ID; it did not query AWS or build an AMI.
+- Terraform: fmt and `init -backend=false` + validate pass for all 3 roots.
+- Stage 2 valid/invalid/tampered synthetic fixtures pass their verifier expectations; tampered forged-PASS fixture exits 3.
+- Hosted PostgreSQL 17 integration: graceful and forced-crash recovery pass; both return watermark 200/200, `INTEGRITY_OK`, `pg_amcheck_status=PASS`, contiguous rows true, SHA-256 row hashes true, zero mismatches; `pg_checksums` reports 0 bad checksums and the cleanup step removes containers, networks and volumes.
 
-## Verification status
+## Remaining human / live gates
 
-- Latest exact-head GitHub Actions run `51981933263` on `c273e41b83d36dd1a8bb883a7ce1bc9d20268cf9`: success.
-- Unit tests: 141, 0 failures, 0 errors, 0 skips.
-- Checkov: 219 passed, 0 failed, 27 documented skips.
-- TFLint 0.66.0, ShellCheck, Terraform fmt/validate (all three roots), structural audit, custom IaC audit, and synthetic evidence checks passed.
-- Gate A hosted lock-generation workflow passed: `requirements.lock` and all three `.terraform.lock.hcl` files are present and structurally valid; Packer Amazon plugin v1.3.3 initialized under Packer v1.16.3. Workstation Gate B/C/D evidence and the Docker Compose PG17 integration drill remain open.
-- No AWS API calls, credentials, Terraform apply/destroy, Packer build, or live recovery drill have been executed.
+- Repeat workstation-specific Terraform/Packer/linters and Docker checks on the designated Windows workstation. Hosted Linux CI is strong evidence but is not a claim that the user's Windows environment was executed.
+- Packer's hosted `validate` is static and used a synthetic AMI ID; a real current `ap-south-1` AMI ID must be resolved, pinned, and supplied for workstation validation. The actual build is not executed.
+- Six independent review roles must each score Design & Implementation Readiness above 9.2/10. No scores or approvals are fabricated; Gate G remains NOT APPROVED.
+- Scorecard B (Live AWS Operational Readiness) remains unevaluated until an explicitly authorized live drill. No RTO/RPO or zero-orphan operational claim is made.
+- No AWS API calls, credentials, Terraform apply/destroy, Packer build, AWS EBS snapshot drill, or AWS spend occurred during this work.
