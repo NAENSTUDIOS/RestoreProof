@@ -316,7 +316,7 @@ try {
             throw ("Expected the four tracked shell scripts used by CI; Git reports " + $shellFiles.Count + ". Review the checkout before continuing.")
         }
         foreach ($relativeFile in $shellFiles) {
-            $portablePath = $relativeFile.Replace("\\", "/")
+            $portablePath = $relativeFile.Replace("\", "/")
             $fileName = Split-Path $relativeFile -Leaf
             Invoke-Native -Label ("Bash syntax: " + $fileName) -Executable "bash" -Arguments @("-n", $portablePath)
             Invoke-Native -Label ("ShellCheck: " + $fileName) -Executable "shellcheck" -Arguments @("-S", "warning", $portablePath)

@@ -60,6 +60,7 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         self.assertIn('$env:API_IMAGE = "restoreproof-api:" + $projectName', self.source)
         self.assertIn('-notmatch "^(npipe://|unix://)"', self.source)
         self.assertIn('label=com.docker.compose.project=$projectName', self.source)
+        self.assertIn('$portablePath = $relativeFile.Replace("\\\\", "/")', self.source)
         self.assertIn('"down", "-v", "--remove-orphans"', self.source)
         self.assertIn('"image", "rm", $env:API_IMAGE', self.source)
         self.assertNotIn('"system", "prune"', self.source)
