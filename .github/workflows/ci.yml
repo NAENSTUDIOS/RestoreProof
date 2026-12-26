@@ -77,8 +77,12 @@ jobs:
             --output "$RUNNER_TEMP/awscli-exe-linux-aarch64.zip"
           AWS_CLI_ZIP_SHA256="$(sha256sum "$RUNNER_TEMP/awscli-exe-linux-aarch64.zip" | awk '{print $1}')"
           [[ "$AWS_CLI_ZIP_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          echo "Pinned AWS CLI v${AWS_CLI_VERSION} ARM64 archive SHA-256: ${AWS_CLI_ZIP_SHA256}"
+          PACKER_AWS_CLI_SHA256="$(grep -A6 '^variable "aws_cli_zip_sha256"' packer/validator-ami.pkr.hcl | sed -n 's/^[[:space:]]*default[[:space:]]*=[[:space:]]*"\\([^"]*\\)".*/\\1/p' | head -n 1)"
+          test "$AWS_CLI_ZIP_SHA256" = "$PACKER_AWS_CLI_SHA256"
+          echo "Pinned AWS CLI v${AWS_CLI_VERSION} ARM64 archive SHA-256 matches Packer default: ${AWS_CLI_ZIP_SHA256}"
           POSTGRES_IMAGE="postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85"
+          PACKER_POSTGRES_IMAGE="$(grep -A6 '^variable "postgres_image"' packer/validator-ami.pkr.hcl | sed -n 's/^[[:space:]]*default[[:space:]]*=[[:space:]]*"\\([^"]*\\)".*/\\1/p' | head -n 1)"
+          test "$POSTGRES_IMAGE" = "$PACKER_POSTGRES_IMAGE"
           # Static HCL/plugin/variable validation only. Synthetic AMI ID is never used to build or deploy.
           packer validate \
             -var="source_ami_id=ami-0123456789abcdef0" \
