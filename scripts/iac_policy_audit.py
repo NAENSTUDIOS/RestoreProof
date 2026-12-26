@@ -61,7 +61,7 @@ def run_audit() -> dict[str, Any]:
     lease_guard = reaper[reaper.index("def _check_lease_protection("):reaper.index("def is_reapable_candidate(")]
     check("POL-06", "Dedicated Reaper Role and Mandatory Expiry + Terminal Step Functions Two-Factor Gate",
           'resource "aws_iam_role" "reaper"' in cl_tf
-          and re.search(r"role\\s*=\\s*aws_iam_role\\.reaper\\.arn", cl_tf) is not None
+          and re.search(r"role\s*=\s*aws_iam_role\.reaper\.arn", cl_tf) is not None
           and "states:ListExecutions" in cl_tf
           and "states:DescribeExecution" in cl_tf
           and "STATE_MACHINE_ARN" in cl_tf
