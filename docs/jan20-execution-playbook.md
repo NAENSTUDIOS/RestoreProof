@@ -2,6 +2,7 @@
 
 **Target completion:** January 30, 2027  
 **Region:** `ap-south-1` (Mumbai)  
+**Preserved baseline:** `v6.2-Hardening-RC4`  
 **Candidate:** `v6.2-Hardening-RC5` on `chatgpt/rc5-engineering`  
 **Safety:** ₹0 additional AWS spend during engineering. No AWS API operations, deploy, Terraform apply/destroy, Packer build or live EBS drill without explicit human approval.
 
