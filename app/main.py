@@ -173,7 +173,7 @@ def append_batch(run_id: UUID, request: AppendRequest) -> dict[str, Any]:
                             Jsonb(payload),
                             payload_digest(payload),
                         ))
-                    conn.executemany(
+                    conn.cursor().executemany(
                         """INSERT INTO restoreproof.committed_writes
                            (run_id, sequence, batch_id, idempotency_key, payload, payload_sha256)
                            VALUES (%s, %s, %s, %s, %s, %s)""",
