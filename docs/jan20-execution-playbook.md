@@ -60,12 +60,26 @@ This playbook takes `RestoreProof-v6.2-Hardening-RC4.zip` from an offline-verifi
 > **Authorization Gate:** Do NOT run Phase 3 until Connected Workstation Gates A–G pass and the six-role Principal Engineering Review Board approves Design Freeze.
 
 1. **One-Time OIDC & Remote State Bootstrap (`infra/bootstrap-oidc/`):**
+
+   The bootstrap root creates the state bucket, so its first initialization and first apply use a local state file. This is the only one-time bootstrap exception; immediately migrate that state into the newly created S3 bucket and use the native S3 lockfile thereafter.
+
    ```powershell
    cd infra/bootstrap-oidc
-   terraform init
+   terraform init -backend=false
+   terraform validate
+   terraform plan -var="github_repo=<your-github-user>/RestoreProof" -var="tf_state_bucket_name=<unique-state-bucket>"
+   # Only after explicit owner approval:
    terraform apply -var="github_repo=<your-github-user>/RestoreProof" -var="tf_state_bucket_name=<unique-state-bucket>"
+
+   terraform init -migrate-state `
+     -backend-config="bucket=<unique-state-bucket>" `
+     -backend-config="key=restoreproof/bootstrap-oidc/terraform.tfstate" `
+     -backend-config="region=ap-south-1" `
+     -backend-config="encrypt=true" `
+     -backend-config="use_lockfile=true"
    ```
-   Copy `tf_state_bucket`, `aws_terraform_plan_role_arn`, and `aws_terraform_apply_role_arn` into GitHub Repository Variables.
+
+   For the evidence root and cleanroom root, initialize the existing S3 backend separately with keys `restoreproof/evidence/terraform.tfstate` and `restoreproof/cleanroom/terraform.tfstate`, respectively; set the same bucket, `ap-south-1`, `encrypt=true`, and `use_lockfile=true`. Preserve these state layers independently. Copy `tf_state_bucket`, `aws_terraform_plan_role_arn`, and `aws_terraform_apply_role_arn` into GitHub Repository Variables.
 2. **Create Two GitHub Environments:**
    - `aws-ephemeral-plan` (read-only Plan role)
    - `aws-ephemeral-drill` (**Required Reviewers: yourself**; gated Apply/Destroy role)
