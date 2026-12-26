@@ -1,0 +1,1 @@
+Apply the RC5 patch bundle only after verifying both embedded SHA-256 digests. Do not run AWS operations.
