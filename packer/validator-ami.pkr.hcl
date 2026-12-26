@@ -37,7 +37,8 @@ variable "source_ami_owner" {
 
 variable "postgres_image" {
   type        = string
-  description = "Mandatory immutable SHA-256 pinned PostgreSQL 17 Debian Bookworm image digest (pass via -var postgres_image=postgres:17-bookworm@sha256:<64-hex>)"
+  default     = "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85"
+  description = "Immutable PostgreSQL 17 Debian Bookworm image digest verified in the zero-AWS integration job."
 
   validation {
     condition     = can(regex("^postgres:17-bookworm@sha256:[0-9a-f]{64}$", var.postgres_image))
@@ -58,7 +59,8 @@ variable "aws_cli_version" {
 
 variable "aws_cli_zip_sha256" {
   type        = string
-  description = "Mandatory SHA-256 digest of the pinned AWS CLI v2 ARM64 installer ZIP verified prior to extraction."
+  default     = "6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b"
+  description = "Verified SHA-256 of the pinned AWS CLI v2.44.5 ARM64 installer ZIP; revalidate before any future pin update."
 
   validation {
     condition     = can(regex("^[0-9a-f]{64}$", var.aws_cli_zip_sha256))
