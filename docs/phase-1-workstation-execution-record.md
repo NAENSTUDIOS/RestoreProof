@@ -27,8 +27,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_phase1_windows
 The runner first verifies the repository and clean working tree, safely fetches and fast-forwards the dedicated engineering branch, and captures the exact commit. It then creates or reuses the repository-local `.venv`, installs the repository runtime/development requirements and CI-pinned Checkov, validates the required toolchain, and executes Gates A–E in order.
 
 The runner stops at the first failed gate. It creates:
-- `artifacts/phase-1-windows/phase1-report.json`
-- `artifacts/phase-1-windows/phase1-transcript.txt`
+- `artifacts/phase-1-windows/run-<UTC timestamp>/phase1-report.json`
+- `artifacts/phase-1-windows/run-<UTC timestamp>/phase1-transcript.txt`
+- Scenario JSON/TSV summaries in the same run directory under `scenario-results/`
 
 Scenario-level JSON evidence is also written beneath `artifacts/`. These outputs are ignored by Git and are not committed automatically.
 
@@ -40,7 +41,7 @@ Scenario-level JSON evidence is also written beneath `artifacts/`. These outputs
 | B | Terraform fmt and backend-free init/validate of all three roots | NOT RUN | `infra/bootstrap-oidc`, `infra/evidence`, and `infra/cleanroom` all validate with `-backend=false`. |
 | C | Packer 1.16.3 init/fmt/static validate, official AWS CLI ARM64 ZIP digest | NOT RUN | Official installer digest matches `6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b`; Packer static validation passes with a synthetic AMI ID only. |
 | D | Bash syntax, ShellCheck, TFLint x3, Checkov | NOT RUN | All commands exit zero; Checkov 3.2.389, TFLint 0.66.0. |
-| E | Docker Desktop PG17 graceful + forced-crash/WAL recovery, row parity, pg_amcheck, pg_checksums and cleanup | NOT RUN | Both scenarios report `INTEGRITY_OK`, exact expected/recovered watermark parity, pg_amcheck PASS, contiguous rows, payload hash pass and zero mismatches; `pg_checksums` says `Bad checksums: 0`; unique Compose containers, network and named volumes are absent after cleanup. |
+| E | Docker Desktop PG17 graceful + forced-crash/WAL recovery, row parity, pg_amcheck, pg_checksums and cleanup | NOT RUN | Both scenarios report `INTEGRITY_OK`, a recovered watermark at or above the highest acknowledged write watermark, pg_amcheck PASS, contiguous rows, payload hash pass and zero mismatches; `pg_checksums` says `Bad checksums: 0`; unique Compose containers, network and named volumes are absent after cleanup. |
 | F | Exact-head GitHub Actions | PASS on prior head only | Latest two-job run must be green for the same commit recorded in the Phase 1 JSON report. |
 
 ## Toolchain and local side effects

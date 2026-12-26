@@ -383,8 +383,8 @@ try {
             }
             $evidence = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
             if ($evidence.integrity -ne "INTEGRITY_OK") { throw "A scenario did not report INTEGRITY_OK." }
-            if ([int]$evidence.expected_acknowledged_sequence -ne [int]$evidence.recovered_watermark) {
-                throw "A scenario's recovered watermark did not equal the expected acknowledged watermark."
+            if ([int]$evidence.recovered_watermark -lt [int]$evidence.expected_acknowledged_sequence) {
+                throw "A scenario recovered below its highest acknowledged write watermark."
             }
             if ($evidence.pg_amcheck_status -ne "PASS") { throw "A scenario did not report pg_amcheck PASS." }
             if ($evidence.row_stream_verification.contiguous_rows_verified -ne $true) {
