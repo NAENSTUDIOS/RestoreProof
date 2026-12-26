@@ -21,6 +21,11 @@ $script:FailureMessage = $null
 $script:Failed = $false
 $script:ComposeContextReady = $false
 $script:TranscriptStarted = $false
+$script:ScenarioArtifactNames = $null
+$script:ScenarioArtifactBackups = @()
+$script:ScenarioArtifactInitiallyAbsent = @()
+$script:ScenarioArtifactBackupDir = $null
+$script:ScenarioArtifactOutputDir = $null
 $script:CommitSha = $null
 $script:BranchName = $null
 $script:ToolVersions = [ordered]@{}
@@ -409,11 +414,18 @@ catch {
 finally {
     if ($script:ComposeContextReady) {
         if ($null -ne $script:ScenarioArtifactNames) {
-            foreach ($artifactName in $script:ScenarioArtifactNames) {
-                $sourceArtifact = Join-Path (Join-Path $repoRoot "artifacts") $artifactName
-                if (Test-Path -LiteralPath $sourceArtifact -PathType Leaf) {
-                    Copy-Item -LiteralPath $sourceArtifact -Destination (Join-Path $script:ScenarioArtifactOutputDir $artifactName) -Force
+            try {
+                foreach ($artifactName in $script:ScenarioArtifactNames) {
+                    $sourceArtifact = Join-Path (Join-Path $repoRoot "artifacts") $artifactName
+                    if (Test-Path -LiteralPath $sourceArtifact -PathType Leaf) {
+                        Copy-Item -LiteralPath $sourceArtifact -Destination (Join-Path $script:ScenarioArtifactOutputDir $artifactName) -Force
+                    }
                 }
+            }
+            catch {
+                $script:Failed = $true
+                if ([string]::IsNullOrWhiteSpace($script:FailureMessage)) { $script:FailureMessage = "Unable to preserve generated scenario evidence: " + $_.Exception.Message }
+                Write-Host $script:FailureMessage -ForegroundColor Red
             }
         }
         if ($script:Failed) {
@@ -445,21 +457,28 @@ finally {
     }
 
     if ($script:ComposeContextReady -and $null -ne $script:ScenarioArtifactNames -and $null -ne $script:ScenarioArtifactBackups) {
-        foreach ($artifactName in $script:ScenarioArtifactBackups) {
-            $rootArtifact = Join-Path (Join-Path $repoRoot "artifacts") $artifactName
-            $backupArtifact = Join-Path $script:ScenarioArtifactBackupDir $artifactName
-            if (Test-Path -LiteralPath $rootArtifact -PathType Leaf) {
-                Remove-Item -LiteralPath $rootArtifact -Force
+        try {
+            foreach ($artifactName in $script:ScenarioArtifactBackups) {
+                $rootArtifact = Join-Path (Join-Path $repoRoot "artifacts") $artifactName
+                $backupArtifact = Join-Path $script:ScenarioArtifactBackupDir $artifactName
+                if (Test-Path -LiteralPath $rootArtifact -PathType Leaf) {
+                    Remove-Item -LiteralPath $rootArtifact -Force
+                }
+                if (Test-Path -LiteralPath $backupArtifact -PathType Leaf) {
+                    Copy-Item -LiteralPath $backupArtifact -Destination $rootArtifact -Force
+                }
             }
-            if (Test-Path -LiteralPath $backupArtifact -PathType Leaf) {
-                Copy-Item -LiteralPath $backupArtifact -Destination $rootArtifact -Force
+            foreach ($artifactName in $script:ScenarioArtifactInitiallyAbsent) {
+                $rootArtifact = Join-Path (Join-Path $repoRoot "artifacts") $artifactName
+                if (Test-Path -LiteralPath $rootArtifact -PathType Leaf) {
+                    Remove-Item -LiteralPath $rootArtifact -Force
+                }
             }
         }
-        foreach ($artifactName in $script:ScenarioArtifactInitiallyAbsent) {
-            $rootArtifact = Join-Path (Join-Path $repoRoot "artifacts") $artifactName
-            if (Test-Path -LiteralPath $rootArtifact -PathType Leaf) {
-                Remove-Item -LiteralPath $rootArtifact -Force
-            }
+        catch {
+            $script:Failed = $true
+            if ([string]::IsNullOrWhiteSpace($script:FailureMessage)) { $script:FailureMessage = "Unable to restore pre-existing scenario artifacts: " + $_.Exception.Message }
+            Write-Host $script:FailureMessage -ForegroundColor Red
         }
     }
 
@@ -490,7 +509,14 @@ finally {
         transcript = $transcriptPath
         scenario_artifacts = (Join-Path $artifactDir "scenario-results")
     }
-    $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+    try {
+        $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+    }
+    catch {
+        $script:Failed = $true
+        if ([string]::IsNullOrWhiteSpace($script:FailureMessage)) { $script:FailureMessage = "Unable to write the Phase 1 JSON report: " + $_.Exception.Message }
+        Write-Host $script:FailureMessage -ForegroundColor Red
+    }
 
     if ($script:TranscriptStarted) {
         try { Stop-Transcript | Out-Null } catch {}
