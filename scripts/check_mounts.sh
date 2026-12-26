@@ -54,5 +54,5 @@ wal_mode="$(stat -c '%a' "$PGWAL")"
 [[ "$data_mode" == "700" ]] || fail "PGDATA mode=$data_mode expected=700"
 [[ "$wal_mode" == "700" ]] || fail "PGWAL mode=$wal_mode expected=700"
 
-printf '{"status":"MOUNT_CONTRACT_OK","mode":"%s","pgdata":"%s","pgwal":"%s","uid":%s,"gid":%s,"directory_mode":"0700","distinct_mountpoints":true,"distinct_filesystems":%s}\\n' \
+printf '{"status":"MOUNT_CONTRACT_OK","mode":"%s","pgdata":"%s","pgwal":"%s","uid":%s,"gid":%s,"directory_mode":"0700","distinct_mountpoints":true,"distinct_filesystems":%s}\n' \
   "$([[ "$local_docker_mode" == "1" ]] && echo "LOCAL_DOCKER")" "$PGDATA" "$expected_wal" "$expected_uid" "$expected_gid" "$distinct_filesystems"
