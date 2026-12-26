@@ -599,9 +599,10 @@ class TestRestoreProofControlPlane(unittest.TestCase):
                         {"Subnets": [{"SubnetId": "subnet-rp-1"}]},
                         {"Subnets": [{"SubnetId": "subnet-rp-2"}]},
                     ],
-                    "describe_route_tables": [{"RouteTables": [{"RouteTableId": "rtb-rp"}]}],
+                    "describe_route_tables": [{"RouteTables": [{"RouteTableId": "rtb-rp", "Associations": [{"RouteTableAssociationId": "rtbassoc-rp"}]}]}],
                     "describe_internet_gateways": [{"InternetGateways": [{"InternetGatewayId": "igw-rp"}]}],
-                    "describe_security_groups": [{"SecurityGroups": [{"GroupId": "sg-rp", "GroupName": "restoreproof"}]}],
+                    "describe_security_groups": [{"SecurityGroups": [{"GroupId": "sg-rp", "GroupName": "restoreproof"}, {"GroupId": "sg-default", "GroupName": "default"}]}],
+                    "describe_security_group_rules": [{"SecurityGroupRules": [{"SecurityGroupRuleId": "sgr-rp-1"}]}],
                     "describe_network_acls": [{"NetworkAcls": [{"NetworkAclId": "acl-rp", "IsDefault": False}]}],
                     "describe_vpc_endpoints": [{"VpcEndpoints": []}],
                     "describe_nat_gateways": [{"NatGateways": []}],
@@ -676,6 +677,9 @@ class TestRestoreProofControlPlane(unittest.TestCase):
         )
         self.assertEqual(inventory["subnets"], ["subnet-rp-1", "subnet-rp-2"])
         self.assertEqual(inventory["route_tables"], ["rtb-rp"])
+        self.assertEqual(inventory["route_table_associations"], ["rtbassoc-rp"])
+        self.assertEqual(inventory["default_security_groups"], ["sg-default"])
+        self.assertEqual(inventory["security_group_rules"], ["sgr-rp-1"])
         self.assertEqual(inventory["internet_gateways"], ["igw-rp"])
         self.assertEqual(inventory["security_groups"], ["sg-rp"])
         self.assertEqual(inventory["network_acls"], ["acl-rp"])
