@@ -100,6 +100,10 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
 
     def test_portable_tool_installation_is_hash_pinned_and_local(self) -> None:
         self.assertIn("function Install-VerifiedZipTool", self.source)
+        self.assertIn("$tflintManifestPath = $null", self.source)
+        self.assertIn('$archiveCache = Join-Path $cacheRoot ($Name + ".zip")', self.source)
+        self.assertIn('$cachedSha256 -ne $ExpectedSha256.ToLowerInvariant()', self.source)
+        self.assertIn('Copy-Item -LiteralPath $stagingExecutable -Destination $destinationExecutable -Force', self.source)
         self.assertIn("$actualSha256 -ne $ExpectedSha256.ToLowerInvariant()", self.source)
         self.assertIn("e3acd1d89c735ce6e09108c9277f26076ebeb385c1f77a73c1cbf1826ed626a7", self.source)
         self.assertIn("d69beed409567ffb05b76bb62c9bdea57b8bc97dd46d02378bbf017c54846e40", self.source)
