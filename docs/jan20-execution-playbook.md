@@ -4,7 +4,7 @@ This playbook takes `RestoreProof-v6.2-Hardening-RC4.zip` from an offline-verifi
 
 ## Current gate status (December 26, 2026)
 
-- **Hosted Gate F — PASS:** GitHub Actions run `51981256602` passed the 141-test suite, structural and custom IaC audits, ShellCheck, Terraform format/validation across three roots, Checkov (219 passed, 0 failed, 27 documented skips), and TFLint 0.66.0 across all three roots.
+- **Hosted Gate F — PASS:** GitHub Actions run `51981933263` passed the 141-test suite, structural and custom IaC audits, ShellCheck, Terraform format/validation across three roots, Checkov (219 passed, 0 failed, 27 documented skips), and TFLint 0.66.0 across all three roots.
 - **Connected workstation Gates A–E — OPEN:** Generate and commit strict Python/Terraform lockfiles; run local Terraform/Packer validation and linters; perform the Docker Compose PostgreSQL 17 graceful/crash-recovery drill with evidence.
 - **Gate G — NOT APPROVED:** No Design Freeze or AWS deployment authorization has been granted.
 - **Safety:** No AWS API calls, credentials, apply/destroy, Packer build, or live recovery drill were performed during hosted CI.
