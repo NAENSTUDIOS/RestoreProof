@@ -124,17 +124,17 @@ services:
         mkdir -p /restore-pgdata/cluster /restore-pgwal/wal
         cp -a /source-pgdata/cluster/. /restore-pgdata/cluster/
         cp -a /source-pgwal/wal/. /restore-pgwal/wal/
-        cluster_state=$(/usr/lib/postgresql/17/bin/pg_controldata /restore-pgdata/cluster | awk -F: '/Database cluster state/ {gsub(/^[ \t]+/, "", $2); print $2}')
-        if [[ -n "$${EXPECTED_CLUSTER_STATE:-}" && "$$cluster_state" != "$EXPECTED_CLUSTER_STATE" ]]; then
-          echo "Unexpected pre-recovery cluster state: '$$cluster_state'; expected '$EXPECTED_CLUSTER_STATE'" >&2
+        cluster_state=$$(/usr/lib/postgresql/17/bin/pg_controldata /restore-pgdata/cluster | awk -F: '/Database cluster state/ {gsub(/^[ \t]+/, "", $$2); print $$2}')
+        if [[ -n "$${EXPECTED_CLUSTER_STATE:-}" && "$$cluster_state" != "$$EXPECTED_CLUSTER_STATE" ]]; then
+          echo "Unexpected pre-recovery cluster state: '$$cluster_state'; expected '$$EXPECTED_CLUSTER_STATE'" >&2
           exit 3
         fi
-        printf '{"cluster_state":"%s","expected_cluster_state":"%s"}\n' "$$cluster_state" "${EXPECTED_CLUSTER_STATE:-not_asserted}" > /artifacts/copied-cluster-state.json
+        printf '{"cluster_state":"%s","expected_cluster_state":"%s"}\n' "$$cluster_state" "$${EXPECTED_CLUSTER_STATE:-not_asserted}" > /artifacts/copied-cluster-state.json
         # A copied crash-state cluster can contain the source container's stale postmaster.pid.
         # The scenario runner guarantees the source DB is stopped before this clone is made.
         rm -f /restore-pgdata/cluster/postmaster.pid
-        data_uid_gid=$(stat -c '%u:%g' /source-pgdata/cluster)
-        wal_uid_gid=$(stat -c '%u:%g' /source-pgwal/wal)
+        data_uid_gid=$$(stat -c '%u:%g' /source-pgdata/cluster)
+        wal_uid_gid=$$(stat -c '%u:%g' /source-pgwal/wal)
         chown -R "$$data_uid_gid" /restore-pgdata/cluster
         chown -R "$$wal_uid_gid" /restore-pgwal/wal
         chmod 0700 /restore-pgdata/cluster /restore-pgwal/wal
