@@ -39,10 +39,10 @@
     "snapshot_completion_seconds": null,
     "cleanroom_provision_seconds": null,
     "pg_crash_recovery_seconds": 9.1,
-    "validation_scan_seconds": 26,
+    "validation_scan_seconds": 26.0,
     "cleanup_duration_seconds": null,
     "recovery_validation_duration_seconds": 35.1,
-    "total_drill_duration_seconds": 162
+    "total_drill_duration_seconds": 162.0
   },
   "integrity_layers": {
     "semantic": "FAILED",
