@@ -1,90 +1,101 @@
-# RestoreProof — Build and Verification Report (`v6.2-Hardening-RC5` engineering candidate)
+# RestoreProof — RC5 Build & Verification Report
 
-**Baseline artifact:** `RestoreProof-v6.2-Hardening-RC4` (preserved unchanged)
-**Working candidate:** `v6.2-Hardening-RC5` (ChatGPT engineering branch; not frozen)
-**Region:** `ap-south-1` (Mumbai) primary  
-**Target Completion Date:** January 30, 2027  
-**Cloud Status:** Zero AWS API calls, credentials, resources, IAM changes, Terraform applies/destroys, Packer builds, or cloud charges were executed in this build (₹0 local development spend).  
-**Freeze Status:** **NOT FROZEN** — Offline verification passes; Connected Workstation Gates A–G remain required before Design Freeze or AWS deployment.
+**Project:** RestoreProof — PostgreSQL 17 crash-consistent multi-volume EBS recovery assurance  
+**Region:** `ap-south-1` (Mumbai)  
+**Target completion:** January 30, 2027  
+**Baseline:** RC4 `main` commit `df70af4744467b41bbfa8054568a005202bfb8b2` (unchanged)  
+**Engineering branch:** `chatgpt/rc5-engineering`  
+**Current source/workflow candidate at latest green hosted run:** `80a06756ee9c4b0dafcd93dd02a2377b8c0a39bc`  
+**Latest exact-head hosted CI:** [Run 51997126886](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/51997126886) — SUCCESS  
+**PR:** [#2 — Draft RC5](https://github.com/NAENSTUDIOS/RestoreProof/pull/2), open/draft/unmerged.
 
-## RC3 Independent Audit Closures (`RP-RC3-001` through `RP-RC3-009`)
+## Executive status
 
-All 9 findings from the independent RC3 audit have been remediated and covered by automated regression tests (`TestV62RC4AuditClosures` in `tests/test_v62_hardening.py`):
+RC5 has closed the tracked RC4 and subsequent RC5 source findings and passes both GitHub-hosted CI jobs. The offline job executed 155 tests with zero failures, errors or skips; the local PostgreSQL 17 job passed graceful and forced-crash WAL recovery, row-level integrity verification, `pg_amcheck`, offline `pg_checksums`, and volume teardown. Strict Python/Terraform lockfile validation, Packer 1.16.3 plugin initialization/format/static validation, Terraform validation, Checkov, TFLint and ShellCheck also passed.
 
-| ID | Severity | Closure Summary |
-| :--- | :--- | :--- |
-| `RP-RC3-001` | Critical | Extracted standalone `scripts/verify_row_stream.py` (`--input` file or stdin, strict JSON parsing, `1..N` contiguity, canonical SHA-256 recomputation). Updated `scripts/restoreproof_validate.sh` to dump `psql` rows to a `0600` temp file (cleaned on `trap`) and invoke `verify_row_stream.py --input` — eliminating the pipe+heredoc stdin collision. Baked into `packer/validator-ami.pkr.hcl`. |
-| `RP-RC3-002` | High | Hardened `lambdas/orchestrator.py`: `_persist_run_lease(..., require_durable=True)` and `reconcile_create_snapshots(..., require_s3_journal=True)` fail closed when `LEASE_BUCKET`/`EVIDENCE_BUCKET` or S3 client is unavailable. Both `create_snapshots` and `launch_cleanroom` persist durable leases before mutating EC2. |
-| `RP-RC3-003` | High | Hardened `verify_s3_evidence_version()` to parse `RetainUntilDate` as timezone-aware UTC and require `retain_until_utc > now_utc`. `dispatch_action("write_evidence")` requires non-empty `VersionId`, runs `verify_s3_evidence_version(..., verify_retention=True)`, and requires both `digest_matches` and `retention_verified` before returning `WRITTEN_IMMUTABLE`. |
-| `RP-RC3-004` | Medium | Implemented two-factor expired-lease orphan recovery in `lambdas/orphan_reaper.py` (`discover_terminal_execution_arns()` + `_check_lease_protection()`): expired `CREATED`/`ACTIVE`/`CLEANUP_IN_PROGRESS` leases become eligible ONLY when `lease_expires_utc <= now_utc` AND SFN `DescribeExecution` conclusively confirms a terminal status (`SUCCEEDED`/`FAILED`/`TIMED_OUT`/`ABORTED`), staying fail-closed on running, missing ARN, SFN errors, or malformed timestamps. |
-| `RP-RC3-005` | Medium | Removed silent `rto_seconds` fallback for `recovery_validation_duration_seconds` in `lambdas/orchestrator.py`; added strict finite non-negative numeric validation (rejecting `bool`, `NaN`, `Inf`, negatives); leaves `recovery_validation_duration_seconds = None` when either validation timing input is missing; added both fields to `schemas/ssm_result.v1.schema.json`. |
-| `RP-RC3-006` | Medium | Set root `"additionalProperties": false` in `schemas/evidence.v1.schema.json`, locked `schema_version` strictly to `const: "restoreproof.evidence.v1"` (removing unsupported `"1.0"`), and enumerated all valid top-level fields plus an explicit `extensions` object. |
-| `RP-RC3-007` | Medium | Updated `scripts/generate_lockfiles.py` to validate non-empty hash/provider content (`--hash=sha256:` in `requirements.lock`; AWS provider + `hashes = [` in all 3 `.terraform.lock.hcl` files) and replaced the non-standard `.packer.lock.hcl` expectation with validation of the actual Packer `required_plugins` source and exact version constraint; connected-workstation `packer init` remains required. |
-| `RP-RC3-008` | Medium | Replaced bare `source_ami = var.source_ami_id` in `packer/validator-ami.pkr.hcl` with `source_ami_filter` binding `image-id = var.source_ami_id`, `architecture = "arm64"`, `owners = [var.source_ami_owner]`, and `most_recent = false`. |
-| `RP-RC3-009` | Low | Synchronized `README.md`, `BUILD_REPORT.md`, and `docs/jan20-execution-playbook.md` with `v6.2-Hardening-RC4`, `24` IaC policy rules, `29` ASL states, `137` offline tests, pending Connected Workstation Gates A–G, and January 30, 2027 target completion date. |
+**Design Freeze is not approved.** Hosted Linux evidence is not represented as execution on the user's Windows workstation. The Packer hosted validation used a syntax-valid synthetic AMI ID and does not verify the existence/availability of a real current `ap-south-1` source AMI. No live AWS EBS multi-volume snapshot/restore drill has been executed, so Scorecard B and operational RTO/RPO/zero-orphan claims remain unverified.
 
-## Offline Verification Executed in Sandbox Environment
+## Safety and execution boundary
 
-| Check | Result | Detail |
-| :--- | :--- | :--- |
-| Python compilation | PASS | `python3 -m compileall -q app scripts lambdas tests` (exit `0`) |
-| Shell syntax | PASS | `bash -n` across all packaged `.sh` files (exit `0`) |
-| Structural audit | PASS | `python3 scripts/structural_audit.py` — **29/29 ASL states reachable**, 2 workflows parsed, HCL structural checks passed |
-| Policy-as-Code static gate | PASS | `python3 scripts/iac_policy_audit.py` — **24/24 PASS** (exit `0`) |
-| Unit, Control-Plane, Verifier, Hardening & Parity tests | PASS | `python3 -m unittest discover -s tests -p "test_*.py" -v` — **141 passed**, 0 failed, 0 errors, 0 skipped |
-| Supply-chain lockfile gate (`--strict`) | PENDING | `python3 scripts/generate_lockfiles.py --strict` exits `1` (offline VM has no internet/Terraform/Packer/pip-compile; must run on connected workstation) |
+- Additional AWS spend during this source/hosted-CI work: ₹0.
+- No AWS account credentials were used by these jobs.
+- No AWS control-plane APIs, Terraform apply/destroy, Packer build, AMI creation, EBS snapshot creation or live AWS recovery drill were executed.
+- Terraform validation used `init -backend=false`; this does not access a remote backend.
+- The GitHub CI Packer step installed Packer 1.16.3, initialized the Amazon plugin, ran `packer fmt -check` and `packer validate`; it did not run `packer build`.
+- GitHub PR #2 is kept draft and unmerged. `main` remains at the RC4 baseline.
 
-## Required Connected Workstation Gates Before Design Freeze (Gates A–G)
+## Tracked defect closures
 
-1. **Gate A (Supply-Chain Lockfiles):** Run `py scripts/generate_lockfiles.py --apply` and confirm `py scripts/generate_lockfiles.py --strict` exits `0` (`all_valid: true`).
-2. **Gate B (Terraform Validation):** Run `terraform init -backend=false && terraform validate` across `infra/bootstrap-oidc`, `infra/evidence`, and `infra/cleanroom`.
-3. **Gate C (Packer Validation):** Run `packer init packer/validator-ami.pkr.hcl` and `packer validate` with real pinned `source_ami_id`, `aws_cli_zip_sha256`, and `postgres:17-bookworm@sha256:<64-hex>`.
-4. **Gate D (Static Linters & Security Scanners):** Run `tflint`, `checkov`, and `shellcheck` with zero unapproved high/critical findings.
-5. **Gate E (Docker Compose PostgreSQL 17 Integration):** Run `docker compose up -d --build --wait db api`, `graceful` and `crash` scenarios, `verify_row_stream.py`, `pg_amcheck`, and `pg_checksums`.
-6. **Gate F (GitHub Actions CI):** Push locked branch and confirm `.github/workflows/ci.yml` passes cleanly on GitHub-hosted runners.
-7. **Gate G (Design Freeze Sign-Off):** Present workstation gate evidence to the six-person Principal Engineering Review Board before authorizing any AWS deployment.
+| ID | Severity | Affected files | Closure |
+|---|---|---|---|
+| RC4-001 | Critical | `scripts/restoreproof_validate.sh`, `scripts/dump_recovered_rows.sh` | Safe psql stdin row export, quoted `:'run_id'` substitution, mode-0600 row output, nonzero failure propagation. |
+| RC4-002 | High | `scripts/restoreproof_validate.sh` | One cleanup EXIT trap retained; row-temp cleanup does not replace resource cleanup. |
+| RC4-003 | High | `statemachine/restoreproof_drill.asl.json`, `lambdas/orchestrator.py` | Every orchestrator Task receives `$$.Execution.Id`; durable lease keeps immutable ARN and merges resource IDs. |
+| RC4-004 | High | `scripts/generate_lockfiles.py`, `packer/validator-ami.pkr.hcl` | Structural validation of pip SHA-256 hashes, Terraform provider lockfiles and exact Packer plugin identity. Removed the invalid `.packer.lock.hcl` expectation. |
+| RC4-005 | Medium | `lambdas/orchestrator.py`, `schemas/ssm_result.v1.schema.json` | Required finite non-negative phase timings; rejects bool/null/NaN/Inf/negative values; no RTO substitution. |
+| RC4-006 | Medium | `scripts/verify_row_stream.py` | Invalid JSON, sequence gaps, unexpected empty stream and payload hash mismatches exit nonzero. |
+| RC4-007 | Medium | `lambdas/orchestrator.py` | Strict SSM JSON parsing rejects duplicate keys and non-finite constants. |
+| RC5-008 | High | `lambdas/orchestrator.py` | S3 conditional lease create/update with bounded ETag compare-and-swap retries; prevents lost resource metadata under concurrent writers. |
+| RC5-009 | Critical | `scripts/teardown_audit.py` | Teardown is not clean when any required inventory class is unverified; API errors propagate. |
+| RC5-010 | High | `schemas/evidence.v1.schema.json`, `scripts/verify_evidence.py`, `web/index.html`, `lambdas/orchestrator.py` | Full Stage 2 schema enforcement in Python/browser; builder supplies required contract; ECMAScript-compatible canonical JSON and digest alias/cross-field checks. |
+| RC5-011 | High | `scripts/run_scenario.py`, `README.md` | Recovery harness runs online `pg_amcheck`, standalone recovered-row SHA/sequence verifier, and stops restored DB before offline checksums. |
+| RC5-012 | Critical | `lambdas/orphan_reaper.py`, tests | Removed reaper eligibility bypass; deletion needs both lease expiry and conclusive terminal Step Functions status. Missing inputs, malformed leases, pagination gaps and API errors fail closed. |
+| RC5-013 | High | `infra/bootstrap-oidc/main.tf`, `scripts/iac_policy_audit.py`, playbook | Added S3 backend to bootstrap root; documented local first bootstrap then S3 state migration with `use_lockfile=true`. |
+| RC5-014 | High | `scripts/teardown_audit.py`, tests | Expanded inventory to network, EventBridge, IAM, Budgets and S3 classes with token/Marker pagination and truncated-page fail-closed checks. |
+| RC5-015 | High | `packer/validator-ami.pkr.hcl`, `tests/test_rc5_remediation.py` | Escaped shell `${AWS_CLI_OUT}` and `${SSM_VER}` references as `$${...}` so HCL does not interpret them as Packer variables. |
 
+Detailed individual regression tests are listed in [`docs/rc5-defect-ledger.md`](docs/rc5-defect-ledger.md).
 
-## RC5 Independent Remediation — Implemented on `chatgpt/rc5-engineering`
+## Exact hosted verification results
 
-The RC4 independent review identified seven findings (RC4-001 through RC4-007). Two further final-review defects were reproduced and remediated after the first RC5 CI run. The following code and regression-test changes have now been made in the ChatGPT engineering workspace; they are not yet merged into `main`.
+| Check | Command / job | Exact result |
+|---|---|---|
+| Python compilation | `python3 -m compileall -q app scripts lambdas tests` | Exit 0 |
+| Unit/integration/regression suite | `python3 -m unittest discover -s tests -p "test_*.py" -v` | `Ran 155 tests in 1.215s`; `OK`; 0 failures, 0 errors, 0 skips |
+| Structural ASL/HCL audit | `python3 scripts/structural_audit.py` | Pass; 29 reachable ASL states; 2 workflows parsed |
+| Custom IaC policy audit | `python3 scripts/iac_policy_audit.py` | Pass; 24/24 policies |
+| Stage 2 synthetic chain | `python3 scripts/verify_evidence.py` with fixtures 01–03 | Pass; tampered fixture 04 exits 3 as expected |
+| Strict lockfiles | `python3 scripts/generate_lockfiles.py --strict` | Exit 0; `requirements_lock=true`; all 3 Terraform lock flags true; `all_present=true`; `all_valid=true` |
+| Bash syntax + ShellCheck | `bash -n` + `shellcheck -S warning` across every repository `.sh` | Pass; all 4 `.sh` files |
+| Packer | Packer 1.16.3, `packer init`, `packer fmt -check`, `packer validate` | Pass; Amazon plugin v1.3.3 initialized; static configuration valid |
+| Terraform formatting | `terraform fmt -check -recursive infra/` | Pass |
+| Terraform validation | `init -backend=false` + `validate` for bootstrap-oidc, evidence and cleanroom roots | All 3 roots pass |
+| Checkov | `checkov -d infra/ --framework terraform` | 219 passed, 0 failed, 27 documented skips |
+| TFLint | v0.66.0 across all 3 roots | Pass |
+| PG17 graceful local recovery | `python3 scripts/run_scenario.py graceful` in hosted job | `INTEGRITY_OK`; expected/recovered watermark 200/200; `pg_amcheck` PASS; contiguous rows and SHA-256 payload hashes true; 0 mismatches |
+| PG17 forced-crash/WAL recovery | `python3 scripts/run_scenario.py crash --crash-after-seconds 3` in hosted job | `INTEGRITY_OK`; expected/recovered watermark 200/200; `pg_amcheck` PASS; contiguous rows and SHA-256 payload hashes true; 0 mismatches |
+| Offline data-page checksums | `python3 scripts/pg_checksums.py restored-db` | Pass; `Bad checksums: 0`; data checksum version 1 |
+| Local cleanup | `docker compose --profile restore --profile tools down -v --remove-orphans` | Pass; containers, networks and named volumes removed |
 
-| Finding | Severity | RC5 change | Verification evidence |
-| :--- | :--- | :--- | :--- |
-| `RC4-001` | Critical | Replaced `psql -c` variable-interpolation path with `scripts/dump_recovered_rows.sh`, which uses psql stdin and `-v run_id=...`; row output is written to a `0600` temporary file. | Stub-Docker subprocess test verifies `-i`, stdin SQL, safe `:'run_id'` substitution, output permissions, and exit-code propagation. |
-| `RC4-002` | High | Kept one idempotent `cleanup_resources` EXIT trap and folded row-temp cleanup into it, avoiding trap replacement. | Regression test asserts a single EXIT trap and verifies row-temp removal remains part of cleanup. |
-| `RC4-003` | High | Passed Step Functions `$$.Execution.Id` to every orchestrator Task; durable lease updates read and merge the existing record, preserve immutable execution ARN, and merge resource IDs rather than erasing them. | Tests verify all ASL orchestrator tasks carry the execution ID, lease metadata survives successive writes, and missing/changed ARN is rejected. |
-| `RC4-004` | High | Replaced substring-based lockfile checks with structural content validation for requirements SHA-256 hashes, Terraform provider lock syntax/checksums, and exact Packer Amazon plugin source/version pin. Removed the invalid assumption that Packer uses `.packer.lock.hcl`. | Negative tests reject empty/fabricated lockfiles, invalid checksums, malformed provider blocks, and non-exact plugin pins. |
-| `RC4-005` | Medium | Enforced finite non-negative numeric crash-recovery and validation-scan durations at the SSM parser boundary and at evidence writing; schema now requires numeric timing fields. | Tests reject missing, null, boolean, non-finite, and negative values on the runtime path. |
-| `RC4-006` | Medium | Row-stream verifier now exits nonzero for parse errors, sequence gaps, empty unexpected streams, and digest mismatches. | Subprocess regression tests assert exit `2` for invalid streams and `0` only for valid streams. |
-| `RC4-007` (new final-review finding) | Medium | Changed `parse_ssm_compact_result()` to use the existing strict JSON loader so duplicate object keys and non-finite JSON constants cannot be silently accepted at the SSM evidence boundary. | Regression coverage rejects duplicate timing keys and `NaN` alongside missing, null, boolean, and negative timing values. |
+### PG17 hosted-integration qualification
 
-### RC5 Offline Verification (executed in local sandbox)
+The CI runner used separate Docker volumes for PGDATA and PGWAL. The mount contract reported `distinct_mountpoints=true`; `distinct_filesystems=false` is expected for Docker named volumes on the same hosted Linux filesystem. This exercise tests PostgreSQL graceful/forced-crash and WAL recovery. It is **not** an AWS Nitro NVMe device-resolution test and **not** an AWS multi-volume EBS snapshot/restore drill.
 
-| Check | Result | Evidence |
-| :--- | :--- | :--- |
-| `python -m compileall -q app scripts lambdas tests` | PASS | Exit `0` |
-| `bash -n` for all packaged `*.sh` files | PASS | Exit `0` |
-| `python scripts/structural_audit.py` | PASS | `29/29` ASL states reachable; 2 workflows parsed; HCL structure passed |
-| `python scripts/iac_policy_audit.py` | PASS | `24/24` policies passed; 0 failed |
-| `python -m unittest discover -s tests -p "test_*.py" -v` | PASS | `141` passed; 0 failed; 0 errors; 0 skipped |
-| `python scripts/generate_lockfiles.py --strict` | PENDING | Exit `1`: Python dependency lock and 3 Terraform provider lockfiles are not present. The Packer Amazon plugin is pinned in the template; no `.packer.lock.hcl` is required. |
+## Gates A–G
 
-**Boundary:** No AWS API calls, AWS credentials, Terraform apply/destroy, Packer build, or live recovery drill were performed. Hosted CI Gate F passed; connected workstation Gates A–E and formal Gate G remain open. Design Freeze remains NOT APPROVED.
+| Gate | Hosted evidence | User/workstation/live status |
+|---|---|---|
+| A — Supply-chain locks | PASS: strict checker finds the Python lock with SHA-256 hashes and all 3 Terraform provider lockfiles with valid hashes. | User workstation repeat recommended; lockfiles are already committed and strict-validated in CI. |
+| B — Terraform | PASS: all 3 roots init offline and validate. | Designated Windows workstation repeat not executed from this session. |
+| C — Packer | PASS (static): Packer 1.16.3 plugin init, format and validate. | Real current source AMI ID and AWS CLI ZIP digest must be supplied/pinned for operator-side validation. The CI AMI ID is synthetic and was not looked up in AWS. |
+| D — Static security and linters | PASS: ShellCheck, TFLint, Checkov. | Designated Windows workstation repeat not executed. |
+| E — Docker PG17 | PASS on hosted Ubuntu runner: graceful and SIGKILL recovery, row stream, `pg_amcheck`, `pg_checksums`, teardown. | The user's Windows Docker Desktop run has not been executed by this session. |
+| F — GitHub CI | PASS: run 51997126886, exact head 80a06756ee9c4b0dafcd93dd02a2377b8c0a39bc. | Complete on hosted runner. |
+| G — six-role review | Not approved. | Six independent signed reviews and owner approval remain outstanding; no scores are fabricated. |
 
+## Scorecards — independent grading remains pending
 
-## Latest GitHub-Hosted CI Verification (zero AWS operations)
+**Scorecard A — Design & Implementation Readiness:** The six named roles (Senior AWS Cloud Engineer, Senior Solutions Architect, Senior DevOps Engineer, Senior SRE, Chief Cloud Security Lead, Technical Hiring Manager) have not each submitted an independent grade. Do not claim a >9.2/10 pass for any role without that person's review.
 
-The latest source/workflow pull-request CI run completed successfully:
-- GitHub Actions run: `51981933263` (source/workflow head `c273e41b83d36dd1a8bb883a7ce1bc9d20268cf9`)
-- Job conclusion: `success`
-- Unit tests: `140` passed (0 failures, 0 errors, 0 skips)
-- Structural audit: `29/29` ASL states reachable
-- Custom IaC policy audit: `24/24` passed
-- ShellCheck: passed
-- Terraform: `fmt -check` and `validate` passed for all three roots after `init -backend=false`
-- Checkov: `219` passed, `0` failed, `27` skipped; the skips are documented resource-level exceptions for deliberate zero-spend architectural trade-offs.
-- TFLint: pinned `v0.66.0`, checksum-verified, exit `0` across all three Terraform roots.
-- Supply-chain inventory command without `--strict`: passed. This is not proof that the required lockfiles exist.
+**Scorecard B — Live AWS Operational Readiness:** Unevaluated. No live AWS EBS snapshot/restore drill, Nitro NVMe mapping test, Object Lock write/retention proof, teardown audit of live resources, measured RTO/RPO or zero-orphan proof has been executed.
 
-**Still pending:** `python scripts/generate_lockfiles.py --strict` must pass after generating the Python dependency lock and three platform-specific Terraform provider lockfiles on the connected workstation. Packer `init`/`validate`, the local Docker Compose PostgreSQL 17 graceful/crash-recovery drill, and owner/board Design Freeze approval also remain outstanding. The hosted CI run used Terraform `init -backend=false`; no AWS account, remote state backend, or AWS API was accessed.
+## Exact remaining operator inputs and approvals
+
+1. On the Windows workstation, run the already-committed lockfile strict check, Terraform init/validate, Packer init/validate with a pinned actual source AMI ID and verified AWS CLI installer SHA, ShellCheck/TFLint/Checkov, and the Docker Compose PG17 harness. The commands are in `docs/jan20-execution-playbook.md`.
+2. For the Packer AMI ID, use the AWS-published AL2023 ARM64 SSM public parameter `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64` in `ap-south-1` to discover the current AMI, then pin the returned AMI ID and owner `137112412989` in the operator validation inputs. Do not put a dynamic SSM reference into the pinned `source_ami_id` variable. AWS documents that this public parameter is region-specific and tracks the latest AL2023 ARM64 image: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/finding-an-ami-parameter-store.html.
+3. Have the six review roles independently assess Scorecard A and sign their own reviews; each must exceed 9.2/10. Keep Scorecard B separate.
+4. No AWS deployment or live recovery run until all required gates, Design Freeze, and explicit owner authorization are complete.
+
+## Phase 5 — gated AWS run
+
+The cost-bounded `ap-south-1` runbook is maintained in `docs/jan20-execution-playbook.md`. It covers OIDC bootstrap, evidence vault, Packer AMI, ephemeral cleanroom run, immutable evidence verification, teardown, and `teardown_audit.py --live --include-untagged`. It is an operator runbook only; it has not been executed.
