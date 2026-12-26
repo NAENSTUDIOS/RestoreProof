@@ -375,6 +375,40 @@ def _valid_packer_plugin_requirement(path: Path) -> bool:
     return bool(re.fullmatch(r"=\s*\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", versions[0]))
 
 
+def _valid_packer_artifact_pins(path: Path) -> bool:
+    """Require exact SHA-256 and immutable PostgreSQL 17 defaults in the Packer template."""
+    text = _read_text(path)
+    if not text:
+        return False
+    clean = _strip_hcl_comments(text)
+    if clean is None:
+        return False
+    variable_blocks = _extract_blocks(clean, "variable")
+    if not variable_blocks:
+        return False
+    variables = {label: body for label, body, _start, _end in variable_blocks}
+    required_names = {"aws_cli_version", "aws_cli_zip_sha256", "postgres_image"}
+    if not required_names.issubset(variables):
+        return False
+
+    version_values = _assignment_values(variables["aws_cli_version"], "default")
+    digest_values = _assignment_values(variables["aws_cli_zip_sha256"], "default")
+    postgres_values = _assignment_values(variables["postgres_image"], "default")
+    if len(version_values) != 1 or not re.fullmatch(r"2\\.\\d+\\.\\d+", version_values[0]):
+        return False
+    if len(digest_values) != 1 or not re.fullmatch(r"[0-9a-f]{64}", digest_values[0]):
+        return False
+    if len(postgres_values) != 1 or not re.fullmatch(r"postgres:17-bookworm@sha256:[0-9a-f]{64}", postgres_values[0]):
+        return False
+
+    # The pinned values must be consumed by installer verification and the immutable image pull.
+    if "var.aws_cli_zip_sha256" not in clean or "sha256sum -c -" not in clean:
+        return False
+    if "var.aws_cli_version" not in clean or "var.postgres_image" not in clean:
+        return False
+    return True
+
+
 def check_lockfiles(repo_root: Path | None = None) -> dict:
     root = repo_root or ROOT
     req_ok = _valid_requirements_lock(root / "requirements.lock")
@@ -386,16 +420,18 @@ def check_lockfiles(repo_root: Path | None = None) -> dict:
     pkr_template = root / "packer" / "validator-ami.pkr.hcl"
     pkr_tpl_ok = pkr_template.is_file()
     pkr_requirement_ok = _valid_packer_plugin_requirement(pkr_template)
+    pkr_artifact_pins_ok = _valid_packer_artifact_pins(pkr_template)
 
     status = {
         "requirements_lock": req_ok,
         **tf_results,
         "packer_plugin_requirement": pkr_requirement_ok,
+        "packer_artifact_pins": pkr_artifact_pins_ok,
         "packer_template_present": pkr_tpl_ok,
         "packer_plugin_lock_required": False,
         "packer_lockfile_note": "Packer pins required_plugins in the template and installs/verifies plugins with `packer init`; it does not use Terraform's .terraform.lock.hcl format.",
     }
-    required = [req_ok, *tf_results.values(), pkr_requirement_ok, pkr_tpl_ok]
+    required = [req_ok, *tf_results.values(), pkr_requirement_ok, pkr_artifact_pins_ok, pkr_tpl_ok]
     status["all_present"] = all(required)
     status["all_valid"] = all(required)
     return status
@@ -439,6 +475,9 @@ def apply_lockfiles() -> int:
         return 2
     if not _valid_packer_plugin_requirement(PACKER_FILE):
         print("ERROR: Packer amazon plugin must have an exact source and version pin before packer init.", file=sys.stderr)
+        return 2
+    if not _valid_packer_artifact_pins(PACKER_FILE):
+        print("ERROR: Packer must pin an exact AWS CLI ZIP SHA-256 and immutable PostgreSQL 17 image digest before packer init.", file=sys.stderr)
         return 2
     subprocess.run([packer, "init", str(PACKER_FILE)], check=True)
     return 0
