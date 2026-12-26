@@ -47,7 +47,7 @@ variable "postgres_image" {
 
 variable "aws_cli_version" {
   type        = string
-  default     = "2.22.35"
+  default     = "2.44.5"
   description = "Pinned AWS CLI v2 version installed and verified on the validator AMI."
 
   validation {
