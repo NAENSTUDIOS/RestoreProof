@@ -319,19 +319,15 @@ try {
 
         $venvScripts = Join-Path $venvPath "Scripts"
         $env:PATH = $venvScripts + ";" + $env:PATH
-        $pythonVersionCommand = @{
-            Label = "Python interpreter version"
-            Executable = $script:PythonExe
-            Arguments = @("--version")
-        }
-        $pyNumeric = Invoke-NativeCaptured @pythonVersionCommand
+        $pythonVersionLabel = "Python interpreter version"
+        $pythonVersionArguments = @("--version")
+        $pyNumeric = Invoke-NativeCaptured $pythonVersionLabel $script:PythonExe $pythonVersionArguments
         $pythonVersionText = $pyNumeric.Output.Trim().Replace("Python ", "")
         $pythonVersion = [version]::Parse($pythonVersionText)
         if ($pythonVersion.Major -ne 3 -or $pythonVersion.Minor -ne 12) {
             Preserve-IncompatibleEnvironment -Path $venvPath -Reason ("Python " + $pythonVersion.ToString() + "; expected 3.12")
             Invoke-Native -Label "Recreate isolated repository Python 3.12 environment" -Executable "py" -Arguments @("-3.12", "-m", "venv", ".venv")
-            $pythonVersionCommand.Arguments = @("--version")
-            $pyNumeric = Invoke-NativeCaptured @pythonVersionCommand
+            $pyNumeric = Invoke-NativeCaptured $pythonVersionLabel $script:PythonExe $pythonVersionArguments
             $pythonVersionText = $pyNumeric.Output.Trim().Replace("Python ", "")
             $pythonVersion = [version]::Parse($pythonVersionText)
             if ($pythonVersion.Major -ne 3 -or $pythonVersion.Minor -ne 12) {
@@ -355,19 +351,15 @@ try {
             }
             Invoke-Native -Label "Create isolated Checkov tool environment" -Executable "py" -Arguments @("-3.12", "-m", "venv", $checkovVenvPath)
         }
-        $checkovVersionCommand = @{
-            Label = "Checkov interpreter version"
-            Executable = $checkovPython
-            Arguments = @("--version")
-        }
-        $checkovNumeric = Invoke-NativeCaptured @checkovVersionCommand
+        $checkovVersionLabel = "Checkov interpreter version"
+        $checkovVersionArguments = @("--version")
+        $checkovNumeric = Invoke-NativeCaptured $checkovVersionLabel $checkovPython $checkovVersionArguments
         $checkovPythonVersionText = $checkovNumeric.Output.Trim().Replace("Python ", "")
         $checkovPythonVersion = [version]::Parse($checkovPythonVersionText)
         if ($checkovPythonVersion.Major -ne 3 -or $checkovPythonVersion.Minor -ne 12) {
             Preserve-IncompatibleEnvironment -Path $checkovVenvPath -Reason ("Checkov Python " + $checkovPythonVersion.ToString() + "; expected 3.12")
             Invoke-Native -Label "Recreate isolated Checkov Python 3.12 environment" -Executable "py" -Arguments @("-3.12", "-m", "venv", $checkovVenvPath)
-            $checkovVersionCommand.Arguments = @("--version")
-            $checkovNumeric = Invoke-NativeCaptured @checkovVersionCommand
+            $checkovNumeric = Invoke-NativeCaptured $checkovVersionLabel $checkovPython $checkovVersionArguments
             $checkovPythonVersionText = $checkovNumeric.Output.Trim().Replace("Python ", "")
             $checkovPythonVersion = [version]::Parse($checkovPythonVersionText)
             if ($checkovPythonVersion.Major -ne 3 -or $checkovPythonVersion.Minor -ne 12) {
