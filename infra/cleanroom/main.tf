@@ -161,7 +161,7 @@ data "aws_iam_policy_document" "ssm_vpce_policy" {
   statement {
     sid       = "AllowValidatorSSMAccessOnly"
     effect    = "Allow"
-    actions = [
+    actions   = [
       "ssm:UpdateInstanceInformation",
       "ssm:GetDocument",
       "ssm:ListInstanceAssociations",
@@ -169,7 +169,7 @@ data "aws_iam_policy_document" "ssm_vpce_policy" {
       "ssmmessages:CreateControlChannel",
       "ssmmessages:CreateDataChannel",
       "ssmmessages:OpenControlChannel",
-      "ssmmessages:OpenDataChannel"
+      "ssmmessages:OpenDataChannel",
     ]
     resources = ["*"]
     principals {
