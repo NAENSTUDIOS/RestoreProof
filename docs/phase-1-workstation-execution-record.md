@@ -1,7 +1,7 @@
 # RestoreProof — Phase 1 Workstation Execution Record
 
 **Phase:** 1 — Designated Windows workstation parity  
-**Status:** IN PROGRESS — Gates A, C and E pass; Gates B and D are partially blocked by Windows Application Control; Gate F is verified green.  
+**Status:** CONDITIONAL — owner accepted isolated Linux-container results for Gates B and D; native Windows restrictions remain documented; raw evidence review and remaining Phase 1 exit checks are pending.  
 **Execution date:** 27 December 2026  
 **Region context:** ap-south-1 (Mumbai); no AWS operations in this phase  
 **Repository:** NAENSTUDIOS/RestoreProof  
@@ -202,3 +202,36 @@ Until that owner decision and review of the raw Phase 1 report/transcript/contai
 No AWS credential, AWS CLI/SDK/API call, Terraform plan/apply/destroy, Packer build, deployment, EBS snapshot/restore or AWS spend occurred. Additional AWS out-of-pocket spend remains ₹0.
 
 Phase 2 requires a separate explicit owner authorization before read-only STS/SSM/EC2 operations in ap-south-1 to identify and verify the official AL2023 ARM64 AMI. Phases 3–7 remain gated by independent human reviews, cost authorization and separate deployment/live-drill approvals. PR #2 remains open, draft and unmerged.
+
+
+---
+
+## Addendum — owner acceptance of isolated Linux-container Gates B and D (27 December 2026)
+
+The owner explicitly accepted the verified isolated Windows-hosted Linux-container results as satisfying the Phase 1 Terraform validation (Gate B) and Checkov (Gate D) requirements.
+
+**Accepted disposition**
+- Gate B: **PASS via approved isolated Linux-container route** for all three Terraform roots.
+- Gate D: **PASS via approved isolated Linux-container route**; Checkov reported 219 passed, 0 failed and 27 skipped.
+- Native Windows Gate B remains **BLOCKED by Smart App Control**.
+- Native Windows Gate D remains **PARTIAL/BLOCKED by Smart App Control**.
+- The native Windows results are not relabeled as passes. Windows Smart App Control remains enabled and unchanged; no bypass or policy weakening is authorized or performed.
+
+**Latest exact-head hosted CI**
+- Commit: `70a6d9dd2416d729dbb627992fb0a09dcb3d0cb9`.
+- GitHub Actions [Run #216](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52074070021): **SUCCESS**.
+- All three jobs passed: PostgreSQL 17 graceful/forced-crash recovery, Windows PowerShell 5.1 script parsing, and offline verification.
+
+**Phase 1 closure status**
+The owner-acceptance decision for the Linux-container alternative is complete. Phase 1 is therefore no longer waiting for that decision. It remains **CONDITIONAL / IN PROGRESS** and earns **0/5 points** until the remaining Phase 1 exit evidence is completed:
+1. Owner reviews the raw Phase 1 `phase1-report.json`, transcript and scenario artifacts.
+2. Owner reviews the raw Linux-container report and logs under `artifacts/phase-1-windows/linux-container-validation-20261227T071221044Z/`, with sensitive values sanitized before sharing.
+3. The two Windows symlink sub-check skips (WinError 1314 under unprivileged execution) remain explicitly accepted/documented or are rerun under an appropriately authorized privilege configuration without weakening the checks.
+4. The report commit and remote engineering branch head are confirmed to match, and exact-head Gate F remains green.
+
+No other Phase 1 requirement is waived. Do not change the native Windows gate results to PASS.
+
+**Next phase dependency**
+Phase 2 is the next phase, but it is not authorized to begin yet. It requires a separate explicit owner approval for read-only STS/SSM/EC2 AMI discovery in `ap-south-1`. No AWS reads, resource changes, deployments, Packer builds, snapshots/restores or spend are authorized by this acceptance.
+
+PR #2 remains open, draft and unmerged. The ₹0 additional AWS spend constraint remains in force.
