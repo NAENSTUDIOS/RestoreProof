@@ -1,6 +1,6 @@
 # RestoreProof — Scorecard A Independent Reviewer Brief
 
-**Candidate:** RestoreProof v6.2-Hardening-RC5  
+**Candidate:** RestoreProof v6.2-Hardening-RC5 engineering candidate  
 **Repository:** https://github.com/NAENSTUDIOS/RestoreProof  
 **Review branch:** chatgpt/rc5-engineering  
 **Purpose:** independent design and implementation readiness review before any live AWS drill.
@@ -33,8 +33,10 @@ Review the exact candidate branch and record the exact commit SHA and successful
 - [Windows Phase 1 toolchain](windows-phase1-toolchain.md)
 - [Gated AWS execution playbook](jan20-execution-playbook.md)
 - [Scorecard A and B register](principal-review-board-scorecards.md)
+- [Six-role AI internal review (not a human scorecard)](phase3-ai-specialist-review-2026-12-27.md)
+- [Phase 2 read-only AMI verifier](../../scripts/verify_phase2_ami.ps1) and [minimal administrator policy](phase2/phase2-read-only-iam-policy.json)
 
-Hosted evidence is not equivalent to owner Windows workstation evidence or a live AWS restore. **Phase 1 is CLOSED (5/5)** on `0a11eeb2afcac0b0cc8d1b614158f1a0c02e1464` (Gates A, C, and E passed natively on Windows with 2 owner-accepted `WinError 1314` symlink skips; Gates B and D passed via owner-accepted isolated Linux container while preserving native Windows Smart App Control blocks; Gate F passed in [Run #224](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52101131913)). The live AWS drill has **not** been executed. This is a Scorecard A design/implementation review, not a claim of live operational readiness.
+Hosted evidence is not equivalent to owner Windows workstation evidence or a live AWS restore. **Phase 1 is owner-accepted CLOSED (5/5)**. The most recent fully verified code-and-documentation baseline before the current Phase 2 / teardown hardening additions was `8a2b8866f6b5bc728dc5aebbcf886d3d21f61156`, with all three jobs passing in [Run #243](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129793535). The current candidate branch has since gained an opt-in read-only Phase 2 verifier and baseline-aware teardown-audit changes; reviewers must use the current exact SHA and successful exact-head run when those additions finish CI. The live AWS drill has **not** been executed. This is a Scorecard A design/implementation review, not a claim of live operational readiness.
 
 ## Scoring rule
 
