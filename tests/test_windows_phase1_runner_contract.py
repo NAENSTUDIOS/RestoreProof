@@ -67,10 +67,11 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         self.assertIn("foreach ($name in $envNames)", self.source)
 
     def test_checkov_uses_separate_venv_and_does_not_mutate_project_test_environment(self) -> None:
-        self.assertIn('$script:CheckovExe = Join-Path $checkovVenvPath "Scripts/checkov.exe"', self.source)
+        self.assertIn('$script:CheckovPython = Join-Path $checkovVenvPath "Scripts/python.exe"', self.source)
+        self.assertIn('$script:CheckovScript = Join-Path $checkovVenvPath "Scripts/checkov"', self.source)
         self.assertIn('Install CI-pinned Checkov into isolated .tools/checkov-venv', self.source)
-        self.assertIn('-Executable $script:CheckovExe -Arguments @("--version")', self.source)
-        self.assertIn('-Executable $script:CheckovExe -Arguments @(', self.source)
+        self.assertIn('-Executable $script:CheckovPython -Arguments @($script:CheckovScript, "--version")', self.source)
+        self.assertIn('-Executable $script:CheckovPython -Arguments @(\n            $script:CheckovScript,', self.source)
         self.assertNotIn('"checkov==3.2.389"', self.source.split('Install project runtime and bounded development dependencies into .venv')[1].split('$toolsRoot =')[0])
 
     def test_runner_verifies_exact_remote_engineering_head_after_fast_forward(self) -> None:

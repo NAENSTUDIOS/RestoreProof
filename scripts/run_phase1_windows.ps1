@@ -211,11 +211,6 @@ function Install-VerifiedZipTool {
     }
 }
 function Get-GitBashExecutable {
-    $bashCommand = Get-Command "bash" -ErrorAction SilentlyContinue
-    if ($null -ne $bashCommand -and $bashCommand.Source) {
-        return $bashCommand.Source
-    }
-
     $gitCommand = Get-Command "git" -ErrorAction SilentlyContinue
     if ($null -eq $gitCommand -or -not $gitCommand.Source) {
         throw "Git for Windows is required because the local validation gate uses Bash."
@@ -229,6 +224,10 @@ function Get-GitBashExecutable {
         if (Test-Path -LiteralPath $candidate -PathType Leaf) {
             return $candidate
         }
+    }
+    $bashCommand = Get-Command "bash" -ErrorAction SilentlyContinue
+    if ($null -ne $bashCommand -and $bashCommand.Source -and $bashCommand.Source -notmatch "WindowsApps") {
+        return $bashCommand.Source
     }
     throw "Git is present but its bundled Bash executable was not found. Install Git for Windows with Bash components."
 }
@@ -346,7 +345,8 @@ try {
         $toolsRoot = Join-Path $repoRoot ".tools"
         $checkovVenvPath = Join-Path $toolsRoot "checkov-venv"
         $checkovPython = Join-Path $checkovVenvPath "Scripts/python.exe"
-        $script:CheckovExe = Join-Path $checkovVenvPath "Scripts/checkov.exe"
+        $script:CheckovPython = Join-Path $checkovVenvPath "Scripts/python.exe"
+        $script:CheckovScript = Join-Path $checkovVenvPath "Scripts/checkov"
         New-Item -ItemType Directory -Path $toolsRoot -Force | Out-Null
         if (-not (Test-Path -LiteralPath $checkovPython -PathType Leaf)) {
             if (Test-Path -LiteralPath $checkovVenvPath) {
@@ -415,7 +415,7 @@ try {
         $sh = Invoke-NativeCaptured -Label "Bash version" -Executable $script:BashExe -Arguments @("--version")
         $script:ToolVersions.bash = (($sh.Output -split "\r?\n")[0]).Trim()
 
-        $ck = Invoke-NativeCaptured -Label "Checkov version" -Executable $script:CheckovExe -Arguments @("--version")
+        $ck = Invoke-NativeCaptured -Label "Checkov version" -Executable $script:CheckovPython -Arguments @($script:CheckovScript, "--version")
         if ($ck.Output -notmatch "3\.2\.389") { throw "Checkov 3.2.389 is required to match hosted CI." }
         $script:ToolVersions.checkov = $ck.Output.Trim()
 
@@ -512,8 +512,8 @@ try {
         foreach ($root in @("infra/bootstrap-oidc", "infra/evidence", "infra/cleanroom")) {
             Invoke-Native -Label ("TFLint: " + $root) -Executable $script:TFLintExe -Arguments @("--chdir=" + $root)
         }
-        Invoke-Native -Label "Checkov Terraform security scan" -Executable $script:CheckovExe -Arguments @(
-            "-d", "infra/", "--framework", "terraform", "--compact", "--quiet", "--soft-fail-on", "LOW"
+        Invoke-Native -Label "Checkov Terraform security scan" -Executable $script:CheckovPython -Arguments @(
+            $script:CheckovScript, "-d", "infra/", "--framework", "terraform", "--compact", "--quiet", "--soft-fail-on", "LOW"
         )
     }
 
