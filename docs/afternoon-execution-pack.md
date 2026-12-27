@@ -182,8 +182,21 @@ $packerArgs = @(
   '-var=aws_cli_zip_sha256=6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b',
   '-var=postgres_image=postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85'
 )
-& $packer validate @packerArgs .\packer\validator-ami.pkr.hcl
-if ($LASTEXITCODE -ne 0) { throw 'Packer static validation failed.' }
+$pluginDirectory = Resolve-Path '.\.tools\packer-plugins' -ErrorAction Stop
+$previousPluginPath = $env:PACKER_PLUGIN_PATH
+try {
+  $env:PACKER_PLUGIN_PATH = $pluginDirectory.Path
+  & $packer validate @packerArgs .\packer\validator-ami.pkr.hcl
+  if ($LASTEXITCODE -ne 0) { throw 'Packer static validation failed.' }
+}
+finally {
+  if ([string]::IsNullOrWhiteSpace($previousPluginPath)) {
+    Remove-Item Env:\PACKER_PLUGIN_PATH -ErrorAction SilentlyContinue
+  }
+  else {
+    $env:PACKER_PLUGIN_PATH = $previousPluginPath
+  }
+}
 ~~~
 
 This is static validation. **Do not run packer build.** It creates an AMI and incurs charges. Phase 2 acceptance requires the pinned record, owner/architecture/state checks, Packer static validation and exact-head hosted CI.
