@@ -98,7 +98,7 @@ source "amazon-ebs" "validator" {
   imds_support             = "v2.0"
   encrypt_boot             = true
   force_deregister         = false
-  force_delete_snapshot    = true # Cleans failed build snapshots automatically
+  force_delete_snapshot    = false # Applies to snapshots of AMIs forcibly deregistered; RestoreProof retains its AMI lifecycle explicitly.
 
   tags = {
     Project     = "RestoreProof"
