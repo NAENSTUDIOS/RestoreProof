@@ -1,0 +1,22 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ResolveAL2023Arm64PublicParameter",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:ap-south-1::parameter/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
+    },
+    {
+      "Sid": "DescribeOfficialAmiMetadataInMumbaiOnly",
+      "Effect": "Allow",
+      "Action": "ec2:DescribeImages",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "ec2:Region": "ap-south-1"
+        }
+      }
+    }
+  ]
+}
