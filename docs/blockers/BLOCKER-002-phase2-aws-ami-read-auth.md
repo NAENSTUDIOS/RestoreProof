@@ -43,7 +43,7 @@ The helper invokes only:
 
 It fails closed unless the response contains exactly one image and its ID, owner, public status, ARM64 architecture, available state, machine image type, HVM virtualization, EBS root device and AL2023 ARM64 name all validate. It writes a redacted local JSON report under `artifacts/phase-2-ami/`. It does not run Packer, build an AMI, deploy, create snapshots or restore volumes.
 
-**This helper has been committed but must pass the current exact-head CI before the owner runs it. It has not been executed against AWS in this session.**
+**Helper CI status:** Run #272 passed its Windows PowerShell 5.1 parser and the 182-test Phase 2 helper/policy contract suite on branch head `3a52c151d1292b0d5f7c36ccf68cbfac7522f594`. The final master/build/reviewer-document synchronization after that commit requires its own exact-head CI. The helper has **not** been executed against AWS, the IAM policy has **not** been attached, and Phase 2 remains blocked pending administrator/owner action.
 
 ## Prior reproduction (redacted)
 
