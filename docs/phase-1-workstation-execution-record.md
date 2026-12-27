@@ -19,6 +19,8 @@ This scheduling change does not waive any acceptance criterion. **Gates A–E re
 
 ## One-command Phase 1 runner
 
+The complete owner-side preparation, fresh-clone procedure and one-session sequence are maintained in [`docs/final-owner-handoff.md`](final-owner-handoff.md). The detailed tool versions and local cleanup guarantees are in [`docs/windows-phase1-toolchain.md`](windows-phase1-toolchain.md).
+
 At final handoff, from the RestoreProof repository on the Windows workstation, run:
 
 ```powershell

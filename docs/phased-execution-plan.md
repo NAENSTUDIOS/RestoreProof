@@ -213,6 +213,7 @@ A phase marked `BLOCKED` or `FAIL` does not earn its points and does not authori
 ## 6. Authoritative companion documents
 
 - `docs/jan20-execution-playbook.md` — detailed operator commands and guarded AWS runbook.
+- `docs/final-owner-handoff.md` — consolidated Phase 1 Windows setup and one-session handoff.
 - `docs/principal-review-board-scorecards.md` — independent Scorecard A and Scorecard B forms.
 - `docs/rc5-defect-ledger.md` — tracked source findings, file/line references and regression coverage.
 - `BUILD_REPORT.md` — build and verification evidence.

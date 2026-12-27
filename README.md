@@ -83,6 +83,7 @@ The PostgreSQL 17 exercise proves local Docker-volume graceful and forced-crash/
 
 - [`docs/phased-execution-plan.md`](docs/phased-execution-plan.md) — authoritative phase sequence, acceptance criteria, weighted completion and safety gates
 - [`docs/windows-phase1-toolchain.md`](docs/windows-phase1-toolchain.md) — one-command Windows runner, pinned toolchain and local safety contract
+- [`docs/final-owner-handoff.md`](docs/final-owner-handoff.md) — final clean-clone procedure, workstation prerequisites, single run command and required outputs
 
 - [`BUILD_REPORT.md`](BUILD_REPORT.md) — latest exact-head checks, gate status and safety boundary
 - [`docs/rc5-defect-ledger.md`](docs/rc5-defect-ledger.md) — RC4/RC5 findings, fixes and regression tests
