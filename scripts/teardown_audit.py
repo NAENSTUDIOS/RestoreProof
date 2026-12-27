@@ -72,8 +72,13 @@ def subtract_inventory_baseline(
             f"Baseline must contain exactly all {len(expected)} resource classes; "
             f"missing={missing}, extra={extra}"
         )
-    if not isinstance(current, dict):
-        raise ValueError("Current inventory must be a resource-class mapping")
+    if not isinstance(current, dict) or set(current) != expected:
+        missing = sorted(expected - set(current or {})) if isinstance(current, dict) else sorted(expected)
+        extra = sorted(set(current) - expected) if isinstance(current, dict) else []
+        raise ValueError(
+            f"Current inventory must contain exactly all {len(expected)} resource classes; "
+            f"missing={missing}, extra={extra}"
+        )
 
     delta: dict[str, list[str]] = {}
     for resource_type, baseline_ids in baseline.items():
@@ -490,6 +495,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--baseline-json requires --include-untagged for a full-scope comparison")
     if args.save_inventory_json and not args.live:
         parser.error("--save-inventory-json is available only with --live")
+    if args.save_inventory_json and args.save_inventory_json.exists():
+        parser.error("--save-inventory-json refuses to overwrite an existing baseline file")
 
     if args.live:
         inventory = collect_live_direct_inventory(
@@ -502,10 +509,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.save_inventory_json:
         args.save_inventory_json.parent.mkdir(parents=True, exist_ok=True)
-        args.save_inventory_json.write_text(
-            json.dumps(inventory, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
+        # Exclusive creation prevents accidental baseline replacement, including a race
+        # after the earlier path-existence check.
+        with args.save_inventory_json.open("x", encoding="utf-8", newline="\n") as baseline_file:
+            json.dump(inventory, baseline_file, indent=2, sort_keys=True)
+            baseline_file.write("\n")
 
     baseline_counts: dict[str, int] | None = None
     current_counts = {key: len(value) for key, value in inventory.items()}
