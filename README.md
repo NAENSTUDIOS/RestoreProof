@@ -2,7 +2,7 @@
 
 **RC4 baseline preserved:** `v6.2-Hardening-RC4`. **PostgreSQL 17 crash-consistent multi-volume EBS backup and private cleanroom restore assurance** for AWS `ap-south-1` (Mumbai). RC4 remains the preserved baseline; RC5 is maintained on the separate `chatgpt/rc5-engineering` branch.
 
-> **Release status:** The RC5 source candidate closes 17 tracked RC4/RC5 findings. The Windows runner implementation revision is `f3e29a00f85e80a1c123b8708c29727d744d0281`; exact-code [Run #181](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063392345) passed both jobs. The last verified branch head before this README refresh was `6b8983c4c122e4cae62cc9a8b4ef25b79dbb1c24`; exact-head [Run #184](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064143945) passed both jobs. This documentation refresh requires a fresh exact-head CI check. The offline suite passed **173 tests with zero failures/errors/skips**; all 3 Terraform roots validated; strict lockfiles report `all_present: true` and `all_valid: true`; Checkov reported 219 passed / 0 failed / 27 documented skips; TFLint 0.66.0; ShellCheck covered all 4 tracked shell scripts; Packer 1.16.3 static init/fmt/validate passed; the pinned AWS CLI 2.44.5 ARM64 archive digest matched; hosted PostgreSQL 17 graceful and forced-crash recovery passed. The one-command Windows runner also passed hosted PowerShell parsing and its runner safety-contract tests. **Windows workstation Gates A–E have not been run**, and Phase 1 remains open. Real Mumbai AMI verification, independent Scorecard A reviews, Design Freeze and live AWS readiness remain pending. No AWS APIs, credentials, live snapshots, Terraform apply/destroy, Packer build or AWS spend were used. Target completion: **January 30, 2027**.
+ > **Release status:** The RC5 source candidate closes 17 tracked RC4/RC5 findings. The Windows runner implementation revision is `f3e29a00f85e80a1c123b8708c29727d744d0281`; exact-code [Run #181](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063392345) passed both jobs. The latest completed exact-head baseline before the expanded owner execution pack was `af48763e669f9464f5dd9ef2eb7c1789783f7722`; [Run #186](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064842083) passed both jobs. The new afternoon pack and companion worksheets require the current exact-head check.  The offline suite passed **173 tests with zero failures/errors/skips**; all 3 Terraform roots validated; strict lockfiles report `all_present: true` and `all_valid: true`; Checkov reported 219 passed / 0 failed / 27 documented skips; TFLint 0.66.0; ShellCheck covered all 4 tracked shell scripts; Packer 1.16.3 static init/fmt/validate passed; the pinned AWS CLI 2.44.5 ARM64 archive digest matched; hosted PostgreSQL 17 graceful and forced-crash recovery passed. The one-command Windows runner also passed hosted PowerShell parsing and its runner safety-contract tests. **Windows workstation Gates A–E have not been run**, and Phase 1 remains open. Real Mumbai AMI verification, independent Scorecard A reviews, Design Freeze and live AWS readiness remain pending. No AWS APIs, credentials, live snapshots, Terraform apply/destroy, Packer build or AWS spend were used. Target completion: **January 30, 2027**.
 
 RestoreProof tests recoverability, not just backup existence. It verifies separated `PGDATA`/`PGWAL` storage boundaries, Nitro NVMe device resolution, contiguous row sequences and canonical SHA-256 payload integrity, online `pg_amcheck`, `pg_is_in_recovery()`, offline `pg_checksums --check`, strict Stage 1 and Stage 2 evidence schemas, Object Lock retention, immutable S3 evidence versions, durable S3 leases, two-factor orphan cleanup, and paginated regional/global teardown inventory.
 
@@ -19,6 +19,15 @@ RestoreProof tests recoverability, not just backup existence. It verifies separa
 | G — Principal Review Board | NOT APPROVED | Six independent reviewers have not submitted signed Scorecard A grades; Scorecard B requires live AWS evidence. |
 
 Hosted runner results are not represented as execution on the user's Windows workstation. No live AWS operational claim (RTO, RPO, or zero orphans) is made.
+
+## Owner execution and approval pack
+
+- [Afternoon execution pack — Phases 1–7](docs/afternoon-execution-pack.md)
+- [Phase 1 Windows owner handoff](docs/final-owner-handoff.md)
+- [Six-role independent reviewer brief](docs/scorecard-a-reviewer-brief.md)
+- [Phase 4 cost, funding and change authorization worksheet](docs/phase4-cost-authorization-worksheet.md)
+- [Phased execution plan](docs/phased-execution-plan.md)
+- [Principal Engineering Review Board scorecards](docs/principal-review-board-scorecards.md)
 
 ## Repository layout
 
