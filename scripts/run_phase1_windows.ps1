@@ -185,7 +185,7 @@ function Install-VerifiedZipTool {
         New-Item -ItemType Directory -Path $stagingRoot -Force | Out-Null
         Expand-Archive -LiteralPath $archiveCache -DestinationPath $stagingRoot -Force
         if (-not (Test-Path -LiteralPath $stagingExecutable -PathType Leaf)) {
-            throw ($Name + " verified archive did not contain the expected executable '" + $ExecutableName + "'.")
+            throw ($Name + " verified archive did not contain the expected executable " + $ExecutableName + ".")
         }
 
         New-Item -ItemType Directory -Path $Destination -Force | Out-Null
@@ -267,7 +267,7 @@ try {
         $script:BranchName = (& git branch --show-current 2>&1 | Out-String).Trim()
         if ($LASTEXITCODE -ne 0) { throw "Unable to identify the current Git branch." }
         if ($script:BranchName -ne "chatgpt/rc5-engineering") {
-            throw "Expected branch chatgpt/rc5-engineering; found '$script:BranchName'."
+            throw ("Expected branch chatgpt/rc5-engineering; found " + $script:BranchName + ".")
         }
 
         $dirty = @(& git status --porcelain 2>&1)
@@ -301,16 +301,16 @@ try {
         $requiredTools = @("git", "py", "docker")
         foreach ($tool in $requiredTools) {
             if ($null -eq (Get-Command $tool -ErrorAction SilentlyContinue)) {
-                throw "Required tool '$tool' is not on PATH. Install the documented toolchain, then rerun this script."
+                throw ("Required tool " + $tool + " is not on PATH. Install the documented toolchain, then rerun this script.")
             }
         }
 
-        # Fail early with an actionable message when Docker Desktop's Linux engine is stopped.
+        # Fail early with an actionable message when the Docker Desktop Linux engine is stopped.
         $dockerProbe = @(& docker info --format "{{.OSType}}" 2>&1)
         $dockerProbeExitCode = $LASTEXITCODE
         if ($dockerProbeExitCode -ne 0) {
             $dockerProbeText = ($dockerProbe | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine
-            throw ("Docker Desktop's engine is not reachable. Start Docker Desktop, wait for the engine to become ready, and select Linux containers. Docker reported: " + $dockerProbeText)
+            throw ("Docker Desktop engine is not reachable. Start Docker Desktop, wait for the engine to become ready, and select Linux containers. Docker reported: " + $dockerProbeText)
         }
         if (($dockerProbe -join "").Trim() -ne "linux") {
             throw "Docker Desktop is reachable, but it is not using Linux containers. Switch Docker Desktop to Linux containers and rerun Phase 1."
@@ -422,8 +422,9 @@ try {
         $script:ToolVersions.checkov = $ck.Output.Trim()
 
         $dockerContext = Invoke-NativeCaptured -Label "Docker context" -Executable "docker" -Arguments @("context", "show")
+        $dockerEndpointTemplate = "{{(index .Endpoints " + [string][char]34 + "docker" + [string][char]34 + ").Host}}"
         $dockerEndpoint = Invoke-NativeCaptured -Label "Docker daemon endpoint" -Executable "docker" -Arguments @(
-            "context", "inspect", $dockerContext.Output.Trim(), "--format", '{{(index .Endpoints "docker").Host}}'
+            "context", "inspect", $dockerContext.Output.Trim(), "--format", $dockerEndpointTemplate
         )
         if ($dockerEndpoint.Output.Trim() -notmatch "^(npipe://|unix://)") {
             throw "The active Docker endpoint is not a local named-pipe or Unix socket. Refusing to operate on a remote Docker daemon."
@@ -661,9 +662,9 @@ finally {
                 }
 
                 if ($script:ApiImageCleanupAuthorized) {
-                    $image = Invoke-NativeCaptured -Label "Inspect only this run's uniquely tagged API image" -Executable "docker" -Arguments @("image", "inspect", $env:API_IMAGE) -AllowedExitCodes @(0, 1)
+                    $image = Invoke-NativeCaptured -Label "Inspect only this uniquely tagged API image for this run" -Executable "docker" -Arguments @("image", "inspect", $env:API_IMAGE) -AllowedExitCodes @(0, 1)
                     if ($image.ExitCode -eq 0) {
-                        Invoke-Native -Label "Remove only this run's unique API image tag" -Executable "docker" -Arguments @("image", "rm", $env:API_IMAGE)
+                        Invoke-Native -Label "Remove only this run unique API image tag" -Executable "docker" -Arguments @("image", "rm", $env:API_IMAGE)
                     }
                     elseif ($image.Output -notmatch "(?i)No such image") {
                         throw "Docker could not conclusively inspect the unique API image tag after cleanup."
