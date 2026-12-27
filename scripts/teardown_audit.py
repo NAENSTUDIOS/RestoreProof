@@ -89,8 +89,8 @@ def subtract_inventory_baseline(
         if len(set(current_ids)) != len(current_ids):
             raise ValueError(f"Current class {resource_type!r} contains duplicate resource IDs")
         new_ids = sorted(set(current_ids) - set(baseline_ids))
-        if new_ids:
-            delta[resource_type] = new_ids
+        # Preserve the complete 29-class inventory contract even when a class has no delta.
+        delta[resource_type] = new_ids
     return delta
 
 
