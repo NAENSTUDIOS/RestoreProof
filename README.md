@@ -15,7 +15,7 @@ RestoreProof tests recoverability, not just backup existence. It verifies separa
 | C — Packer | PASS (static) | Packer 1.16.3, Amazon plugin 1.3.3, `packer init`, `fmt -check`, `validate`. Hosted validate used a syntax-valid synthetic AMI ID; it does not assert that the AMI exists in AWS. No build. |
 | D — Static analysis | PASS | ShellCheck and `bash -n` across all 4 shell files; TFLint 0.66.0; Checkov 219 passed / 0 failed / 27 documented skips. |
 | E — PG17 integration | PASS (hosted Linux) | Graceful and SIGKILL/WAL-recovery scenarios, online `pg_amcheck`, standalone row-stream SHA/sequence verification, offline `pg_checksums` (0 bad checksums), container/network/volume teardown. |
-| F — GitHub CI | PASS on the previously verified branch head `6b8983c4c122e4cae62cc9a8b4ef25b79dbb1c24` in [Run #184](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064143945). Re-run exact-head CI after the current documentation refresh. |
+| F — GitHub CI | PASS at the last completed baseline `af48763e669f9464f5dd9ef2eb7c1789783f7722` in [Run #186](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064842083). The expanded afternoon owner pack and companion worksheets were added afterward and are subject to exact-head CI. |
 | G — Principal Review Board | NOT APPROVED | Six independent reviewers have not submitted signed Scorecard A grades; Scorecard B requires live AWS evidence. |
 
 Hosted runner results are not represented as execution on the user's Windows workstation. No live AWS operational claim (RTO, RPO, or zero orphans) is made.
