@@ -7,7 +7,7 @@
 
 ---
 
-## 1. Root 1 — `infra/bootstrap-oidc` (Persistent Foundation, 11 managed resources)
+## 1. Root 1 — `infra/bootstrap-oidc` (Persistent Foundation, 12 managed `resource` blocks, 3 `data` blocks)
 
 | Terraform Resource | Purpose | Lifetime / Billing |
 |---|---|---|
@@ -23,7 +23,7 @@
 
 ---
 
-## 2. Root 2 — `infra/evidence` (Persistent Evidence Vault, 8 managed resources)
+## 2. Root 2 — `infra/evidence` (Persistent Evidence Vault, 8 managed `resource` blocks, 1 `data` block)
 
 | Terraform Resource | Purpose | Lifetime / Billing |
 |---|---|---|
@@ -38,7 +38,9 @@
 
 ---
 
-## 3. Root 3 — `infra/cleanroom` (Ephemeral Drill Environment, 33 managed resources)
+## 3. Root 3 — `infra/cleanroom` (Ephemeral Drill Environment, 35 managed `resource` blocks, 9 `data` blocks)
+
+**Total across all 3 roots:** 55 managed `resource` blocks (`12 + 8 + 35`) and 13 `data` blocks. `scripts/teardown_audit.py` audits **29** distinct resource classes (`ALL_RESOURCE_CLASSES`) with token pagination and fail-closed verification.
 
 **Network isolation:** Private VPC + private subnet. **Zero NAT Gateways. Zero Internet Gateways.**
 

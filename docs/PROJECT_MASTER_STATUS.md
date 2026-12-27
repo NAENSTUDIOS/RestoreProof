@@ -12,8 +12,8 @@
 
 ## 1. Latest Verified Git & CI State
 
-- **Code/doc baseline commit:** `0a11eeb2afcac0b0cc8d1b614158f1a0c02e1464` (Run #223, IAM troubleshooting checklist, zero-spend funding plan)
-- **Last verified exact-head CI:** [Run #224](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52101131913) (`52101131913`) on `0a11eeb2afcac0b0cc8d1b614158f1a0c02e1464` — **SUCCESS** (all three jobs passed)
+- **Code/doc baseline commit:** `5c0118c45aa82340098f3656326c99b1a23567f1` (reconciled Scorecard A docs, Run #224, Phase 5 manifest)
+- **Last verified exact-head CI:** [Run #224](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52101131913) (`52101131913`) on `0a11eeb2afcac0b0cc8d1b614158f1a0c02e1464` — **SUCCESS** (Run #225 on `5c0118c` cannot be queried locally because `gh` CLI is not installed; verify directly on GitHub Actions)
 - **Prior verified exact-head CI:** [Run #223](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52096440351) (`52096440351`) on `69613f9e857cd41ff71ca40c320a13d118b74084` — **SUCCESS**
 - **Weighted project baseline:** **70 / 100 points** (Phase 1 CLOSED 5/5; 30 remaining across Phases 2–7)
 
