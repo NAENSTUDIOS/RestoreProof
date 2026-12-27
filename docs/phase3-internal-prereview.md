@@ -109,15 +109,15 @@ These are additional code/documentation improvements following the six-role revi
 
 ## 5. Latest hardening CI and owner gate status (27 December 2026)
 
-**Code changes tested in [Run #265](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52132619249):** commit `5214f6d7c4273115d6a3ae3f372d0c27a21f91f1`. All three jobs completed successfully:
-- The 182-test offline suite passed, including the new Phase 2 IAM policy/helper contracts and baseline-diff teardown tests.
+**Last fully successful synchronized baseline:** [Run #272](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52133091803) on branch head `3a52c151d1292b0d5f7c36ccf68cbfac7522f594`. All three jobs completed successfully:
+- The 182-test offline suite passed, including the Phase 2 IAM policy/helper and baseline-aware teardown contracts.
 - Policy-as-code 24/24, structural audit, strict lockfile and synthetic evidence checks passed.
 - Packer 1.16.3 init/format/static validate passed with a synthetic AMI input.
 - Terraform format and backend-free init/validate passed for all three roots.
 - Checkov passed 219 / 0 failed / 27 documented skips; TFLint passed.
-- Windows PowerShell 5.1 parsed both the Phase 1 and Phase 2 PowerShell scripts.
-- PostgreSQL 17 graceful and forced-crash local recovery both passed; each scenario restored 200 rows with integrity PASS, pg_amcheck PASS and zero bad page checksums.
-- Subsequent docs-only synchronization commits (including README, master status, the reviewer report/tracker, funding-options rewrite and Phase 5 manifest) require a new exact-head run before they become the final verified branch baseline.
+- Windows PowerShell 5.1 parsed both Phase 1 and Phase 2 scripts.
+- PostgreSQL 17 graceful and forced-crash local recovery passed; each scenario restored 200 rows with integrity PASS, pg_amcheck PASS and zero bad page checksums.
+- The master-status refresh and PR description after Run #272 require the next exact-head workflow before that final branch tip is accepted.
 
 ### Remaining human and external gates
 
