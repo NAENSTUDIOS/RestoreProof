@@ -686,6 +686,15 @@ class TestRestoreProofControlPlane(unittest.TestCase):
             )
 
         with tempfile.TemporaryDirectory() as tmp:
+            incomplete_scope = Path(tmp) / "would-be-baseline.json"
+            with self.assertRaises(SystemExit):
+                teardown_main([
+                    "--live",
+                    "--save-inventory-json", str(incomplete_scope),
+                ])
+            self.assertFalse(incomplete_scope.exists())
+
+        with tempfile.TemporaryDirectory() as tmp:
             existing_baseline = Path(tmp) / "baseline.json"
             existing_baseline.write_text("preserve-me", encoding="utf-8")
             with self.assertRaises(SystemExit):
