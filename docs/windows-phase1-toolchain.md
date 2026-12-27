@@ -3,7 +3,7 @@
 **Applies to:** `scripts/run_phase1_windows.ps1`  
 **Runner implementation revision:** `f3e29a00f85e80a1c123b8708c29727d744d0281`  
 **Runner code verification:** [GitHub Actions Run #181](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063392345) — both jobs passed, 173 offline tests.  
-**Latest branch-head verification:** [GitHub Actions Run #182](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063522449) — both jobs passed on documentation head `7d49387511d5f43642703d7cf9d5195efb76b12f`.  
+**Latest branch-head verification:** [GitHub Actions Run #183](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063850040) — both jobs passed on documentation head `0035a14ab5d61bd3331249aa038f808cf4914dea`.  
 **AWS boundary:** no AWS CLI invocation, SDK/API call, credential lookup, deployment, snapshot, restore, Packer build, Terraform plan/apply/destroy or AWS spend.
 
 ## One command at final handoff

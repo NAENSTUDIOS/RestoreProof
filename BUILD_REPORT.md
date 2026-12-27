@@ -6,8 +6,8 @@
 **Baseline artifact/version:** `v6.2-Hardening-RC4`; **Baseline `main` commit:** `df70af4744467b41bbfa8054568a005202bfb8b2` (unchanged)  
 **Engineering branch:** `chatgpt/rc5-engineering`  
 **Source-code candidate (17 tracked defect closures):** `833aa4317ee247a6ef2fa310952c06f18f9be362`  
-**Current verified docs head:** `7d49387511d5f43642703d7cf9d5195efb76b12f`  
-**Latest exact branch-head hosted CI:** [Run 52063522449](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063522449) — SUCCESS; both jobs passed  
+**Current verified docs head:** `0035a14ab5d61bd3331249aa038f808cf4914dea`  
+**Latest exact branch-head hosted CI:** [Run 52063850040](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063850040) — SUCCESS; both jobs passed  
 **Runner implementation revision:** `f3e29a00f85e80a1c123b8708c29727d744d0281`; [Run 52063392345](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063392345) — SUCCESS  
 **Offline test suite:** 173 tests, 0 failures, 0 errors, 0 skips  
 **PR:** [#2 — Draft RC5](https://github.com/NAENSTUDIOS/RestoreProof/pull/2), open/draft/unmerged.
@@ -85,7 +85,7 @@ The CI runner used separate Docker volumes for PGDATA and PGWAL. The mount contr
 | C — Packer | PASS (static): Packer 1.16.3 plugin init, format and validate. | Real current source AMI ID and AWS CLI ZIP digest must be supplied/pinned for operator-side validation. The CI AMI ID is synthetic and was not looked up in AWS. |
 | D — Static security and linters | PASS: ShellCheck, TFLint, Checkov. | Designated Windows workstation repeat not executed. |
 | E — Docker PG17 | PASS on hosted Ubuntu runner: graceful and SIGKILL recovery, row stream, `pg_amcheck`, `pg_checksums`, teardown. | The user's Windows Docker Desktop run has not been executed by this session. |
-| F — GitHub CI | PASS: latest exact branch-head Run #182 on `7d49387511d5f43642703d7cf9d5195efb76b12f`; both hosted jobs completed successfully. Runner code was also verified in Run #181. | Complete on hosted runner. |
+| F — GitHub CI | PASS: latest exact branch-head Run #183 on `0035a14ab5d61bd3331249aa038f808cf4914dea`; both hosted jobs completed successfully. Runner code was also verified in Run #181. | Complete on hosted runner. |
 | G — six-role review | Not approved. | Six independent signed reviews and owner approval remain outstanding; no scores are fabricated. |
 
 ## Scorecards — independent grading remains pending

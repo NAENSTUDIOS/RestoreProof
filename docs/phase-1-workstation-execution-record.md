@@ -9,7 +9,7 @@
 **Source-code candidate:** `833aa4317ee247a6ef2fa310952c06f18f9be362`  
 **Runner implementation revision:** `f3e29a00f85e80a1c123b8708c29727d744d0281`  
 **Runner code CI:** Run [#181](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063392345) — SUCCESS; both jobs passed, including the 173-test suite and PostgreSQL 17 recovery.  
-**Latest branch-head CI:** Run [#182](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063522449) — SUCCESS on documentation head `7d49387511d5f43642703d7cf9d5195efb76b12f`; both jobs passed.
+**Latest branch-head CI:** Run [#183](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063850040) — SUCCESS on documentation head `0035a14ab5d61bd3331249aa038f808cf4914dea`; both jobs passed.
 
 ## Owner execution timing
 
