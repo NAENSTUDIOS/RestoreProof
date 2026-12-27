@@ -306,7 +306,7 @@ try {
         }
 
         # Fail early with an actionable message when Docker Desktop's Linux engine is stopped.
-        $dockerProbe = @(& docker info --format '{{.OSType}}' 2>&1)
+        $dockerProbe = @(& docker info --format "{{.OSType}}" 2>&1)
         $dockerProbeExitCode = $LASTEXITCODE
         if ($dockerProbeExitCode -ne 0) {
             $dockerProbeText = ($dockerProbe | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine
@@ -328,7 +328,7 @@ try {
 
         $venvScripts = Join-Path $venvPath "Scripts"
         $env:PATH = $venvScripts + ";" + $env:PATH
-        $pythonVersionCode = 'import sys; print(".".join(str(part) for part in sys.version_info[:3]))'
+        $pythonVersionCode = "import sys; print(chr(46).join(str(part) for part in sys.version_info[:3]))"
         $pyNumeric = Invoke-NativeCaptured -Label "Isolated Python numeric version" -Executable $script:PythonExe -Arguments @("-c", $pythonVersionCode)
         $pythonVersion = [version]$pyNumeric.Output.Trim()
         if ($pythonVersion.Major -ne 3 -or $pythonVersion.Minor -ne 12) {
