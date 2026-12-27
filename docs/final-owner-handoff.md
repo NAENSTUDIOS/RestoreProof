@@ -1,5 +1,7 @@
 # RestoreProof — Final Owner Handoff (Phase 1)
 
+> For the complete afternoon sequence covering all seven remaining phases, start with [`afternoon-execution-pack.md`](afternoon-execution-pack.md). This file is the detailed Phase 1 workstation procedure only.
+
 **Purpose:** one consolidated Windows workstation execution after repository-side engineering is complete.  
 **Current implementation:** RC5 engineering branch `chatgpt/rc5-engineering`.  
 **AWS region context:** `ap-south-1` (Mumbai).  
