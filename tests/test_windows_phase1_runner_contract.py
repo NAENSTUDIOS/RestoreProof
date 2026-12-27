@@ -54,6 +54,18 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         self.assertIn("Recreate isolated repository Python 3.12 environment", self.source)
         self.assertIn("expected 3.12", self.source)
 
+    def test_checkov_venv_must_use_python_312(self) -> None:
+        self.assertIn('"Isolated Checkov Python numeric version"', self.source)
+        self.assertIn('$checkovPythonVersion.Minor -ne 12', self.source)
+        self.assertIn('Preserve-IncompatibleEnvironment -Path $checkovVenvPath -Reason ("Checkov Python "', self.source)
+        self.assertIn("Recreate isolated Checkov Python 3.12 environment", self.source)
+
+    def test_packer_plugins_are_installed_inside_ignored_repository_tools(self) -> None:
+        self.assertIn('"PACKER_PLUGIN_PATH"', self.source)
+        self.assertIn('$env:PACKER_PLUGIN_PATH = Join-Path $repoRoot ".tools/packer-plugins"', self.source)
+        self.assertIn("packer_plugin_path = $env:PACKER_PLUGIN_PATH", self.source)
+        self.assertIn("foreach ($name in $envNames)", self.source)
+
     def test_checkov_uses_separate_venv_and_does_not_mutate_project_test_environment(self) -> None:
         self.assertIn('$script:CheckovExe = Join-Path $checkovVenvPath "Scripts/checkov.exe"', self.source)
         self.assertIn('Install CI-pinned Checkov into isolated .tools/checkov-venv', self.source)

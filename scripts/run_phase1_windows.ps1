@@ -49,6 +49,7 @@ $envNames = @(
     "APP_DB_PASSWORD",
     "POSTGRES_IMAGE",
     "API_IMAGE",
+    "PACKER_PLUGIN_PATH",
     "PATH"
 )
 $originalEnv = @{}
@@ -344,6 +345,17 @@ try {
             }
             Invoke-Native -Label "Create isolated Checkov tool environment" -Executable "py" -Arguments @("-3.12", "-m", "venv", $checkovVenvPath)
         }
+        $checkovNumeric = Invoke-NativeCaptured -Label "Isolated Checkov Python numeric version" -Executable $checkovPython -Arguments @("-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))")
+        $checkovPythonVersion = [version]$checkovNumeric.Output.Trim()
+        if ($checkovPythonVersion.Major -ne 3 -or $checkovPythonVersion.Minor -ne 12) {
+            Preserve-IncompatibleEnvironment -Path $checkovVenvPath -Reason ("Checkov Python " + $checkovPythonVersion.ToString() + "; expected 3.12")
+            Invoke-Native -Label "Recreate isolated Checkov Python 3.12 environment" -Executable "py" -Arguments @("-3.12", "-m", "venv", $checkovVenvPath)
+            $checkovNumeric = Invoke-NativeCaptured -Label "Recreated Checkov Python numeric version" -Executable $checkovPython -Arguments @("-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))")
+            $checkovPythonVersion = [version]$checkovNumeric.Output.Trim()
+            if ($checkovPythonVersion.Major -ne 3 -or $checkovPythonVersion.Minor -ne 12) {
+                throw "The Python Launcher did not create the required Checkov Python 3.12 environment."
+            }
+        }
         Invoke-Native -Label "Install CI-pinned Checkov into isolated .tools/checkov-venv" -Executable $checkovPython -Arguments @(
             "-m", "pip", "install", "--disable-pip-version-check", "checkov==3.2.389"
         )
@@ -445,6 +457,10 @@ try {
     }
 
     Invoke-Gate -Name "Gate C — Packer static validation and installer digest verification" -Action {
+        $env:PACKER_PLUGIN_PATH = Join-Path $repoRoot ".tools/packer-plugins"
+        New-Item -ItemType Directory -Path $env:PACKER_PLUGIN_PATH -Force | Out-Null
+        $script:ToolVersions.packer_plugin_path = $env:PACKER_PLUGIN_PATH
+
         $awsCliVersion = "2.44.5"
         $expectedSha = "6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b"
         $postgresImage = "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85"
