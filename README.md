@@ -10,7 +10,7 @@ RestoreProof is designed to prove recoverability—not merely that a snapshot ex
 
 **Owner boundary:** Additional AWS spend remains **₹0**. Phase 2 is blocked on a narrowly scoped read permission arranged by the owner with an AWS administrator. Design Freeze is deferred; Phase 4 cost authorization is not approved; Phases 5–7 are not authorized. Local engineering and offline validation may continue.
 
-**CI evidence boundary:** [Run #241](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129376024) passed all three hosted jobs for the reviewed code head `5ca635cbab57c2e8b4ffb007ac3dfa1b5510acdb`: 174 offline tests, 24/24 policy checks, Terraform formatting and backend-free validation of all three roots, Checkov (219 passed / 0 failed / 27 documented skips), Packer 1.16.3 static validation with a synthetic AMI, Windows PowerShell 5.1 parsing, and PostgreSQL 17 graceful/forced-crash recovery. This is hosted/offline validation only—not a live AWS EBS restore.
+**Last fully verified baseline:** [Run #243](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129793535) passed all three jobs on commit `8a2b8866f6b5bc728dc5aebbcf886d3d21f61156` (174 offline tests, policy audit 24/24, Terraform/Packer static checks, Checkov 219/0/27 skips, Windows PowerShell 5.1 parsing, and PostgreSQL 17 local recovery). **New Phase 2 verifier and baseline-aware teardown hardening are newer than Run #243; current exact-head CI is pending.** None of these results is a live AWS EBS restore.
 
 ## What the project proves offline
 
@@ -21,6 +21,8 @@ RestoreProof is designed to prove recoverability—not merely that a snapshot ex
 - Strict evidence schemas, canonical digest verification, and tamper detection.
 - Durable S3 lease/journal logic and fail-closed orphan-reaper behavior in tests.
 - Terraform/Packer static configuration checks on previously verified commits.
+
+**New zero-spend hardening:** `scripts/verify_phase2_ami.ps1` is an explicit-opt-in read-only STS/SSM/EC2 verifier; the minimum policy template is `docs/phase2/phase2-read-only-iam-policy.json`. `scripts/teardown_audit.py` supports full-scope baseline comparison for untagged inventory; new IDs require manual ownership verification, and the auditor never deletes resources. These additions await current exact-head CI.
 
 **Not yet proven in AWS:** real Mumbai AMI provenance, actual EC2 multi-volume snapshots, Nitro NVMe device mapping, live SSM connectivity, Object Lock behavior against a live bucket, measured AWS RTO/RPO, zero-orphan teardown, or production billing.
 
@@ -36,7 +38,7 @@ RestoreProof is designed to prove recoverability—not merely that a snapshot ex
 | 6 — Packer build and live restore | **NOT AUTHORIZED (0/6)** | No AMI build, deployment or EBS restore. |
 | 7 — Immutable evidence, teardown and release | **DEFERRED (0/4)** | Requires separate approvals and live evidence. |
 
-The current weighted owner-accepted project baseline remains **70/100**. The review remediation does not award phase points or change approval gates.
+The current weighted owner-accepted project baseline remains **70/100**. The review and additional readiness hardening do not award phase points or change approval gates.
 
 ## Six-role AI review
 
@@ -59,7 +61,7 @@ RestoreProof/
 ├── app/                         # FastAPI workload and deterministic watermark API
 ├── db/init/                     # PostgreSQL 17 roles and schema
 ├── schemas/                     # Strict SSM Stage 1 and orchestration-evidence Stage 2 schemas
-├── scripts/                     # Harness, audit/teardown tooling, and one-command Windows Phase 1 runner
+├── scripts/                     # Harness, baseline-aware teardown auditor, Phase 2 read-only verifier, Windows runner
 ├── fixtures/synthetic_scenarios/# Offline valid, honest-failure, and tampered evidence fixtures
 ├── infra/
 │   ├── bootstrap-oidc/          # GitHub OIDC provider, split Plan/Apply roles, S3 remote state
@@ -121,5 +123,8 @@ The PostgreSQL 17 exercise proves local Docker-volume graceful and forced-crash/
 - [`docs/rc5-defect-ledger.md`](docs/rc5-defect-ledger.md) — RC4/RC5 findings, fixes and regression tests
 - [`docs/jan20-execution-playbook.md`](docs/jan20-execution-playbook.md) — connected workstation checks and gated operator runbook
 - [`docs/principal-review-board-scorecards.md`](docs/principal-review-board-scorecards.md) — independent six-role Scorecard A and Scorecard B template
+- [`docs/phase2/phase2-read-only-iam-policy.json`](docs/phase2/phase2-read-only-iam-policy.json) — exact Phase 2 least-privilege policy for an AWS administrator
+- [`scripts/verify_phase2_ami.ps1`](scripts/verify_phase2_ami.ps1) — opt-in read-only AMI identity verifier (do not execute until IAM/admin and owner confirmation)
+- [`docs/runbook-teardown.md`](docs/runbook-teardown.md) — baseline-diff and separately approved teardown procedure
 - [`docs/architecture.md`](docs/architecture.md), [`docs/threat-model.md`](docs/threat-model.md), [`docs/cost-model.md`](docs/cost-model.md)
 - [`docs/console-guide.md`](docs/console-guide.md), [`docs/runbook-teardown.md`](docs/runbook-teardown.md), and [`docs/adr/`](docs/adr/)
