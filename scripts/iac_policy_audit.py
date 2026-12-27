@@ -179,6 +179,10 @@ def run_audit() -> dict[str, Any]:
         "Strict SSM Proof, Exact Snapshot Cardinality, and Complete Fail-Closed Teardown Inventory",
         'SSM_RESULT_SCHEMA_VERSION = "restoreproof.ssm_result.v1"' in orch
         and "len(snaps) != 2" in orch
+        and 'snap.get("StartTime")' in orch
+        and "_parse_utc_datetime" in orch
+        and "source_volume_ids" in orch
+        and 'snap.get("VolumeId")' in orch
         and "validator_root_volume_id" in orch
         and "internet_gateways" in teardown
         and "route_tables" in teardown
