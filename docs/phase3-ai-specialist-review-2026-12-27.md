@@ -21,8 +21,8 @@ The code review identified two Medium-severity defense-in-depth/correctness find
 | RP-AI-REV-03 | Low | Packer comment incorrectly described `force_delete_snapshot` as failed-build cleanup. | Set to `false` and corrected the comment to describe the option's AMI deregistration relationship. The policy-as-code gate now asserts that this project keeps `force_delete_snapshot = false`. |
 | RP-AI-REV-04 | Low | README and PR description contained stale phase/CI claims and no longer matched the project master status. | README and internal status records reconciled; PR description remains to be refreshed with the final review commit and CI disposition. |
 
-**Remediation code commits:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46`, `da2d72d3cfdc30d7d62d87b13bca528774daefe6`, `ab92744b0dceeee108a29cf3fd842ce6816b23e0`, `90ccfb8f80342ed49c43d418b96d163e58235eaf`, `73ebb5cebd210488bdbc9f4db4e466174c722b5d`, and `5ca635cbab57c2e8b4ffb007ac3dfa1b5510acdb`.  
-**Successful post-remediation exact-head CI:** [Run #241](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129376024) (`52129376024`) on code head `5ca635cbab57c2e8b4ffb007ac3dfa1b5510acdb` — **SUCCESS**, all three jobs passed.
+**Review code/remediation commits:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46`, `da2d72d3cfdc30d7d62d87b13bca528774daefe6`, `ab92744b0dceeee108a29cf3fd842ce6816b23e0`, `90ccfb8f80342ed49c43d418b96d163e58235eaf`, `73ebb5cebd210488bdbc9f4db4e466174c722b5d`, and `5ca635cbab57c2e8b4ffb007ac3dfa1b5510acdb`.  
+**Successful post-remediation exact-head CI:** [Run #243](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129793535) on code-and-documentation head `8a2b8866f6b5bc728dc5aebbcf886d3d21f61156` — **SUCCESS**, all three jobs passed.
 
 ## Role 1 — Senior AWS Cloud Engineer / Infrastructure
 
@@ -92,7 +92,7 @@ Regression tests cover the valid pair and mismatched/missing timestamp, missing/
 
 ## Cross-cutting cost and lifecycle review
 
-The reviewed cost model estimates two single-AZ SSM interface endpoints at approximately `$16.06/month` pre-tax or `₹1,759.21/month` using its assumed 18% GST conversion if left running continuously. This is an estimate to revalidate against live regional pricing and actual billing, not a guaranteed bill. The model also calls the `$5` AWS Budget a notification, not a spending cap. Object Lock evidence, versioned state/evidence objects and a retained AMI can continue to incur storage costs after compute teardown.
+The historical v1.1 cost-model amounts (including the former one-hour drill, AMI snapshot and interface-endpoint monthly figures) have been withdrawn as a pricing/approval basis because their unit rates, quantities, FX and tax inputs were illustrative and are not a current account quote. The replacement `docs/cost-model.md` lists every billable cost driver and requires a current dated ap-south-1 AWS Pricing Calculator estimate in `docs/phase4-cost-authorization-worksheet.md`. SSM interface endpoints incur hourly and applicable data-processing charges while provisioned; Object Lock evidence, versioned state/evidence objects and retained AMI backing snapshots can keep billing after compute teardown. The Terraform `$5` AWS Budget remains notification-only, not a spending cap.
 
 Given the explicit **₹0 additional AWS spend** constraint, no plan/apply/build/restore/teardown operation is approved by this review. Continue with offline engineering only.
 
@@ -108,4 +108,4 @@ Given the explicit **₹0 additional AWS spend** constraint, no plan/apply/build
 | Phase 6 | NOT AUTHORIZED: no Packer build, deployment or live EBS restore. |
 | Phase 7 | DEFERRED / NOT AUTHORIZED: no destructive teardown or final release. |
 
-**Final internal disposition:** The identified code and documentation issues have been remediated; Run #241 passed all hosted jobs for the reviewed code head. The test suite proves local/hosted PostgreSQL recovery, not AWS EBS restore. Keep PR #2 open, draft and unmerged until real human reviews and owner gates are completed. This report is not a human approval, not Design Freeze, and not authorization to incur AWS charges.
+**Final internal disposition:** The original four review findings were remediated and the reviewed candidate passed Run #243 (all three hosted jobs) on `8a2b8866f6b5bc728dc5aebbcf886d3d21f61156`. Subsequent Phase 2 and teardown readiness hardening adds an opt-in read-only AMI verifier, least-privilege IAM policy template, and baseline-aware untagged inventory diff; these later additions require their own exact-head CI before acceptance. No AWS read helper has been executed and no policy has been attached. The test suite proves local/hosted PostgreSQL recovery, not AWS EBS restore. Keep PR #2 open, draft and unmerged until the current code passes CI and the real human/owner gates are completed. This report is not a human approval, not Design Freeze, and not authorization to incur AWS charges.
