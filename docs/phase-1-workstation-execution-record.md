@@ -277,3 +277,14 @@ Local inspection of the ignored evidence directories under `artifacts/phase-1-wi
 **Phase 1 status:** **CONDITIONAL / IN PROGRESS (0/5 points)** until the owner explicitly accepts or resolves the two documented symlink skips. No AWS operations, credential reads, deployments, or spend have occurred (additional AWS budget: ₹0).
 
 **PR status:** PR #2 remains open, draft, and unmerged.
+
+---
+
+## Addendum — exact-head Run `52085757972` reconciliation (27 December 2026)
+
+- **Commit:** `60b2f3f72e076bfec117c1dd63790108755e1f0f`
+- **GitHub Actions [Run `52085757972`](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52085757972):** **SUCCESS** — all three jobs passed (PostgreSQL 17 graceful/forced-crash recovery, Windows PowerShell 5.1 parsing, offline verification).
+- **Native Windows restrictions preserved:** Smart App Control (`{0283ac0f-fff1-49ae-ada1-8a933130cad6}`, `VerifiedAndReputablePolicyState = 1`) continues to block native Windows Terraform provider and Checkov native extensions. Accepted isolated Linux-container results remain recorded separately.
+- **Two Windows `WinError 1314` symlink skips preserved:** `test_v62_05_pgdata_mount_incorrect_fails_before_pg_start` and `test_v62_06_broken_pgwal_symlink_fails_before_pg_start` remain open in `docs/blockers/BLOCKER-001-windows-symlink-skips.md` pending explicit owner decision.
+- **Phase 1 disposition:** Remains **CONDITIONAL / IN PROGRESS (0/5 points)** until the owner explicitly accepts or resolves those two skips.
+- **Phase 2–7 status:** Phase 2 remains **BLOCKED** pending explicit read-only `ap-south-1` AWS authorization (`BLOCKER-002`); Phases 3–7 remain **BLOCKED** pending independent human Scorecard A reviews (`BLOCKER-003`) and zero-budget / change authorization (`BLOCKER-004`).

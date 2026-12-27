@@ -32,7 +32,7 @@ Windows requires either Administrator privileges or Developer Mode to create POS
 ### Work already attempted
 
 - Preserved test assertions intact; did not weaken or remove any check.
-- Confirmed both tests execute and pass in full on hosted Linux CI (Run #217).
+- Confirmed both tests execute and pass in full on hosted Linux CI (Run `52085757972` on `60b2f3f72e076bfec117c1dd63790108755e1f0f` and prior Run #217 on `e1ce509`).
 - Added explicit `WinError 1314` skip guard only when `os.name == "nt"` so the rest of the 174-test suite runs cleanly on Windows.
 
 ### Required owner action
@@ -47,7 +47,7 @@ Explicitly accept the two documented skips for Phase 1 closeout, since the targe
 
 ### Resume prompt
 
-`I explicitly accept the two documented Windows WinError 1314 symlink sub-check skips (test_v62_05 and test_v62_06) for Phase 1 closeout, backed by full Linux CI coverage in Run #217. Update docs/phase-1-workstation-execution-record.md and docs/PROJECT_MASTER_STATUS.md to mark Phase 1 CLOSED.`
+`I explicitly accept the two documented Windows WinError 1314 symlink sub-check skips (test_v62_05 and test_v62_06) for Phase 1 closeout, backed by full Linux CI coverage in Run 52085757972. Update docs/phase-1-workstation-execution-record.md and docs/PROJECT_MASTER_STATUS.md to mark Phase 1 CLOSED.`
 
 ### Work that can continue
 
