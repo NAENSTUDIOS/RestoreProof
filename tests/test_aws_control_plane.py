@@ -634,7 +634,9 @@ class TestRestoreProofControlPlane(unittest.TestCase):
         current["ec2_instances"] = ["i-preexisting", "i-new"]
 
         delta = subtract_inventory_baseline(current, baseline)
-        self.assertEqual(delta, {"ec2_instances": ["i-new"]})
+        self.assertEqual(set(delta), set(ALL_RESOURCE_CLASSES))
+        self.assertEqual(delta["ec2_instances"], ["i-new"])
+        self.assertTrue(all(ids == [] for key, ids in delta.items() if key != "ec2_instances"))
 
         incomplete = dict(baseline)
         incomplete.pop("iam_roles")
