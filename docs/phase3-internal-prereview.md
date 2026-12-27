@@ -73,7 +73,7 @@ This addendum **supersedes the earlier “No Critical or High defects found” o
 
 **Remediation code commits:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46` and `da2d72d3cfdc30d7d62d87b13bca528774daefe6` (the latter extends policy-as-code to enforce the endpoint action allow-list and Packer retained-AMI setting).  
 **Review report commit:** `d6ed029b41159c3864b9e9d33748859cfa174917`.  
-**Successful exact-head CI after remediation:** [Run #241](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129376024) (`52129376024`) on reviewed code head `5ca635cbab57c2e8b4ffb007ac3dfa1b5510acdb` — **SUCCESS**, all three jobs passed. The run reports 174 tests, policy audit 24/24, Checkov 219/0/27 skips, all three Terraform roots valid, Packer static validation, Windows PowerShell 5.1 parsing, and graceful/forced-crash PostgreSQL 17 recovery. Earlier CI failures #234 and #238–#240 were corrected before Run #241.
+**Successful exact-head CI after the original review fixes:** [Run #243](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129793535) on reviewed code-and-documentation head `8a2b8866f6b5bc728dc5aebbcf886d3d21f61156` — **SUCCESS**, all three jobs passed. The run reports 174 tests, policy audit 24/24, Checkov 219/0/27 skips, all three Terraform roots valid, Packer static validation, Windows PowerShell 5.1 parsing, and graceful/forced-crash PostgreSQL 17 recovery. Earlier CI failures #234 and #238–#240 were corrected before Run #241; Runs #241 and #243 then passed.
 
 ### Six role dispositions
 
@@ -87,3 +87,19 @@ This addendum **supersedes the earlier “No Critical or High defects found” o
 ### Governance and release boundary
 
 These are six role-based assessments by one AI reviewer, **not six independent agents or six independent humans**. The actual human reviewer tracker above remains Pending for all six people; Phase 3 remains `0/10`; no Design Freeze is granted. Run #241 validates only code/offline/hosted checks; it is not AWS live evidence. The ₹0 additional-spend restriction remains unchanged. Phases 4–7 are not authorized. PR #2 remains open, draft and unmerged.
+
+
+---
+
+## 4. Post-review readiness hardening (27 December 2026)
+
+These are additional code/documentation improvements following the six-role review; they do not change the six-person Scorecard A requirement or the owner authorization gates.
+
+1. **Phase 2 read-only verifier prepared:** `scripts/verify_phase2_ami.ps1` requires the explicit `-ExecuteReadOnlyLookups` switch and contains only the previously authorized read-only STS caller-identity, exact SSM public-parameter and EC2 DescribeImages calls. It validates official owner, Mumbai region, ARM64 architecture, AMI state/type/virtualization/root device and does not log account ID or caller ARN. It was **not executed against AWS**.
+2. **Least-privilege IAM policy prepared:** `docs/phase2/phase2-read-only-iam-policy.json` grants only SSM GetParameter on the single public parameter and EC2 DescribeImages conditioned on `ec2:Region=ap-south-1`. It has **not been attached**; the AWS administrator and owner must arrange/confirm it.
+3. **Teardown baseline delta added:** `scripts/teardown_audit.py` can save a complete regional/account-global untagged inventory before a future approved deployment and compare the post-drill inventory against that baseline. It preserves all 29 resource classes, rejects malformed/incomplete baseline inputs, and never deletes resources. Newly appearing IDs are only candidates and require manual ownership verification.
+4. **Teardown regression tests added:** `tests/test_aws_control_plane.py` checks exact 29-class baseline completeness, duplicate-ID rejection and new-ID delta behavior.
+5. **Teardown runbook hardened:** `docs/runbook-teardown.md` no longer directs an automatic `terraform destroy -auto-approve`; it requires a saved destroy plan, exact hash/resource review, separate owner approval, application of the exact saved plan, and manual reconciliation of baseline deltas. AMI/snapshot deregistration is separately approved.
+6. **Historical costs withdrawn:** `docs/cost-model.md` and BLOCKER-004 no longer present v1.1 illustrative drill/endpoint amounts as current prices. A dated AWS Pricing Calculator estimate with exact architecture dimensions and verified funding coverage is required; additional out-of-pocket remains ₹0.
+
+**Latest accepted validation boundary:** Run #243 is the latest fully successful baseline before these subsequent readiness-hardening commits. The new Phase 2 helper, IAM policy test, teardown baseline-delta code/tests, CI parsing changes and synchronized docs must pass a new exact-head CI run before they are accepted. Phase 2 has not been run live and Phases 4–7 remain not approved/not authorized.
