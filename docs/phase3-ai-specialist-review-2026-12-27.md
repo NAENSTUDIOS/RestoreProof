@@ -125,8 +125,8 @@ The following changes were added after the six specialist role review to close t
 
 ### Exact-head CI boundary for follow-on work
 
-- The six-role review fixes and subsequent Phase 2/teardown hardening have a successful exact-head workflow: [Run #272](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52133091803) (`52133091803`) on branch head `3a52c151d1292b0d5f7c36ccf68cbfac7522f594` — **all three jobs SUCCESS**.
-- Run #272 verified 182 offline tests; policy-as-code 24/24; structural graph and strict lockfiles; ShellCheck; Packer 1.16.3 init/fmt/static validation; Terraform fmt and backend-free init/validate for all three roots; Checkov 219 passed / 0 failed / 27 skipped; TFLint; Windows PowerShell 5.1 parsing for both the Phase 1 and Phase 2 scripts; and PostgreSQL 17 graceful and forced-crash local recovery with 200 rows per scenario, integrity PASS, pg_amcheck PASS and zero bad checksums.
-- The master-status and PR-description synchronization made after Run #272 requires a follow-on exact-head workflow. Do not describe the final branch tip as green until that run succeeds.
+- The six-role review fixes and subsequent Phase 2/teardown hardening have a successful exact-head workflow: [Run #279](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52133637186) (`52133637186`) on branch head `f6adbb8d5568814dbf23c53581e94ca24791a007` — **all three jobs SUCCESS**.
+- Run #279 verified 182 offline tests; policy-as-code 24/24; structural graph and strict lockfiles; ShellCheck; Packer 1.16.3 init/fmt/static validation; Terraform fmt and backend-free init/validate for all three roots; Checkov 219 passed / 0 failed / 27 skipped; TFLint; Windows PowerShell 5.1 parsing for both the Phase 1 and Phase 2 scripts; and PostgreSQL 17 graceful and forced-crash local recovery with 200 rows per scenario, integrity PASS, pg_amcheck PASS and zero bad checksums.
+- The master-status and PR-description synchronization made after Run #279 requires a follow-on exact-head workflow. Do not describe the final branch tip as green until that run succeeds.
 
 The actual human reviewer tracker remains Pending for all six roles. Phase 3 remains 0/10; Design Freeze remains deferred; Phases 4–7 remain not approved/not authorized; no AWS resource mutation or additional AWS spend is authorized.
