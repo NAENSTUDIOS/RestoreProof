@@ -26,21 +26,24 @@ jobs:
       - name: Compile Python sources
         run: python3 -m compileall -q app scripts lambdas tests
 
-      - name: Parse consolidated Windows Phase 1 runner
+      - name: Parse Windows Phase 1 and Phase 2 PowerShell scripts
         shell: pwsh
         run: |
-          $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $PWD 'scripts/run_phase1_windows.ps1'),
-            [ref]$tokens,
-            [ref]$errors
-          ) | Out-Null
-          if ($errors.Count -gt 0) {
-            $errors | Format-List *
-            exit 1
+          foreach ($relativePath in @('scripts/run_phase1_windows.ps1', 'scripts/verify_phase2_ami.ps1')) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $relativePath),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              Write-Host "PowerShell parse failed: $relativePath"
+              $errors | Format-List *
+              exit 1
+            }
+            Write-Host "PowerShell syntax parse passed: $relativePath"
           }
-          Write-Host 'Windows Phase 1 PowerShell syntax parse passed.'
 
       - name: Run full offline unit, control-plane, structural, policy, verifier & UI parity tests
         run: python3 -m unittest discover -s tests -p "test_*.py" -v
@@ -146,27 +149,30 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (Node 24)
 
-      - name: Parse Phase 1 runner with Windows PowerShell 5.1
+      - name: Parse Phase 1 and Phase 2 scripts with Windows PowerShell 5.1
         shell: powershell
         run: |
           if ($PSVersionTable.PSVersion.Major -ne 5) {
             throw "This compatibility job must run under Windows PowerShell 5.1; found $($PSVersionTable.PSVersion)."
           }
-          $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $PWD 'scripts/run_phase1_windows.ps1'),
-            [ref]$tokens,
-            [ref]$errors
-          ) | Out-Null
-          if ($errors.Count -gt 0) {
-            foreach ($parseError in $errors) {
-              Write-Host ("Parse error at line {0}, column {1}: {2}" -f $parseError.Extent.StartLineNumber, $parseError.Extent.StartColumnNumber, $parseError.Message)
-              Write-Host ("Token: " + $parseError.Extent.Text)
+          foreach ($relativePath in @('scripts/run_phase1_windows.ps1', 'scripts/verify_phase2_ami.ps1')) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $relativePath),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              Write-Host "PowerShell parse failed: $relativePath"
+              foreach ($parseError in $errors) {
+                Write-Host ("Parse error at line {0}, column {1}: {2}" -f $parseError.Extent.StartLineNumber, $parseError.Extent.StartColumnNumber, $parseError.Message)
+                Write-Host ("Token: " + $parseError.Extent.Text)
+              }
+              exit 1
             }
-            exit 1
+            Write-Host "PowerShell 5.1 parse passed: $relativePath"
           }
-          Write-Host "Phase 1 runner parses successfully in Windows PowerShell $($PSVersionTable.PSVersion)."
 
   postgres-17-local-recovery:
     name: PostgreSQL 17 Graceful + Forced-Crash Recovery (Zero AWS)
