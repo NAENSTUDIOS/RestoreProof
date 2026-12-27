@@ -107,7 +107,7 @@ def run_audit() -> dict[str, Any]:
           "AWS_TERRAFORM_PLAN_ROLE_ARN" in ep_wf and "AWS_TERRAFORM_APPLY_ROLE_ARN" in ep_wf and ep_wf.count("id-token: write") >= 2)
     check("POL-15", "Packer Uses path.root Sources, Verified PG17 Digest, and Explicit Retained-AMI Snapshot Lifecycle",
           "${path.root}/../scripts/" in pkr and "REPLACE_WITH" not in pkr and "validation {" in pkr
-          and re.search(r"force_delete_snapshot\\s*=\\s*false\\b", pkr) is not None)
+          and re.search(r"force_delete_snapshot\s*=\s*false\b", pkr) is not None)
     check("POL-16", "Orchestrator Emits Unified Strict restoreproof.evidence.v1 Schema & Rejects Unimplemented QUIESCED",
           '"schema_version": "restoreproof.evidence.v1"' in orch and 'ALLOWED_SNAPSHOT_MODES = {"CRASH_CONSISTENT"}' in orch)
 
