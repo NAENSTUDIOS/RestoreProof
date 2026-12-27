@@ -109,14 +109,15 @@ These are additional code/documentation improvements following the six-role revi
 
 ## 5. Latest hardening CI and owner gate status (27 December 2026)
 
-**Code changes tested in Run #265:** commit `5214f6d7c4273115d6a3ae3f372d0c27a21f91f1`. At the time of this tracker update:
+**Code changes tested in [Run #265](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52132619249):** commit `5214f6d7c4273115d6a3ae3f372d0c27a21f91f1`. All three jobs completed successfully:
 - The 182-test offline suite passed, including the new Phase 2 IAM policy/helper contracts and baseline-diff teardown tests.
-- Policy-as-code, structural audit, strict lockfile and synthetic evidence checks passed.
+- Policy-as-code 24/24, structural audit, strict lockfile and synthetic evidence checks passed.
 - Packer 1.16.3 init/format/static validate passed with a synthetic AMI input.
 - Terraform format and backend-free init/validate passed for all three roots.
-- Windows PowerShell 5.1 parsed both the Phase 1 and Phase 2 PowerShell scripts successfully.
-- Checkov/TFLint and the PostgreSQL graceful/forced-crash job were still running; the final Run #265 conclusion must be checked before accepting this code head.
-- Subsequent docs-only synchronization commits (including the review report and funding-options rewrite) require a new exact-head run before they become the final verified branch baseline.
+- Checkov passed 219 / 0 failed / 27 documented skips; TFLint passed.
+- Windows PowerShell 5.1 parsed both the Phase 1 and Phase 2 PowerShell scripts.
+- PostgreSQL 17 graceful and forced-crash local recovery both passed; each scenario restored 200 rows with integrity PASS, pg_amcheck PASS and zero bad page checksums.
+- Subsequent docs-only synchronization commits (including README, master status, the reviewer report/tracker, funding-options rewrite and Phase 5 manifest) require a new exact-head run before they become the final verified branch baseline.
 
 ### Remaining human and external gates
 
