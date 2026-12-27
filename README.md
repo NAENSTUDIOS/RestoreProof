@@ -10,7 +10,7 @@ RestoreProof is designed to prove recoverability—not merely that a snapshot ex
 
 **Owner boundary:** Additional AWS spend remains **₹0**. Phase 2 is blocked on a narrowly scoped read permission arranged by the owner with an AWS administrator. Design Freeze is deferred; Phase 4 cost authorization is not approved; Phases 5–7 are not authorized. Local engineering and offline validation may continue.
 
-**Last fully verified baseline:** [Run #243](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129793535) passed all three jobs on commit `8a2b8866f6b5bc728dc5aebbcf886d3d21f61156` (174 offline tests, policy audit 24/24, Terraform/Packer static checks, Checkov 219/0/27 skips, Windows PowerShell 5.1 parsing, and PostgreSQL 17 local recovery). **Current hardening head:** `d926d3cf16613fa34749d9182d543d5f478d2472`; [Run #260](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52132378820) is checking 182 offline tests, the Phase 2 helper under Windows PowerShell 5.1, the teardown baseline-diff changes and synchronized docs. Do not treat the current head as verified until Run #260 succeeds. None of these results is a live AWS EBS restore.
+**Last successful code-validation run:** [Run #265](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52132619249) passed all three jobs on code commit `5214f6d7c4273115d6a3ae3f372d0c27a21f91f1`: 182 offline tests, policy-as-code 24/24, strict lockfiles, Packer 1.16.3 static validation, Terraform format/backend-free validation of all three roots, Checkov 219 passed / 0 failed / 27 skipped, TFLint, Windows PowerShell 5.1 parsing of both scripts, and PostgreSQL 17 graceful/forced-crash recovery. Subsequent documentation synchronization commits are newer than this code-validation SHA; the final documentation-head CI must pass before the current PR head is described as fully validated. No result here is a live AWS EBS restore.
 
 ## What the project proves offline
 
@@ -22,7 +22,7 @@ RestoreProof is designed to prove recoverability—not merely that a snapshot ex
 - Durable S3 lease/journal logic and fail-closed orphan-reaper behavior in tests.
 - Terraform/Packer static configuration checks on previously verified commits.
 
-**New zero-spend hardening:** `scripts/verify_phase2_ami.ps1` is an explicit-opt-in read-only STS/SSM/EC2 verifier; the minimum policy template is `docs/phase2/phase2-read-only-iam-policy.json`. `scripts/teardown_audit.py` supports full-scope baseline comparison for untagged inventory; new IDs require manual ownership verification, and the auditor never deletes resources. Run #260 is validating these additions at the current head.
+**New zero-spend hardening:** `scripts/verify_phase2_ami.ps1` is an explicit-opt-in read-only STS/SSM/EC2 verifier; the minimum policy template is `docs/phase2/phase2-read-only-iam-policy.json`. `scripts/teardown_audit.py` supports full-scope baseline comparison for untagged inventory; new IDs require manual ownership verification, and the auditor never deletes resources. Run #265 passed the implementation and tests for these additions on the code-validation commit. Final documentation-head CI remains pending.
 
 **Cost basis:** historical v1.1 numeric estimates have been withdrawn; use only a current dated AWS Pricing Calculator estimate and verified funding evidence. Additional AWS spend remains ₹0.
 
@@ -75,7 +75,7 @@ RestoreProof/
 ├── .github/workflows/           # SHA-pinned CI and explicitly gated AWS operations workflow
 ├── web/index.html               # Offline evidence console with schema, SHA-256 and Ed25519 checks
 ├── docs/                        # Architecture, threat model, ADRs, release ledger and runbooks
-└── tests/                       # 174 tests at Run #243 baseline; Phase 2/teardown regressions added after it
+└── tests/                       # 182 tests in Run #265 code-validation baseline
 ```
 
 ## Run offline checks
