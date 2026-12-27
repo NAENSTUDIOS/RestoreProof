@@ -29,7 +29,7 @@ function Invoke-AwsReadOnly {
 }
 
 if (-not $ExecuteReadOnlyLookups) {
-    Write-Error "STOPPED: no AWS calls were made. Re-run only after the owner has confirmed the Phase 2 read-only authorization and supplies -ExecuteReadOnlyLookups."
+    Write-Host "STOPPED: no AWS calls were made. Re-run only after the owner has confirmed Phase 2 read-only authorization and supplies -ExecuteReadOnlyLookups."
     exit 2
 }
 
@@ -139,7 +139,7 @@ try {
     Write-Host ("PHASE2_AMI_IDENTITY=PASS")
     Write-Host ("AMI_ID=" + [string]$image.ImageId)
     Write-Host ("REPORT=" + $fullPath)
-    Write-Host "No Packer build, deployment, snapshot, restore, or AWS resource mutation was performed."
+    Write-Host "No image build, deployment, snapshot, restore, or AWS resource mutation was performed."
     exit 0
 }
 catch {
