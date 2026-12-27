@@ -10,7 +10,7 @@ RestoreProof is designed to prove recoverability—not merely that a snapshot ex
 
 **Owner boundary:** Additional AWS spend remains **₹0**. Phase 2 is blocked on a narrowly scoped read permission arranged by the owner with an AWS administrator. Design Freeze is deferred; Phase 4 cost authorization is not approved; Phases 5–7 are not authorized. Local engineering and offline validation may continue.
 
-**CI evidence boundary:** The last successful exact-head hosted run before the current review remediations is [Run #226](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52109386930) on `5e12c12bb23bffc98c469048064f23cb5e37f13a`. The current review patch has not yet had a verified exact-head Actions result. Do not describe the patch as CI-passing until that run exists.
+**CI evidence boundary:** [Run #241](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129376024) passed all three hosted jobs for the reviewed code head `5ca635cbab57c2e8b4ffb007ac3dfa1b5510acdb`: 174 offline tests, 24/24 policy checks, Terraform formatting and backend-free validation of all three roots, Checkov (219 passed / 0 failed / 27 documented skips), Packer 1.16.3 static validation with a synthetic AMI, Windows PowerShell 5.1 parsing, and PostgreSQL 17 graceful/forced-crash recovery. This is hosted/offline validation only—not a live AWS EBS restore.
 
 ## What the project proves offline
 
@@ -28,7 +28,7 @@ RestoreProof is designed to prove recoverability—not merely that a snapshot ex
 
 | Phase | Current disposition | Gate |
 |---|---|---|
-| 1 — Workstation/offline verification | **Owner-accepted CLOSED (5/5)** | The latest accepted baseline was Run #226; re-run exact-head CI for the current remediation patch. |
+| 1 — Workstation/offline verification | **Owner-accepted CLOSED (5/5)** | Run #241 revalidated the reviewed branch code offline; the previously documented native Windows Smart App Control / symlink skips remain disclosed. |
 | 2 — Regional AMI identity | **BLOCKED (0/5)** | SSM public-parameter lookup returned AccessDenied; administrator must arrange minimum read permissions. |
 | 3 — Independent Scorecard A | **BLOCKED (0/10)** | Six genuine human reviews above 9.2/10 and owner Design Freeze required. AI role reviews are internal only. |
 | 4 — Design/cost/security approval | **NOT APPROVED (0/2)** | Cost worksheet is unsigned; additional spend budget is ₹0. |
@@ -71,7 +71,7 @@ RestoreProof/
 ├── .github/workflows/           # SHA-pinned CI and explicitly gated AWS operations workflow
 ├── web/index.html               # Offline evidence console with schema, SHA-256 and Ed25519 checks
 ├── docs/                        # Architecture, threat model, ADRs, release ledger and runbooks
-└── tests/                       # 173 offline unit, integration, security and cross-runtime tests
+└── tests/                       # 174 offline unit, integration, security and cross-runtime tests
 ```
 
 ## Run offline checks
@@ -92,7 +92,7 @@ py scripts/verify_evidence.py fixtures/synthetic_scenarios/04_synthetic_tampered
 
 ## Phase 1 — one-command Windows workstation verification
 
-The hosted Linux workflow has passed, but the designated Windows workstation has **not** yet run Gates A–E. At final handoff, use the consolidated runner from the repository root:
+The hosted Linux workflow (Run #241) passed. The designated Windows workstation has **not** yet run the complete native Gates A–E via this one-command route; Phase 1 was owner-accepted CLOSED using the documented alternate Linux-container path and recorded Windows symlink skips. At a later workstation handoff, use the consolidated runner from the repository root:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_phase1_windows.ps1
