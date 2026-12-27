@@ -6,8 +6,8 @@
 **Baseline artifact/version:** `v6.2-Hardening-RC4`; **Baseline `main` commit:** `df70af4744467b41bbfa8054568a005202bfb8b2` (unchanged)  
 **Engineering branch:** `chatgpt/rc5-engineering`  
 **Source-code candidate (17 tracked defect closures):** `833aa4317ee247a6ef2fa310952c06f18f9be362`  
-**Last verified branch head at this report refresh:** `6b8983c4c122e4cae62cc9a8b4ef25b79dbb1c24`  
-**Latest exact branch-head hosted CI at this report refresh:** [Run #184](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064143945) — SUCCESS on `6b8983c4c122e4cae62cc9a8b4ef25b79dbb1c24`; both jobs passed  
+**Last exact-head CI baseline before the consolidated owner package:** `af48763e669f9464f5dd9ef2eb7c1789783f7722`  
+**Latest completed exact-head hosted CI before the consolidated owner package:** [Run #186](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064842083) — SUCCESS on `af48763e669f9464f5dd9ef2eb7c1789783f7722`; both jobs passed  
 **Runner implementation revision:** `f3e29a00f85e80a1c123b8708c29727d744d0281`; [Run 52063392345](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063392345) — SUCCESS  
 **Offline test suite:** 173 tests, 0 failures, 0 errors, 0 skips  
 **PR:** [#2 — Draft RC5](https://github.com/NAENSTUDIOS/RestoreProof/pull/2), open/draft/unmerged.
@@ -85,7 +85,7 @@ The CI runner used separate Docker volumes for PGDATA and PGWAL. The mount contr
 | C — Packer | PASS (static): Packer 1.16.3 plugin init, format and validate. | Real current source AMI ID and AWS CLI ZIP digest must be supplied/pinned for operator-side validation. The CI AMI ID is synthetic and was not looked up in AWS. |
 | D — Static security and linters | PASS: ShellCheck, TFLint, Checkov. | Designated Windows workstation repeat not executed. |
 | E — Docker PG17 | PASS on hosted Ubuntu runner: graceful and SIGKILL recovery, row stream, `pg_amcheck`, `pg_checksums`, teardown. | The user's Windows Docker Desktop run has not been executed by this session. |
-| F — GitHub CI | PASS at the last verified source/documentation baseline: Run #184 on `6b8983c4c122e4cae62cc9a8b4ef25b79dbb1c24`; both hosted jobs completed successfully. Runner code was also verified in Run #181. Documentation-only commits made after that run require a fresh exact-head CI run. | Complete on hosted runner after exact-head CI is green. |
+| F — GitHub CI | PASS at the last verified baseline: Run #186 on `af48763e669f9464f5dd9ef2eb7c1789783f7722`; both hosted jobs completed successfully. Runner code was also verified in Run #181. The expanded afternoon owner pack and reviewer/cost worksheets were added after Run #186 and require their own exact-head CI run. | Complete on hosted runner after exact-head CI is green. |
 | G — six-role review | Not approved. | Six independent signed reviews and owner approval remain outstanding; no scores are fabricated. |
 
 ## Scorecards — independent grading remains pending
