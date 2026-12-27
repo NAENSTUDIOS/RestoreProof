@@ -1,6 +1,8 @@
 # RestoreProof — RC5 engineering candidate
 
-**Purpose:** PostgreSQL 17 crash-consistent, multi-volume EBS backup and private cleanroom restore assurance for AWS `ap-south-1` (Mumbai).
+**Purpose:** PostgreSQL 17 crash-consistent, multi-volume EBS backup and private cleanroom restore assurance for AWS `ap-south-1` (Mumbai).  
+**Lineage:** RC5 engineering candidate; the preserved RC4 baseline identifier is `v6.2-Hardening-RC4`.  
+**Target milestone:** January 30, 2027 (planning target, subject to external gates and owner authorization).
 
 RestoreProof is designed to prove recoverability—not merely that a snapshot exists. It validates separate PGDATA/PGWAL volume roles, WAL crash recovery, row-stream continuity and hashes, PostgreSQL integrity checks, immutable evidence, and cleanup controls.
 
