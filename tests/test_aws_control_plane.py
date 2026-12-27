@@ -79,10 +79,11 @@ class _FakeEC2:
         self.volumes_attached = False
 
     def create_snapshots(self, **_kwargs):
+        start_time = datetime.now(timezone.utc)
         return {
             "Snapshots": [
-                {"SnapshotId": "snap-pgdata1", "VolumeId": "vol-src-data", "State": "pending", "Tags": [{"Key": "VolumeRole", "Value": "pgdata"}]},
-                {"SnapshotId": "snap-pgwal1", "VolumeId": "vol-src-wal", "State": "pending", "Tags": [{"Key": "VolumeRole", "Value": "pgwal"}]},
+                {"SnapshotId": "snap-pgdata1", "VolumeId": "vol-src-data", "State": "pending", "StartTime": start_time, "Tags": [{"Key": "VolumeRole", "Value": "pgdata"}]},
+                {"SnapshotId": "snap-pgwal1", "VolumeId": "vol-src-wal", "State": "pending", "StartTime": start_time, "Tags": [{"Key": "VolumeRole", "Value": "pgwal"}]},
             ]
         }
 
@@ -519,11 +520,59 @@ class TestRestoreProofControlPlane(unittest.TestCase):
         self.assertEqual(written_manifest["schema_version"], "restoreproof.evidence.v1")
         self.assertEqual(verify_manifest_dict(written_manifest)["status"], "VERIFIED_PASS")
 
-    def test_snapshot_set_validation_rejects_error_or_missing_role(self) -> None:
-        with self.assertRaises(ValueError):
-            parse_snapshot_set({"Snapshots": [{"SnapshotId": "snap-err", "State": "error", "Tags": [{"Key": "VolumeRole", "Value": "pgdata"}]}, {"SnapshotId": "snap-ok", "State": "pending", "Tags": [{"Key": "VolumeRole", "Value": "pgwal"}]}]})
-        with self.assertRaises(ValueError):
-            parse_snapshot_set({"Snapshots": [{"SnapshotId": "snap-only1", "State": "pending", "Tags": [{"Key": "VolumeRole", "Value": "pgdata"}]}]})
+    def test_snapshot_set_validation_requires_one_coordinated_distinct_data_wal_pair(self) -> None:
+        start_time = datetime.now(timezone.utc)
+
+        def valid_pair() -> list[dict]:
+            return [
+                {"SnapshotId": "snap-data", "VolumeId": "vol-data", "State": "pending", "StartTime": start_time, "Tags": [{"Key": "VolumeRole", "Value": "pgdata"}]},
+                {"SnapshotId": "snap-wal", "VolumeId": "vol-wal", "State": "pending", "StartTime": start_time, "Tags": [{"Key": "VolumeRole", "Value": "pgwal"}]},
+            ]
+
+        valid_result = parse_snapshot_set({"Snapshots": valid_pair()})
+        self.assertEqual(valid_result["pgdata_snapshot_id"], "snap-data")
+        self.assertEqual(valid_result["pgwal_snapshot_id"], "snap-wal")
+        self.assertEqual(set(valid_result["source_volume_map"]), {"vol-data", "vol-wal"})
+        self.assertEqual(valid_result["snapshot_start_time"], start_time.strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+        with self.assertRaisesRegex(ValueError, "entered error state"):
+            bad = valid_pair()
+            bad[0]["State"] = "error"
+            parse_snapshot_set({"Snapshots": bad})
+
+        with self.assertRaisesRegex(ValueError, "cardinality"):
+            parse_snapshot_set({"Snapshots": valid_pair()[:1]})
+
+        with self.assertRaisesRegex(ValueError, "StartTime"):
+            bad = valid_pair()
+            bad[1]["StartTime"] = start_time + timedelta(seconds=1)
+            parse_snapshot_set({"Snapshots": bad})
+
+        with self.assertRaisesRegex(ValueError, "StartTime"):
+            bad = valid_pair()
+            del bad[0]["StartTime"]
+            parse_snapshot_set({"Snapshots": bad})
+
+        with self.assertRaisesRegex(ValueError, "source VolumeId"):
+            bad = valid_pair()
+            del bad[1]["VolumeId"]
+            parse_snapshot_set({"Snapshots": bad})
+
+        with self.assertRaisesRegex(ValueError, "Duplicate source VolumeId"):
+            bad = valid_pair()
+            bad[1]["VolumeId"] = bad[0]["VolumeId"]
+            parse_snapshot_set({"Snapshots": bad})
+
+        with self.assertRaisesRegex(ValueError, "Duplicate SnapshotId"):
+            bad = valid_pair()
+            bad[1]["SnapshotId"] = bad[0]["SnapshotId"]
+            parse_snapshot_set({"Snapshots": bad})
+
+        with self.assertRaisesRegex(ValueError, "unsupported state"):
+            bad = valid_pair()
+            bad[0]["State"] = "future-unknown-state"
+            parse_snapshot_set({"Snapshots": bad})
+
         self.assertEqual(evaluate_snapshot_poll([{"SnapshotId": "s1", "State": "pending"}])["state"], "PENDING")
         self.assertEqual(build_create_volume_request("s1", "ap-south-1a", "r1", "pgdata")["VolumeType"], "gp3")
 
