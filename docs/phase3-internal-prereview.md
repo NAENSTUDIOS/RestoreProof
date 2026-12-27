@@ -109,7 +109,7 @@ These are additional code/documentation improvements following the six-role revi
 
 ## 5. Latest hardening CI and owner gate status (27 December 2026)
 
-**Last fully successful synchronized baseline:** [Run #272](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52133091803) on branch head `3a52c151d1292b0d5f7c36ccf68cbfac7522f594`. All three jobs completed successfully:
+**Last fully successful synchronized baseline:** [Run #279](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52133637186) on branch head `f6adbb8d5568814dbf23c53581e94ca24791a007`. All three jobs completed successfully:
 - The 182-test offline suite passed, including the Phase 2 IAM policy/helper and baseline-aware teardown contracts.
 - Policy-as-code 24/24, structural audit, strict lockfile and synthetic evidence checks passed.
 - Packer 1.16.3 init/format/static validate passed with a synthetic AMI input.
@@ -117,7 +117,7 @@ These are additional code/documentation improvements following the six-role revi
 - Checkov passed 219 / 0 failed / 27 documented skips; TFLint passed.
 - Windows PowerShell 5.1 parsed both Phase 1 and Phase 2 scripts.
 - PostgreSQL 17 graceful and forced-crash local recovery passed; each scenario restored 200 rows with integrity PASS, pg_amcheck PASS and zero bad page checksums.
-- The master-status refresh and PR description after Run #272 require the next exact-head workflow before that final branch tip is accepted.
+- The master-status refresh and PR description after Run #279 require the next exact-head workflow before that final branch tip is accepted.
 
 ### Remaining human and external gates
 
