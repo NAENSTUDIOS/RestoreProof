@@ -32,6 +32,7 @@ from scripts.teardown_audit import (
     build_ami_deregister_request,
     collect_live_direct_inventory,
     evaluate_teardown_inventory,
+    subtract_inventory_baseline,
     main as teardown_main,
 )
 from scripts.verify_evidence import verify_manifest_dict
@@ -625,6 +626,52 @@ class TestRestoreProofControlPlane(unittest.TestCase):
             dirty_file = Path(tmp) / "dirty.json"
             dirty_file.write_text(json.dumps({"network_interfaces": ["eni-leak"]}), encoding="utf-8")
             self.assertEqual(teardown_main(["--inventory-json", str(dirty_file)]), 2)
+
+    def test_untagged_teardown_inventory_uses_complete_baseline_delta(self) -> None:
+        baseline = {resource_type: [] for resource_type in ALL_RESOURCE_CLASSES}
+        baseline["ec2_instances"] = ["i-preexisting"]
+        current = {resource_type: list(ids) for resource_type, ids in baseline.items()}
+        current["ec2_instances"] = ["i-preexisting", "i-new"]
+
+        delta = subtract_inventory_baseline(current, baseline)
+        self.assertEqual(delta, {"ec2_instances": ["i-new"]})
+
+        incomplete = dict(baseline)
+        incomplete.pop("iam_roles")
+        with self.assertRaisesRegex(ValueError, "exactly all"):
+            subtract_inventory_baseline(current, incomplete)
+
+        duplicated = {resource_type: list(ids) for resource_type, ids in baseline.items()}
+        duplicated["ec2_instances"] = ["i-preexisting", "i-preexisting"]
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            subtract_inventory_baseline(current, duplicated)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_file = Path(tmp) / "baseline.json"
+            current_file = Path(tmp) / "current.json"
+            baseline_file.write_text(json.dumps({key: [] for key in ALL_RESOURCE_CLASSES}), encoding="utf-8")
+            current_clean = {key: [] for key in ALL_RESOURCE_CLASSES}
+            current_file.write_text(json.dumps(current_clean), encoding="utf-8")
+            self.assertEqual(
+                teardown_main([
+                    "--inventory-json", str(current_file),
+                    "--include-untagged",
+                    "--baseline-json", str(baseline_file),
+                ]),
+                0,
+            )
+
+            current_dirty = {key: [] for key in ALL_RESOURCE_CLASSES}
+            current_dirty["network_interfaces"] = ["eni-new"]
+            current_file.write_text(json.dumps(current_dirty), encoding="utf-8")
+            self.assertEqual(
+                teardown_main([
+                    "--inventory-json", str(current_file),
+                    "--include-untagged",
+                    "--baseline-json", str(baseline_file),
+                ]),
+                2,
+            )
 
     def test_teardown_inventory_covers_vpc_iam_budgets_s3_and_eventbridge_targets(self) -> None:
         class _PagedClient:
