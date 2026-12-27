@@ -14,7 +14,7 @@
 
 - **Last accepted baseline commit:** `5e12c12bb23bffc98c469048064f23cb5e37f13a` (manifest count fix, Phase 3 internal pre-review)
 - **Last successful exact-head CI:** [Run #226](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52109386930) (`52109386930`) on `5e12c12bb23bffc98c469048064f23cb5e37f13a` — **SUCCESS** (all three jobs passed)
-- **Review-remediation code commit:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46` — snapshot-set validation/tests, SSM endpoint policy tightening, Packer lifecycle correction, and policy-audit guard. **No exact-head Actions result has been verified for this or later documentation commits; re-run CI before treating the candidate as validated.**
+- **Review-remediation code commits:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46` and `da2d72d3cfdc30d7d62d87b13bca528774daefe6` — snapshot-set validation/tests, narrowed SSM endpoint actions, Packer lifecycle correction, and regression guards in policy-as-code. **Run #234 (`52128591326`) was in progress on the latest code commit while this status was updated; verify its final conclusion and the exact-head run after documentation synchronization before treating the branch as validated.**
 - **Prior verified exact-head CI:** [Run #224](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52101131913) (`52101131913`) on `0a11eeb2afcac0b0cc8d1b614158f1a0c02e1464` — **SUCCESS**
 - **Weighted project baseline:** **70 / 100 points** (Phase 1 CLOSED 5/5; 30 remaining across Phases 2–7)
 
