@@ -71,9 +71,9 @@ This addendum **supersedes the earlier “No Critical or High defects found” o
 | RP-AI-REV-03 | Low | DevOps / Platform | Packer `force_delete_snapshot` comment overstated failed-build cleanup semantics. | Fixed: set false and corrected the comment. |
 | RP-AI-REV-04 | Low | Technical Hiring Manager | README phase/CI status lagged behind owner-accepted Phase 1 and the newer master status. | README and status documents reconciled; final PR description refresh remains. |
 
-**Remediation code commit:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46`.  
+**Remediation code commits:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46` and `da2d72d3cfdc30d7d62d87b13bca528774daefe6` (the latter extends policy-as-code to enforce the endpoint action allow-list and Packer retained-AMI setting).  
 **Review report commit:** `d6ed029b41159c3864b9e9d33748859cfa174917`.  
-**Exact-head CI after remediation:** Not yet verified. Run #226 remains the last successful exact-head run, on pre-remediation commit `5e12c12bb23bffc98c469048064f23cb5e37f13a`.
+**Exact-head CI after remediation:** Run #234 (`52128591326`) was triggered on the latest code commit and was still in progress when this addendum was updated. Run #226 remains the last successful completed exact-head run on the pre-remediation commit `5e12c12bb23bffc98c469048064f23cb5e37f13a`.
 
 ### Six role dispositions
 
