@@ -1,62 +1,73 @@
 # RestoreProof — Funding Options & Zero-Out-of-Pocket Plan
 
-**Date checked:** 27 December 2026  
+**Research date:** 27 December 2026  
 **Region:** `ap-south-1` (Mumbai)  
-**Approved additional out-of-pocket budget:** **₹0**  
-**Status:** RESEARCH ONLY — no program applied for, no credits assumed, no AWS spend authorized.
+**Approved additional out-of-pocket AWS budget:** **₹0**  
+**Status:** RESEARCH ONLY — no credit/eligibility assumed, no application submitted, no AWS spend authorized.
 
----
+## 1. Governing rule
 
-## 1. Key Principle
+A cost estimate is **not** spending authorization. The Terraform `$5` AWS Budget is a notification only; it is not a hard cap and cannot stop resources or guarantee a maximum bill.
 
-A cost estimate is **not** spending authorization. The Terraform `$5` AWS Budget is **notification-only**, not a hard cap. Live AWS deployment (Phases 5–7) remains **BLOCKED** until a verified, eligible funding source covers the **entire upper-bound cost including taxes and post-teardown retention** with **₹0** uncovered out-of-pocket spend.
+No live AWS deployment may proceed unless the owner verifies that an eligible funding source covers the **entire current upper-bound cost**, including service usage, data processing, tax, FX and retained storage, with **₹0 uncovered out-of-pocket spend**. Funding must explicitly cover the services, region, account and dates in the approved design.
 
----
+The old v1.1 cost-model numbers (including 1-hour/4-hour drill totals, parked-drill totals, retained-AMI snapshot amounts, endpoint orphan totals, the former ₹92.83 FX input and assumed GST conversion) are withdrawn. They were illustrative calculations based on unverified rates and dimensions; do not use them for funding or approval.
 
-## 2. Evaluated Official AWS Funding Routes
+## 2. Funding routes to verify
 
-| Program | Official Eligibility Summary | Direct Account Credits for RestoreProof? | Caveats & Risks |
-|---|---|---|---|
-| **Existing account verified AWS credits** | Must be verified directly in the owner's Billing Console (Credits page). | **Unverified — owner must check** | Credits may exclude specific services, regions, or taxes (e.g. 18% AISPL GST). Expiry dates apply. |
-| **AWS Free Tier (2025–2026 new-account plan)** | New eligible AWS accounts only; up to `$100` on sign-up + up to `$100` via designated learning activities (up to `$200` total, valid up to 6 months or until exhausted). | **Only if owner creates a new eligible account** | Does **not** apply automatically to existing accounts. `Free account plan` caps spend until upgraded; confirm exact service coverage for VPC Interface Endpoints, EBS, and Object Lock before relying on it. |
-| **AWS Educate** | Individuals aged 13+, no credit card required, no formal enrollment required. | **No** | AWS Educate no longer issues direct personal AWS account credit grants; it provides sandbox/hands-on labs only, which cannot run custom Terraform/multi-volume EBS RestoreProof deployments. |
-| **AWS Academy / institutional credits** | Requires active enrollment/affiliation with a participating university or institution. | **Only if verified eligible** | Do not assume availability without institutional confirmation. |
-| **AWS Activate (Founders / Portfolio)** | Eligible early-stage startups (`$1,000` self-funded / higher for provider-backed). | **Only for genuinely eligible startups** | Do **not** use a fabricated startup identity. Subject to AWS review and approval. |
+| Route | What must be checked | Current project disposition |
+|---|---|---|
+| Existing AWS account credits | Billing Console → Credits; expiry, covered services, eligible region/account, taxes and usage restrictions. | **UNVERIFIED** — owner must inspect privately. No billing access was used here. |
+| AWS Free Tier | Current account plan and service eligibility, account age, region, usage limits, endpoint/EBS/snapshot coverage, expiry and tax exclusions. | **NOT ASSUMED** — do not presume existing accounts qualify for new-account benefits. |
+| AWS Educate | Current learner eligibility and sandbox service restrictions; establish whether custom VPC/EBS/Terraform workloads are supported. | **NOT A FUNDING SOURCE FOR THIS ACCOUNT** unless AWS confirms direct eligible credit and service coverage. Sandbox labs are not proof of direct account credits. |
+| AWS Academy / institutional support | Confirm participating institution, current learner/educator eligibility and whether credits can be used in the owner's own AWS account. | **UNVERIFIED** — do not assume institutional access or credit availability. |
+| AWS Activate | Genuine startup eligibility, provider relationship if required, credit amount, expiration and covered service list. | **NOT ASSUMED** — do not create or claim a startup identity to qualify. |
 
-Official sources consulted (27 Dec 2026):
-- AWS Free Tier: `https://aws.amazon.com/free/`
-- AWS Activate: `https://aws.amazon.com/activate/`
+Official program pages to re-check directly before an application:
+- AWS Free Tier: https://aws.amazon.com/free/
+- AWS Activate: https://aws.amazon.com/activate/
+- AWS Educate: https://aws.amazon.com/education/awseducate/
 
-No billing console was accessed, no application was submitted, and no terms were accepted.
+These links are starting points, not proof of eligibility, grant availability or account credit coverage. Confirm the current terms with AWS and the institution/provider as applicable.
 
----
+## 3. Current project cost basis
 
-## 3. RestoreProof Cost Exposure Scenarios (`ap-south-1`, from `docs/cost-model.md`)
+There is **no approved numeric live-drill estimate**. The historical v1.1 totals have been withdrawn. The current [Cost Model](../cost-model.md) lists the billable resource categories and requires current pricing from the [AWS Pricing Calculator](https://calculator.aws/).
 
-Illustrative rate from `docs/cost-model.md`: `1 USD = ₹92.83` pre-tax / `₹109.54` incl. 18% India AISPL GST. Always refresh with the [AWS Pricing Calculator](https://calculator.aws/) before approving any live change.
+The following cost drivers must be fully priced in the Phase 4 worksheet:
+- Source and validator EC2 instance families, sizes, architecture and maximum duration.
+- Public IPv4 allocation if any; the cleanroom validator must have no public IP.
+- EBS data/WAL/restore volume capacity, performance settings and attachment/deletion timing.
+- Snapshot count, incremental stored data, failed attempts and retention period.
+- SSM interface endpoints by endpoint type, AZ count, hourly duration and data processing.
+- S3 state/evidence storage, versions, requests, Object Lock retention and lifecycle.
+- CloudWatch log ingestion, retention, metrics and alarms.
+- Lambda invocations/duration, Step Functions transitions, EventBridge invocations and retries.
+- Data transfer, cross-AZ/cross-region paths, taxes, FX and potential support/tax charges.
+- Failure/retry/orphan margin and retained resources after compute teardown.
 
-| Scenario | Pre-Tax USD | Pre-GST INR | Incl. 18% GST INR | Key Cost Driver |
-|---|---:|---:|---:|---|
-| Nothing deployed | `$0.00` | `₹0.00` | `₹0.00` | No active resources |
-| 1-hour live drill (all resources deleted immediately) | `~$0.0560` | `~₹5.20` | `~₹6.14` | 2× `t4g.small` + 2 SSM EPs (1 AZ) + EBS |
-| 4-hour live drill (computed linearly on hourly drivers) | `~$0.2240` | `~₹20.79` | `~₹24.54` | 2× `t4g.small` + 2 SSM EPs (1 AZ) + EBS |
-| 24-hour parked drill | `~$1.344` | `~₹124.76` | `~₹147.22` | SSM EPs (`$0.528`) + EC2 (`$0.538`) + EBS |
-| Optional 8 GB Validator AMI snapshot retention / mo | `$0.40` | `₹37.13` | `₹43.82` | EBS snapshot storage continues after EC2 stops |
-| **Orphan leak: 2 SSM EPs forgotten 24×7 (1 AZ, 730 hr/mo)** | **`$16.06`** | **`₹1,490.85`** | **`₹1,759.21`** | **VPC Interface Endpoints bill continuously until deleted** |
-| **Orphan leak: 2 SSM EPs forgotten 24×7 (2 AZs, 1,460 hr/mo)** | **`$32.12`** | **`₹2,981.70`** | **`₹3,518.42`** | **285× more than a 1-hour drill** |
+The estimate must include a base case and conservative upper bound, not just a nominal one-hour run. Endpoint and Object Lock/storage costs can continue after EC2 stops.
 
-**Resources that continue billing after EC2 stops:**
-- VPC Interface Endpoints (`ssm`, `ssmmessages`) — billed per endpoint/AZ-hour until deleted.
-- Provisioned EBS `gp3` volumes — billed until deleted.
-- EBS snapshots & AMI backing snapshots — billed until deleted/deregistered.
-- S3 evidence objects, versions, and Object Lock GOVERNANCE-retained versions — remain billable for their retention period and cannot be ordinarily deleted early.
-- CloudWatch Logs (7-day retention configured).
+## 4. Required owner verification and worksheet
 
----
+Before Phase 4 can be considered:
 
-## 4. Recommended Zero-Spend Strategy
+1. The owner privately checks the account's credits and funding eligibility; do not share account IDs, billing screenshots with identifiers, access keys or credentials.
+2. The exact candidate commit and complete resource inventory are frozen.
+3. A dated AWS Pricing Calculator estimate is created for `ap-south-1` using the real resource quantities, maximum runtime, endpoints, snapshots, retention and failure allowance.
+4. The estimate URL/ID, generated UTC time, inputs, tax/FX basis and credit coverage are attached to [`phase4-cost-authorization-worksheet.md`](../phase4-cost-authorization-worksheet.md).
+5. Every line item and tax is covered by a verified eligible funding source; the uncovered and additional out-of-pocket amounts both equal ₹0.
+6. The owner signs the worksheet and separately authorizes each named action. Approval for one stage does not authorize the next.
 
-1. Keep all live AWS resources **undeployed** until a verified eligible funding source covers the upper-bound estimate + tax + retention period.
-2. Owner privately checks the existing AWS Billing Console **Credits** page (do not share account IDs or billing credentials).
-3. If no verified credit covers the drill and taxes, keep Phases 5–7 **BLOCKED** and ship the complete verified offline/local engineering package (Phase 1 CLOSED, Phase 2 AMI metadata once IAM permits, Phase 3 Scorecard A reviews).
-4. Before any future live drill, execute and sign [phase4-cost-authorization-worksheet.md](../phase4-cost-authorization-worksheet.md).
+## 5. Stop conditions
+
+Keep Phases 5–7 blocked if:
+- Credit coverage, expiry or service eligibility cannot be verified.
+- Tax, FX, regional rates, endpoint hours, snapshot storage or Object Lock retention remain unpriced.
+- The conservative upper bound is not fully covered.
+- The resource inventory, commit, region, time window or owner-approved change differs from the estimate.
+- Resource ownership or cleanup responsibility is unclear.
+
+Do not substitute the old illustrative drill totals or endpoint monthly figures for a current estimate.
+
+**Current disposition:** funding remains unverified, additional AWS out-of-pocket budget remains **₹0**, and no Terraform apply/destroy, Packer build, deployment, snapshot/restore or live evidence publication is authorized.
