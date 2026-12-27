@@ -495,6 +495,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--baseline-json requires --include-untagged for a full-scope comparison")
     if args.save_inventory_json and not args.live:
         parser.error("--save-inventory-json is available only with --live")
+    if args.save_inventory_json and not args.include_untagged:
+        parser.error("--save-inventory-json requires --include-untagged for a complete account/region baseline")
     if args.save_inventory_json and args.save_inventory_json.exists():
         parser.error("--save-inventory-json refuses to overwrite an existing baseline file")
 
