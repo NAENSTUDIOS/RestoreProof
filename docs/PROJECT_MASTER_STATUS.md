@@ -5,7 +5,7 @@
 **Engineering branch:** `chatgpt/rc5-engineering` (PR #2 → `integration/rc5`, open, draft, unmerged)  
 **Target AWS region:** `ap-south-1` (Mumbai)  
 **Last updated:** 27 December 2026  
-**AWS authorization status:** **NOT AUTHORIZED** (zero AWS CLI/SDK/API calls, zero credential reads)  
+**AWS authorization status:** Phase 2 read-only `ap-south-1` STS/SSM/EC2 lookup **AUTHORIZED** by owner on 27 December 2026 (no mutations, no Packer build, no Terraform apply, no snapshots, no spend). Blocked on IAM `AccessDeniedException` for `ssm:GetParameter` ([BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md)).  
 **Additional AWS spending budget:** **₹0** (the Terraform $5 AWS Budget is notification-only, not a spending cap)
 
 ---
@@ -15,7 +15,7 @@
 - **Code/doc baseline commit:** `60b2f3f72e076bfec117c1dd63790108755e1f0f` (adds `PROJECT_MASTER_STATUS.md` and `docs/blockers/BLOCKER-001`–`004`)
 - **Last verified exact-head CI:** [Run `52085757972`](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52085757972) on `60b2f3f72e076bfec117c1dd63790108755e1f0f` — **SUCCESS** (PostgreSQL 17 graceful/forced-crash recovery, Windows PowerShell 5.1 parsing, offline verification)
 - **Prior verified exact-head CI:** [Run #217](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52075085340) (`52075085340`) on `e1ce50915ec3f7b85382923ad081e0979bddd647` — **SUCCESS**
-- **Weighted project baseline:** **65 / 100 points** (35 remaining across Phases 1–7; no unverified phase points claimed)
+- **Weighted project baseline:** **70 / 100 points** (Phase 1 CLOSED 5/5; 30 remaining across Phases 2–7)
 
 ---
 
@@ -23,8 +23,8 @@
 
 | Phase | Name | Weight | Status | Earned | Blocking Item |
 |---|---|---:|---|---:|---|
-| **1** | Workstation & offline verification | 5 | **CONDITIONAL** | 0/5 | [BLOCKER-001](blockers/BLOCKER-001-windows-symlink-skips.md) — 2 Windows `WinError 1314` symlink skips awaiting explicit owner acceptance |
-| **2** | Regional AWS AMI identity verification (`ap-south-1`) | 5 | **BLOCKED** | 0/5 | [BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md) — read-only STS/SSM/EC2 authorization |
+| **1** | Workstation & offline verification | 5 | **CLOSED** | 5/5 | Closed 27 Dec 2026 — owner accepted Linux-container Gates B/D and 2 Windows `WinError 1314` skips ([BLOCKER-001](blockers/BLOCKER-001-windows-symlink-skips.md), CLOSED) |
+| **2** | Regional AWS AMI identity verification (`ap-south-1`) | 5 | **BLOCKED** | 0/5 | [BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md) — `sts get-caller-identity` succeeded; `ssm:GetParameter` returned `AccessDeniedException` |
 | **3** | Six independent Scorecard A reviews (>9.2/10 each) & Design Freeze | 10 | **BLOCKED** | 0/10 | [BLOCKER-003](blockers/BLOCKER-003-scorecard-a-independent-reviews.md) — real independent human reviewers + owner Design Freeze |
 | **4** | Design freeze, cost & security authorization | 2 | **BLOCKED** | 0/2 | [BLOCKER-004](blockers/BLOCKER-004-zero-budget-live-aws-gate.md) — ₹0 spend constraint & worksheet approval |
 | **5** | Infrastructure provisioning (`bootstrap-oidc`, `evidence`, `cleanroom`) | 3 | **BLOCKED** | 0/3 | [BLOCKER-004](blockers/BLOCKER-004-zero-budget-live-aws-gate.md) |
@@ -59,7 +59,7 @@ No `TODO`, `FIXME`, `HACK`, `XXX`, or `NotImplementedError` stubs exist in `lamb
 
 | Gate | Disposition | Notes |
 |---|---|---|
-| **A** | **PASS (2 documented skips)** | 174 tests OK on Windows; 2 `WinError 1314` symlink skips ([BLOCKER-001](blockers/BLOCKER-001-windows-symlink-skips.md)) |
+| **A** | **PASS (2 owner-accepted skips)** | 174 tests OK on Windows; 2 `WinError 1314` symlink skips accepted by owner 27 Dec 2026 ([BLOCKER-001](blockers/BLOCKER-001-windows-symlink-skips.md), CLOSED) |
 | **B** | **PASS via accepted isolated Linux container** | Native Windows remains **BLOCKED** by Smart App Control (`{0283ac0f-fff1-49ae-ada1-8a933130cad6}`) |
 | **C** | **PASS** | Packer `1.16.3`, `amazon v1.3.3`, AWS CLI `2.44.5` ARM64 ZIP SHA-256 verified |
 | **D** | **PASS via accepted isolated Linux container** | Checkov `3.2.389` (`219 passed, 0 failed, 27 skipped`); native Windows remains **PARTIAL/BLOCKED** by Smart App Control |
@@ -70,13 +70,14 @@ No `TODO`, `FIXME`, `HACK`, `XXX`, or `NotImplementedError` stubs exist in `lamb
 
 ## 5. Open Blockers & Owner Decisions
 
-1. **[BLOCKER-001](blockers/BLOCKER-001-windows-symlink-skips.md)** — Explicitly accept (or run with Developer Mode/admin privilege) the two Windows `WinError 1314` symlink sub-check skips to close Phase 1.
-2. **[BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md)** — Explicitly authorize read-only `ap-south-1` STS/SSM/EC2 AMI discovery for official AL2023 ARM64 AMI (`137112412989`).
-3. **[BLOCKER-003](blockers/BLOCKER-003-scorecard-a-independent-reviews.md)** — Obtain 6 real independent human Scorecard A reviews (>9.2/10 each) and sign Design Freeze.
-4. **[BLOCKER-004](blockers/BLOCKER-004-zero-budget-live-aws-gate.md)** — Approve funding/change authorization before any chargeable AWS operation (current approved additional spend: **₹0**).
+1. **[BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md)** — Grant minimal `ssm:GetParameter` + `ec2:DescribeImages` permissions to the active AWS principal so the authorized Phase 2 read-only `ap-south-1` AMI lookup can complete.
+2. **[BLOCKER-003](blockers/BLOCKER-003-scorecard-a-independent-reviews.md)** — Obtain 6 real independent human Scorecard A reviews (>9.2/10 each) and sign Design Freeze.
+3. **[BLOCKER-004](blockers/BLOCKER-004-zero-budget-live-aws-gate.md)** — Approve funding/change authorization before any chargeable AWS operation (current approved additional spend: **₹0**).
+
+Closed: **[BLOCKER-001](blockers/BLOCKER-001-windows-symlink-skips.md)** (Phase 1 CLOSED 5/5 on 27 Dec 2026).
 
 ---
 
 ## 6. Next Actionable Task
 
-No further authorized local code defect remains open. The next step requires owner input on **BLOCKER-001** (Phase 1 closeout) and, separately, **BLOCKER-002** (Phase 2 read-only AWS AMI lookup). Keep PR #2 open, draft, and unmerged.
+Phase 1 is **CLOSED (5/5)**. Grant the minimal read-only IAM policy documented in [BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md) and resume Phase 2 AMI verification. Keep PR #2 open, draft, and unmerged.

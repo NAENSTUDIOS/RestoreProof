@@ -288,3 +288,20 @@ Local inspection of the ignored evidence directories under `artifacts/phase-1-wi
 - **Two Windows `WinError 1314` symlink skips preserved:** `test_v62_05_pgdata_mount_incorrect_fails_before_pg_start` and `test_v62_06_broken_pgwal_symlink_fails_before_pg_start` remain open in `docs/blockers/BLOCKER-001-windows-symlink-skips.md` pending explicit owner decision.
 - **Phase 1 disposition:** Remains **CONDITIONAL / IN PROGRESS (0/5 points)** until the owner explicitly accepts or resolves those two skips.
 - **Phase 2–7 status:** Phase 2 remains **BLOCKED** pending explicit read-only `ap-south-1` AWS authorization (`BLOCKER-002`); Phases 3–7 remain **BLOCKED** pending independent human Scorecard A reviews (`BLOCKER-003`) and zero-budget / change authorization (`BLOCKER-004`).
+
+---
+
+## Addendum — Phase 1 CLOSED (27 December 2026)
+
+The owner explicitly accepted the two documented Windows `WinError 1314` symlink sub-check skips (`test_v62_05_pgdata_mount_incorrect_fails_before_pg_start` and `test_v62_06_broken_pgwal_symlink_fails_before_pg_start`), backed by full Linux CI coverage.
+
+**Preserved limitations (not relabeled):**
+- Native Windows Gate B remains **BLOCKED** by Smart App Control (`{0283ac0f-fff1-49ae-ada1-8a933130cad6}`, `VerifiedAndReputablePolicyState = 1`).
+- Native Windows Gate D remains **PARTIAL/BLOCKED** by Smart App Control.
+- Gates B and D are **PASS via owner-accepted isolated Windows-hosted Linux container** (`artifacts/phase-1-windows/linux-container-validation-20261227T071221044Z/`).
+- Both Windows `WinError 1314` symlink skips remain documented as environment-specific skips; full symlink checks pass on hosted Linux CI (`Run 52085757972`).
+
+**Final Phase 1 closure decision:**
+- All exit criteria are satisfied.
+- **Phase 1 status: CLOSED — 5 / 5 points earned.**
+- Weighted project score advances from **65 / 100** to **70 / 100**.

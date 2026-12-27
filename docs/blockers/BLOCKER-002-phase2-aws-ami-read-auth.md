@@ -2,47 +2,78 @@
 
 **Blocker ID:** BLOCKER-002  
 **Phase:** 2 — Regional AWS AMI identity verification  
-**Component:** `packer/validator-ami.pkr.hcl` (`source_ami_id` real `ap-south-1` pin)  
+**Component:** Active AWS IAM caller permissions for read-only `ap-south-1` SSM parameter lookup  
 **Severity:** Medium (blocks Phase 2 exit)  
-**Status:** OPEN — awaiting explicit owner authorization  
-**Affected functionality:** Read-only AWS STS/SSM/EC2 metadata lookup in `ap-south-1`  
+**Status:** OPEN — IAM permission denied (`AccessDeniedException`)  
+**Affected functionality:** SSM resolution of `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64` in `ap-south-1`  
 
 ### Actual problem
 
-Phase 2 requires resolving and verifying the official Amazon Linux 2023 ARM64 AMI ID in `ap-south-1` (owner `137112412989`). No AWS API call or credential lookup is currently authorized.
+The owner explicitly authorized the three read-only Phase 2 commands in `ap-south-1`. Command 1 (`aws sts get-caller-identity`) succeeded, but command 2 (`aws ssm get-parameter`) failed with `AccessDeniedException` because the active IAM user has no identity-based policy allowing `ssm:GetParameter` on that public parameter. Command 3 (`ec2:DescribeImages`) was not executed because no AMI ID could be resolved through the authorized SSM step.
 
 ### Reproduction
 
-Proposed read-only commands (NOT executed):
-1. `aws sts get-caller-identity --output json`
-2. `aws ssm get-parameter --region ap-south-1 --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64 --query Parameter.Value --output text`
-3. `aws ec2 describe-images --region ap-south-1 --owners 137112412989 --image-ids <RESOLVED_AMI_ID> --output json`
+```powershell
+aws sts get-caller-identity --output json
+aws ssm get-parameter --region ap-south-1 --name "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64" --query "Parameter.Value" --output text
+```
 
-### Error output
+### Error output (redacted)
 
-None (not executed — authorization gate).
+```text
+STS_OK=true AccountDigits=12 PrincipalType=iam-user (<REDACTED>)
+SSM_EXIT=254
+An error occurred (AccessDeniedException) when calling the GetParameter operation:
+User: arn:aws:iam::<REDACTED_ACCOUNT>:user/<REDACTED_USER> is not authorized to perform:
+ssm:GetParameter on resource:
+arn:aws:ssm:ap-south-1::parameter/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+because no identity-based policy allows the ssm:GetParameter action
+```
 
 ### Root cause
 
-Explicit owner authorization is required before any AWS API operation, even read-only.
+The currently configured AWS CLI principal lacks least-privilege read permissions for `ssm:GetParameter` on the official AL2023 ARM64 public parameter (and may also lack `ec2:DescribeImages`).
 
 ### Work already attempted
 
-- Prepared the exact commands, expected output schema, redaction procedure, and local follow-on `packer validate` command.
-- Verified static Packer configuration (`1.16.3`, `amazon v1.3.3`) and AWS CLI `2.44.5` ARM64 ZIP SHA-256 locally using a synthetic placeholder AMI ID.
+- Executed authorized `aws sts get-caller-identity` (succeeded; identity redacted).
+- Executed authorized `aws ssm get-parameter` in `ap-south-1` (failed with exit `254`, `AccessDeniedException`).
+- Did **not** bypass SSM via alternate `ec2:DescribeImages` filter calls, alternate profiles, or credential inspection.
+- Did **not** guess an AMI ID or run `packer build`.
+- Zero AWS resources created or modified; **₹0** spent.
 
 ### Required owner action
 
-Provide explicit written authorization to execute the three read-only `ap-south-1` STS/SSM/EC2 commands above (₹0 estimated cost, no resource creation or Packer build).
+Attach a minimal read-only IAM policy (or switch to an authorized read-only role/profile) granting ONLY:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ResolveAL2023Arm64PublicParam",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:ap-south-1::parameter/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
+    },
+    {
+      "Sid": "VerifyOfficialAmiMetadata",
+      "Effect": "Allow",
+      "Action": "ec2:DescribeImages",
+      "Resource": "*"
+    }
+  ]
+}
+```
 
 ### Recommended solution
 
-Authorize the exact three read-only commands above so the real AMI ID can be verified, redacted, and validated statically with Packer.
+Attach the minimal policy above to the intended Phase 2 reader principal (or confirm the intended read-only profile), then re-run the already-authorized Phase 2 read-only commands.
 
 ### Resume prompt
 
-`I explicitly authorize Phase 2 read-only AWS commands in ap-south-1 ONLY: sts get-caller-identity, ssm get-parameter for /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64, and ec2 describe-images constrained to owner 137112412989. No resource creation, modification, Packer build, or spend is authorized.`
+`I have granted ssm:GetParameter (on the AL2023 ARM64 public parameter) and ec2:DescribeImages to the active AWS principal. Re-run the authorized Phase 2 read-only ap-south-1 lookup and static Packer validation (no build, no spend, redact account IDs).`
 
 ### Work that can continue
 
-Local offline tests, documentation, and review-pack preparation.
+Phase 1 is **CLOSED (5/5)**. Local offline engineering, documentation, and Phase 3 review-pack preparation remain unaffected.

@@ -4,7 +4,7 @@
 **Phase:** 1 — Workstation & offline verification  
 **Component:** `tests/test_v62_hardening.py` (Windows symlink sub-checks)  
 **Severity:** Low (covered in full on Linux CI; Windows privilege constraint only)  
-**Status:** OPEN — awaiting explicit owner decision  
+**Status:** CLOSED — explicitly accepted by owner on 27 December 2026 (backed by full Linux CI coverage; limitations preserved)  
 **Affected functionality:** Native Windows execution of symlink-creation assertions in two tests  
 
 ### Actual problem
