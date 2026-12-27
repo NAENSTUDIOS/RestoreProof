@@ -139,10 +139,11 @@ class TestV62HardeningSuite(unittest.TestCase):
                 raise TimeoutError("Simulated Lambda timeout after AWS accepted CreateSnapshots")
 
             def describe_snapshots(self, **_kwargs: Any) -> dict[str, Any]:
+                start_time = datetime.now(timezone.utc)
                 return {
                     "Snapshots": [
-                        {"SnapshotId": "snap-data-1", "VolumeId": "vol-src-data", "State": "pending", "Tags": [{"Key": "VolumeRole", "Value": "pgdata"}]},
-                        {"SnapshotId": "snap-wal-1", "VolumeId": "vol-src-wal", "State": "pending", "Tags": [{"Key": "VolumeRole", "Value": "pgwal"}]},
+                        {"SnapshotId": "snap-data-1", "VolumeId": "vol-src-data", "State": "pending", "StartTime": start_time, "Tags": [{"Key": "VolumeRole", "Value": "pgdata"}]},
+                        {"SnapshotId": "snap-wal-1", "VolumeId": "vol-src-wal", "State": "pending", "StartTime": start_time, "Tags": [{"Key": "VolumeRole", "Value": "pgwal"}]},
                     ]
                 }
 
@@ -1265,10 +1266,11 @@ class TestV62RC3ProductionIntegration(unittest.TestCase):
             def describe_snapshots(self, **_kwargs: Any) -> dict[str, Any]:
                 if not self.visible:
                     return {"Snapshots": []}
+                start_time = datetime.now(timezone.utc)
                 return {
                     "Snapshots": [
-                        {"SnapshotId": "snap-d-rc3", "VolumeId": "vol-d", "State": "pending", "Tags": [{"Key": "VolumeRole", "Value": "pgdata"}]},
-                        {"SnapshotId": "snap-w-rc3", "VolumeId": "vol-w", "State": "pending", "Tags": [{"Key": "VolumeRole", "Value": "pgwal"}]},
+                        {"SnapshotId": "snap-d-rc3", "VolumeId": "vol-d", "State": "pending", "StartTime": start_time, "Tags": [{"Key": "VolumeRole", "Value": "pgdata"}]},
+                        {"SnapshotId": "snap-w-rc3", "VolumeId": "vol-w", "State": "pending", "StartTime": start_time, "Tags": [{"Key": "VolumeRole", "Value": "pgwal"}]},
                     ]
                 }
 
