@@ -138,6 +138,32 @@ jobs:
           tflint --chdir=infra/evidence
           tflint --chdir=infra/cleanroom
 
+  windows-powershell-51-parse:
+    name: Windows PowerShell 5.1 compatibility parse
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (Node 24)
+
+      - name: Parse Phase 1 runner with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          if ($PSVersionTable.PSVersion.Major -ne 5) {
+            throw "This compatibility job must run under Windows PowerShell 5.1; found $($PSVersionTable.PSVersion)."
+          }
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'scripts/run_phase1_windows.ps1'),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List *
+            exit 1
+          }
+          Write-Host "Phase 1 runner parses successfully in Windows PowerShell $($PSVersionTable.PSVersion)."
+
   postgres-17-local-recovery:
     name: PostgreSQL 17 Graceful + Forced-Crash Recovery (Zero AWS)
     runs-on: ubuntu-24.04
