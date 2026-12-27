@@ -21,9 +21,8 @@ The code review identified two Medium-severity defense-in-depth/correctness find
 | RP-AI-REV-03 | Low | Packer comment incorrectly described `force_delete_snapshot` as failed-build cleanup. | Set to `false` and corrected the comment to describe the option's AMI deregistration relationship. The policy-as-code gate now asserts that this project keeps `force_delete_snapshot = false`. |
 | RP-AI-REV-04 | Low | README and PR description contained stale phase/CI claims and no longer matched the project master status. | README and internal status records reconciled; PR description remains to be refreshed with the final review commit and CI disposition. |
 
-**Remediation code commits:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46` (implementation and first policy guards), `da2d72d3cfdc30d7d62d87b13bca528774daefe6` (policy-as-code now also guards the endpoint allow-list and retained-AMI Packer setting).  
-**Last successful exact-head hosted CI before these changes:** Run #226 (`52109386930`) on `5e12c12bb23bffc98c469048064f23cb5e37f13a`.  
-**Post-remediation exact-head CI:** Run #234 (`52128591326`) was triggered on the latest code commit while this report was being updated; its workflow had not completed at that point. Inspect the final Actions conclusion before treating the changes as verified. Do not infer a pass from the prior Run #226.
+**Remediation code commits:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46`, `da2d72d3cfdc30d7d62d87b13bca528774daefe6`, `ab92744b0dceeee108a29cf3fd842ce6816b23e0`, `90ccfb8f80342ed49c43d418b96d163e58235eaf`, `73ebb5cebd210488bdbc9f4db4e466174c722b5d`, and `5ca635cbab57c2e8b4ffb007ac3dfa1b5510acdb`.  
+**Successful post-remediation exact-head CI:** [Run #241](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129376024) (`52129376024`) on code head `5ca635cbab57c2e8b4ffb007ac3dfa1b5510acdb` — **SUCCESS**, all three jobs passed.
 
 ## Role 1 — Senior AWS Cloud Engineer / Infrastructure
 
@@ -47,7 +46,7 @@ The existing validator principal restriction remains in place. This is least-pri
 
 **Assessment:** The three-plane layout has a coherent separation of trust and lifecycle. The architecture explicitly implements **crash-consistent** EBS snapshots for the PostgreSQL data and WAL volumes. The code rejects `QUIESCED` because application freeze/thaw hooks have not been implemented. This scope is honest and preferable to advertising quiesced consistency that the implementation cannot prove.
 
-**Finding RP-AI-REV-01 (Medium, fixed):** EC2 documents that snapshots created by the same multi-volume `CreateSnapshots` request share the same `StartTime`. The previous parser did not verify this, and it accepted missing or repeated source volume IDs by substituting an `unreported` key. The parser now requires:
+**Finding RP-AI-REV-01 (Medium, fixed):** EC2 documents that snapshots created by the same multi-volume `CreateSnapshots` request share the same `StartTime`; snapshot records also expose their source `VolumeId` and valid state values. The previous parser did not verify this, and it accepted missing or repeated source volume IDs by substituting an `unreported` key. The parser now requires:
 1. Exactly two records: one `pgdata`, one `pgwal`.
 2. Distinct non-empty snapshot IDs.
 3. Distinct non-empty source volume IDs.
@@ -85,9 +84,9 @@ Regression tests cover the valid pair and mismatched/missing timestamp, missing/
 
 ## Role 6 — Technical Hiring Manager / Portfolio Quality
 
-**Assessment:** RestoreProof has a strong, specific engineering narrative: prove restorability, not merely snapshot existence; enforce separated PostgreSQL data/WAL volumes; demonstrate recovery, integrity checks, durable evidence and cleanup. This is a more credible portfolio story than claiming a production-ready AWS deployment that has not happened.
+**Assessment:** RestoreProof has a strong, specific engineering narrative: prove restorability, not merely snapshot existence; enforce separated PostgreSQL data/WAL volumes; demonstrate recovery, integrity checks, durable evidence and cleanup. The reviewed code head now has a complete successful hosted CI run. This is still an offline/local recovery test and must not be presented as a production AWS EBS restore.
 
-**Finding RP-AI-REV-04 (Low, fixed in docs):** README language still referred to an earlier Phase 1 state and older CI baseline, while `docs/PROJECT_MASTER_STATUS.md` recorded the owner-accepted Phase 1 closure and newer Run #226. The README and internal status docs are being synchronized around one rule: clearly distinguish offline/local proof, hosted CI proof, static AWS configuration validation and actual live AWS proof.
+**Finding RP-AI-REV-04 (Low, fixed in docs):** README language referred to an earlier Phase 1 state and older CI baseline. README and internal status docs now distinguish offline/local proof, hosted CI proof, static AWS configuration validation and actual live AWS proof; PR #2 description was refreshed to the new branch head and review/CI status.
 
 **Portfolio recommendation:** The demo should visibly label evidence provenance (local synthetic / hosted CI / AWS live). The README and architecture should never describe mock or local recovery as a successful AWS EBS restore. Add a real live drill only after the owner has approved funding, design, IAM, infrastructure and operations.
 
@@ -101,7 +100,7 @@ Given the explicit **₹0 additional AWS spend** constraint, no plan/apply/build
 
 | Area | Current disposition |
 |---|---|
-| Phase 1 | Owner-accepted CLOSED, 5/5 at the previous accepted baseline. Re-run exact-head CI after these code changes before release. |
+| Phase 1 | Owner-accepted CLOSED, 5/5. Run #241 passes the current reviewed code head's offline and hosted validation gates; the native Windows workstation route and AWS live evidence remain separate. |
 | Phase 2 | BLOCKED: IAM administrator must resolve the minimal read-only SSM/EC2 permission issue; no IAM edit by this review. |
 | Phase 3 | BLOCKED: six actual independent human Scorecard A submissions (strictly above 9.2/10) and owner Design Freeze remain required. |
 | Phase 4 | NOT APPROVED: no signed cost worksheet; funding remains unverified; additional AWS budget remains ₹0. |
@@ -109,4 +108,4 @@ Given the explicit **₹0 additional AWS spend** constraint, no plan/apply/build
 | Phase 6 | NOT AUTHORIZED: no Packer build, deployment or live EBS restore. |
 | Phase 7 | DEFERRED / NOT AUTHORIZED: no destructive teardown or final release. |
 
-**Final internal disposition:** The identified code and documentation issues have been remediated on the engineering branch, but exact-head CI is not yet verified. Keep PR #2 open, draft and unmerged. This report is not a human approval, not Design Freeze, and not authorization to incur AWS charges.
+**Final internal disposition:** The identified code and documentation issues have been remediated; Run #241 passed all hosted jobs for the reviewed code head. The test suite proves local/hosted PostgreSQL recovery, not AWS EBS restore. Keep PR #2 open, draft and unmerged until real human reviews and owner gates are completed. This report is not a human approval, not Design Freeze, and not authorization to incur AWS charges.
