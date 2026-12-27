@@ -139,7 +139,7 @@ jobs:
           tflint --chdir=infra/cleanroom
 
   windows-powershell-51-parse:
-    name: Windows PowerShell 5.1 Phase 1 runner parse
+    name: Windows PowerShell 5.1 compatibility validation (runner)
     runs-on: windows-latest
     timeout-minutes: 6
     steps:
