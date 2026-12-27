@@ -159,9 +159,9 @@ resource "aws_vpc_endpoint" "s3_gateway" {
 
 data "aws_iam_policy_document" "ssm_vpce_policy" {
   statement {
-    sid       = "AllowValidatorSSMAccessOnly"
-    effect    = "Allow"
-    actions   = [
+    sid    = "AllowValidatorSSMAccessOnly"
+    effect = "Allow"
+    actions = [
       "ssm:UpdateInstanceInformation",
       "ssm:GetDocument",
       "ssm:ListInstanceAssociations",
