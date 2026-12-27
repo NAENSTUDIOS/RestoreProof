@@ -642,24 +642,62 @@ def _tag_map(tags: list[dict[str, str]] | None) -> dict[str, str]:
 
 
 def parse_snapshot_set(response: dict[str, Any]) -> dict[str, Any]:
-    """Fail-closed validation of CreateSnapshots output: exact cardinality == 2 (1 pgdata + 1 pgwal), never root (RP6-07)."""
+    """Fail-closed validation of the exact PGDATA/PGWAL multi-volume snapshot set.
+
+    EC2 returns one shared StartTime for all snapshots created by one
+    CreateSnapshots request. Requiring that timestamp, two distinct source
+    VolumeIds, and two distinct SnapshotIds prevents a partial or mis-bound
+    set from reaching restore-volume creation.
+    """
     snaps = response.get("Snapshots") or []
-    all_returned_ids = [s.get("SnapshotId") for s in snaps if s.get("SnapshotId")]
+    all_returned_ids = [s.get("SnapshotId") for s in snaps if isinstance(s, dict) and s.get("SnapshotId")]
     if len(snaps) != 2:
         raise ValueError(
             f"Expected exact cardinality of 2 non-boot snapshots (pgdata + pgwal), received {len(snaps)} "
             f"(returned_snapshot_ids={all_returned_ids})"
         )
 
+    valid_states = {"pending", "completed", "error", "recoverable", "recovering"}
     roles: dict[str, str] = {}
     source_volume_map: dict[str, dict[str, str]] = {}
+    source_volume_ids: set[str] = set()
     snapshot_ids: list[str] = []
+    shared_start_time: datetime | None = None
+
     for snap in snaps:
+        if not isinstance(snap, dict):
+            raise ValueError("Snapshot entry must be an object")
         snap_id = snap.get("SnapshotId")
         if not _is_non_empty_str(snap_id):
             raise ValueError(f"Snapshot entry missing SnapshotId (returned_snapshot_ids={all_returned_ids})")
-        if snap.get("State") == "error":
+        if snap_id in snapshot_ids:
+            raise ValueError(f"Duplicate SnapshotId {snap_id!r} in snapshot set")
+        snapshot_ids.append(snap_id)
+
+        state = snap.get("State")
+        if state not in valid_states:
+            raise ValueError(f"Snapshot {snap_id} has missing or unsupported state {state!r}")
+        if state == "error":
             raise ValueError(f"Snapshot {snap_id} entered error state")
+
+        start_time = _parse_utc_datetime(snap.get("StartTime"))
+        if start_time is None:
+            raise ValueError(f"Snapshot {snap_id} is missing a valid timezone-aware StartTime")
+        if shared_start_time is None:
+            shared_start_time = start_time
+        elif start_time != shared_start_time:
+            raise ValueError(
+                "Snapshot set contains inconsistent StartTime values; snapshots must originate "
+                "from the same CreateSnapshots request"
+            )
+
+        source_volume_id = snap.get("VolumeId")
+        if not _is_non_empty_str(source_volume_id):
+            raise ValueError(f"Snapshot {snap_id} is missing its source VolumeId")
+        if source_volume_id in source_volume_ids:
+            raise ValueError(f"Duplicate source VolumeId {source_volume_id!r} in snapshot set")
+        source_volume_ids.add(source_volume_id)
+
         tags = _tag_map(snap.get("Tags"))
         role = tags.get("VolumeRole")
         if role == "root":
@@ -672,17 +710,18 @@ def parse_snapshot_set(response: dict[str, Any]) -> dict[str, Any]:
         if role in roles:
             raise ValueError(f"Duplicate snapshot role {role!r} (returned_snapshot_ids={all_returned_ids})")
         roles[role] = snap_id
-        snapshot_ids.append(snap_id)
-        src_vol = snap.get("VolumeId") or f"unreported:{role}"
-        source_volume_map[src_vol] = {"snapshot_id": snap_id, "role": role}
+        source_volume_map[source_volume_id] = {"snapshot_id": snap_id, "role": role}
 
     if "pgdata" not in roles or "pgwal" not in roles:
         raise ValueError(f"Snapshot set missing required VolumeRole tags; found {sorted(roles.keys())}")
+    if len(source_volume_ids) != 2 or len(snapshot_ids) != 2:
+        raise ValueError("Snapshot set must bind exactly two distinct source volumes to two distinct snapshots")
     return {
         "pgdata_snapshot_id": roles["pgdata"],
         "pgwal_snapshot_id": roles["pgwal"],
         "snapshot_ids": snapshot_ids,
         "source_volume_map": source_volume_map,
+        "snapshot_start_time": shared_start_time.strftime("%Y-%m-%dT%H:%M:%SZ") if shared_start_time else None,
         "rto_started_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
