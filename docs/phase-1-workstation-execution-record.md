@@ -120,3 +120,85 @@ The synthetic AMI is only a static-validation input. The region-specific real AM
 4. Keep PR #2 open and draft. Do not merge or release.
 
 The default additional AWS spend remains ₹0. No AWS read, deployment or resource mutation is authorized by this record.
+
+
+---
+
+## Addendum — isolated Linux-container verification (27 December 2026)
+
+This addendum supersedes the earlier "Linux/WSL route not yet executed" statements above. The native Windows results remain unchanged; this section records the additional owner-provided container evidence.
+
+### Smart App Control finding
+
+Read-only inspection of Windows Code Integrity reported:
+- Policy ID: {0283ac0f-fff1-49ae-ada1-8a933130cad6}.
+- VerifiedAndReputablePolicyState=1.
+- Blocked Terraform provider: terraform-provider-aws_v5.100.0_x5.exe.
+- Blocked Checkov native extensions: rustworkx.cp312-win_amd64.pyd and regex._regex.cp312-win_amd64.pyd.
+- Relevant Code Integrity event IDs: 3077 / 3033.
+
+No security policy was disabled, weakened or bypassed.
+
+### Gate B — Terraform in the Windows-hosted Linux container
+
+The owner-provided report records a clean git archive snapshot of commit 062e5460cc54276c8a3933fe80a9bda0db7de02f, using no bind-mounted working tree, no .aws mount, no AWS environment variables and no credentials.
+
+- Base image: python@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 (Python 3.12.16).
+- Terraform: 1.10.5 linux_amd64.
+- Terraform archive SHA-256: 0566a24f5332098b15716ebc394be503f4094acba5ba529bf5eb0698ed5e2a90, reported verified against the official release checksum.
+- terraform fmt -check -recursive infra/: exit 0.
+- Each of infra/bootstrap-oidc, infra/evidence and infra/cleanroom completed init -backend=false -input=false -lockfile=readonly and terraform validate with exit 0.
+- Each root reported that its configuration is valid.
+
+No Terraform plan, apply, destroy or AWS API operation was performed.
+
+### Gate D — Checkov in the same isolated container
+
+Command:
+checkov -d infra/ --framework terraform --compact --quiet --soft-fail-on LOW
+
+Reported exit code: 0.
+Reported result: 219 passed, 0 failed, 27 skipped.
+
+No policy threshold was changed for this run.
+
+### Container evidence and cleanup
+
+The owner-provided report places the raw evidence in:
+
+artifacts/phase-1-windows/linux-container-validation-20261227T071221044Z/
+
+Expected files:
+- linux-container-validation-report.json
+- 01-docker-build.log
+- 02-terraform-gate-b.log
+- 03-checkov-gate-d.log
+
+The report records unique_image_removed=true, tf_image_removed=true, repo_tar_removed=true and tf_repo_tar_removed=true. No global Docker prune was used.
+
+This GitHub update records the supplied result; it does not independently read the owner's local evidence files. Keep those files locally and inspect/sanitize them before sharing.
+
+### Exact-head hosted CI update
+
+The later documentation/status commit 062e5460cc54276c8a3933fe80a9bda0db7de02f was verified by GitHub Actions [Run #215](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52073246981), now completed successfully. All three jobs passed:
+1. Offline verification.
+2. Windows PowerShell 5.1 script parsing.
+3. PostgreSQL 17 graceful and forced-crash recovery.
+
+Run #215 is exact-head hosted evidence. It does not turn the blocked native Windows checks into native passes.
+
+### Reconciled disposition and owner decision
+
+- Native Windows: Gates A, C and E PASS; Gate B blocked by Smart App Control; Gate D partial/blocked for native Checkov.
+- Windows-hosted Linux container: Gate B PASS and Gate D PASS, according to the supplied evidence.
+- Hosted GitHub Actions: Gate F PASS on exact head 062e5460cc54276c8a3933fe80a9bda0db7de02f.
+
+The technically complete alternative route is now evidenced. Phase 1 still requires the owner's explicit acceptance that the isolated Linux-container results satisfy the Terraform and Checkov portions of the Phase 1 workstation acceptance criteria. Alternatively, an authorized administrator may allowlist the exact binaries and rerun the native checks. No Smart App Control bypass is permitted.
+
+Until that owner decision and review of the raw Phase 1 report/transcript/container evidence are recorded, Phase 1 remains CONDITIONAL / IN PROGRESS and earns 0/5 points.
+
+### AWS boundary and next dependency
+
+No AWS credential, AWS CLI/SDK/API call, Terraform plan/apply/destroy, Packer build, deployment, EBS snapshot/restore or AWS spend occurred. Additional AWS out-of-pocket spend remains ₹0.
+
+Phase 2 requires a separate explicit owner authorization before read-only STS/SSM/EC2 operations in ap-south-1 to identify and verify the official AL2023 ARM64 AMI. Phases 3–7 remain gated by independent human reviews, cost authorization and separate deployment/live-drill approvals. PR #2 remains open, draft and unmerged.
