@@ -23,10 +23,10 @@ The project is at **65/100 weighted completion points**. This is a project-manag
 Latest verified repository facts:
 - Preserved `main` and `integration/rc5` baseline: `df70af4744467b41bbfa8054568a005202bfb8b2` (RC4; unchanged).
 - Source-code candidate containing the 17 tracked defect closures: `833aa4317ee247a6ef2fa310952c06f18f9be362`.
-- Current ChatGPT engineering branch head: `43f6e88e788255393190089ef13ff3595db09f33`.
-- Latest exact branch-head GitHub Actions run [#52062654882](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52062654882): SUCCESS; both hosted jobs passed.
-- Runner implementation revision: `895081b4dd20aa0471fd8819058b386044a49594`; runner-specific exact-head CI [#52062513974](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52062513974) also passed both jobs.
-- The offline suite passed 171 tests with zero failures/errors/skips; PowerShell runner syntax and safety-contract tests passed. Terraform all three roots, Packer static validation, Checkov, TFLint, ShellCheck and strict lock inventory passed. Hosted PostgreSQL 17 graceful and forced-crash/WAL recovery, row integrity, `pg_amcheck`, `pg_checksums` and cleanup passed.
+- Current ChatGPT engineering branch head: `7d49387511d5f43642703d7cf9d5195efb76b12f`.
+- Latest exact branch-head GitHub Actions run [#52063522449](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063522449): SUCCESS; both hosted jobs passed.
+- Runner implementation revision: `f3e29a00f85e80a1c123b8708c29727d744d0281`; runner-specific exact-head CI [#52063392345](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063392345) also passed both jobs.
+- The offline suite passed 173 tests with zero failures/errors/skips; PowerShell runner syntax and safety-contract tests passed. Terraform all three roots, Packer static validation, Checkov, TFLint, ShellCheck and strict lock inventory passed. Hosted PostgreSQL 17 graceful and forced-crash/WAL recovery, row integrity, `pg_amcheck`, `pg_checksums` and cleanup passed.
 - ChatGPT PR #2 is open, draft and unmerged, targeting `integration/rc5`. Independent reviewer submissions remain pending.
 - Gemini branch head: `dbc6460293a5ac30688ad71f48342d5236ddf21a`; its current diff from RC4 contains the Gemini mandate document only. No independent implementation PR or substantive reviewer assessment is recorded.
 

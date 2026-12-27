@@ -6,15 +6,15 @@
 **Baseline artifact/version:** `v6.2-Hardening-RC4`; **Baseline `main` commit:** `df70af4744467b41bbfa8054568a005202bfb8b2` (unchanged)  
 **Engineering branch:** `chatgpt/rc5-engineering`  
 **Source-code candidate (17 tracked defect closures):** `833aa4317ee247a6ef2fa310952c06f18f9be362`  
-**Current verified docs head:** `43f6e88e788255393190089ef13ff3595db09f33`  
-**Latest exact branch-head hosted CI:** [Run 52062654882](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52062654882) — SUCCESS; both jobs passed  
-**Runner implementation revision:** `895081b4dd20aa0471fd8819058b386044a49594`; [Run 52062513974](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52062513974) — SUCCESS  
-**Offline test suite:** 171 tests, 0 failures, 0 errors, 0 skips  
+**Current verified docs head:** `7d49387511d5f43642703d7cf9d5195efb76b12f`  
+**Latest exact branch-head hosted CI:** [Run 52063522449](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063522449) — SUCCESS; both jobs passed  
+**Runner implementation revision:** `f3e29a00f85e80a1c123b8708c29727d744d0281`; [Run 52063392345](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063392345) — SUCCESS  
+**Offline test suite:** 173 tests, 0 failures, 0 errors, 0 skips  
 **PR:** [#2 — Draft RC5](https://github.com/NAENSTUDIOS/RestoreProof/pull/2), open/draft/unmerged.
 
 ## Executive status
 
-RC5 has closed 17 tracked RC4/RC5 source findings. Exact-code GitHub Actions Run #178 passed both hosted jobs on runner revision `895081b4dd20aa0471fd8819058b386044a49594`. The offline job executed **171 tests with zero failures, errors or skips**; the PowerShell parser and Windows-runner safety contract passed; structural/IaC audits, strict locks, Terraform format/backend-free validation, Packer static validation, Checkov, TFLint and ShellCheck passed. The PostgreSQL 17 job passed graceful and forced-crash WAL recovery, row-level integrity verification, `pg_amcheck`, offline `pg_checksums`, and container/network/volume cleanup.
+RC5 has closed 17 tracked RC4/RC5 source findings. Exact-code GitHub Actions Run #181 passed both hosted jobs on runner revision `f3e29a00f85e80a1c123b8708c29727d744d0281`. The offline job executed **173 tests with zero failures, errors or skips**; the PowerShell parser and Windows-runner safety contract passed; structural/IaC audits, strict locks, Terraform format/backend-free validation, Packer static validation, Checkov, TFLint and ShellCheck passed. The PostgreSQL 17 job passed graceful and forced-crash WAL recovery, row-level integrity verification, `pg_amcheck`, offline `pg_checksums`, and container/network/volume cleanup.
 
 **Design Freeze is not approved.** Hosted Linux evidence is not represented as execution on the user's Windows workstation. The Packer hosted validation downloaded the pinned AWS CLI 2.44.5 ARM64 ZIP, compared the computed SHA-256 to the Packer default, checked the immutable PostgreSQL image pin, and used a syntax-valid synthetic AMI ID. It does not verify the existence/availability of a real current `ap-south-1` source AMI. No live AWS EBS multi-volume snapshot/restore drill has been executed, so Scorecard B and operational RTO/RPO/zero-orphan claims remain unverified.
 
@@ -56,7 +56,7 @@ Detailed individual regression tests are listed in [`docs/rc5-defect-ledger.md`]
 | Check | Command / job | Exact result |
 |---|---|---|
 | Python compilation | `python3 -m compileall -q app scripts lambdas tests` | Exit 0 |
-| Unit/integration/regression suite | `python3 -m unittest discover -s tests -p "test_*.py" -v` | Exact runner-head CI Run #178: `Ran 171 tests`; `OK`; 0 failures, 0 errors, 0 skips |
+| Unit/integration/regression suite | `python3 -m unittest discover -s tests -p "test_*.py" -v` | Exact runner-head CI Run #181: `Ran 173 tests`; `OK`; 0 failures, 0 errors, 0 skips |
 | Structural ASL/HCL audit | `python3 scripts/structural_audit.py` | Pass; 29 reachable ASL states; 2 workflows parsed |
 | Custom IaC policy audit | `python3 scripts/iac_policy_audit.py` | Pass; 24/24 policies |
 | Stage 2 synthetic chain | `python3 scripts/verify_evidence.py` with fixtures 01–03 | Pass; tampered fixture 04 exits 3 as expected |
@@ -85,7 +85,7 @@ The CI runner used separate Docker volumes for PGDATA and PGWAL. The mount contr
 | C — Packer | PASS (static): Packer 1.16.3 plugin init, format and validate. | Real current source AMI ID and AWS CLI ZIP digest must be supplied/pinned for operator-side validation. The CI AMI ID is synthetic and was not looked up in AWS. |
 | D — Static security and linters | PASS: ShellCheck, TFLint, Checkov. | Designated Windows workstation repeat not executed. |
 | E — Docker PG17 | PASS on hosted Ubuntu runner: graceful and SIGKILL recovery, row stream, `pg_amcheck`, `pg_checksums`, teardown. | The user's Windows Docker Desktop run has not been executed by this session. |
-| F — GitHub CI | PASS: latest exact branch-head Run #179 on `43f6e88e788255393190089ef13ff3595db09f33`; both hosted jobs completed successfully. Runner code was also verified in Run #178. | Complete on hosted runner. |
+| F — GitHub CI | PASS: latest exact branch-head Run #182 on `7d49387511d5f43642703d7cf9d5195efb76b12f`; both hosted jobs completed successfully. Runner code was also verified in Run #181. | Complete on hosted runner. |
 | G — six-role review | Not approved. | Six independent signed reviews and owner approval remain outstanding; no scores are fabricated. |
 
 ## Scorecards — independent grading remains pending

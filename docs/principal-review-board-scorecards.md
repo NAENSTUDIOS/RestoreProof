@@ -21,7 +21,7 @@
 ### Evidence pack
 
 - Tested source-code candidate: `833aa4317ee247a6ef2fa310952c06f18f9be362`; 17 tracked RC4/RC5 source findings closed with regression coverage.
-- Tested runner revision: `0f5d2e659a478784376e7ffd707df934b735d23a`; exact-head two-job hosted verification [Run #170](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52010843980) passed both jobs and all 170 offline tests.
+- Tested runner revision: `f3e29a00f85e80a1c123b8708c29727d744d0281`; exact-head two-job hosted verification [Run #181](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063392345) passed both jobs and all 173 offline tests.
 - Windows Phase 1 workstation Gates A–E remain NOT RUN; hosted Linux success is not substituted for workstation evidence.
 - Source defect ledger with current file:line references: [`docs/rc5-defect-ledger.md`](rc5-defect-ledger.md).
 - Full offline/build verification and gate boundaries: [`BUILD_REPORT.md`](../BUILD_REPORT.md).
