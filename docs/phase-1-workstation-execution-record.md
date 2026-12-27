@@ -9,7 +9,7 @@
 **Source-code candidate:** `833aa4317ee247a6ef2fa310952c06f18f9be362`  
 **Runner implementation revision:** `f3e29a00f85e80a1c123b8708c29727d744d0281`  
 **Runner code CI:** Run [#181](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063392345) — SUCCESS; both jobs passed, including the 173-test suite and PostgreSQL 17 recovery.  
-**Latest exact branch-head CI at record refresh:** Run [#184](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064143945) — SUCCESS on `6b8983c4c122e4cae62cc9a8b4ef25b79dbb1c24`; both jobs passed.
+**Latest completed exact-head CI before the expanded owner package:** Run [#186](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064842083) — SUCCESS on `af48763e669f9464f5dd9ef2eb7c1789783f7722`; both jobs passed. The new owner-package documents require their own exact-head CI result.
 
 ## Owner execution timing
 
@@ -19,7 +19,7 @@ This scheduling change does not waive any acceptance criterion. **Gates A–E re
 
 ## One-command Phase 1 runner
 
-The complete owner-side preparation, fresh-clone procedure and one-session sequence are maintained in [`docs/final-owner-handoff.md`](final-owner-handoff.md). The detailed tool versions and local cleanup guarantees are in [`docs/windows-phase1-toolchain.md`](windows-phase1-toolchain.md).
+The complete Phases 1–7 afternoon owner sequence is maintained in [`docs/afternoon-execution-pack.md`](afternoon-execution-pack.md). The Phase 1 Windows-only procedure remains in [`docs/final-owner-handoff.md`](final-owner-handoff.md). The detailed tool versions and local cleanup guarantees are in [`docs/windows-phase1-toolchain.md`](windows-phase1-toolchain.md).
 
 At final handoff, from the RestoreProof repository on the Windows workstation, run:
 
@@ -45,7 +45,7 @@ Scenario-level JSON evidence is also written beneath `artifacts/`. These outputs
 | C | Packer 1.16.3 init/fmt/static validate, official AWS CLI ARM64 ZIP digest | NOT RUN | Official installer digest matches `6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b`; Packer static validation passes with a synthetic AMI ID only. |
 | D | Bash syntax, ShellCheck, TFLint x3, Checkov | NOT RUN | All commands exit zero; Checkov 3.2.389, TFLint 0.66.0. |
 | E | Docker Desktop PG17 graceful + forced-crash/WAL recovery, row parity, pg_amcheck, pg_checksums and cleanup | NOT RUN | Both scenarios report `INTEGRITY_OK`, a recovered watermark at or above the highest acknowledged write watermark, pg_amcheck PASS, contiguous rows, payload hash pass and zero mismatches; `pg_checksums` says `Bad checksums: 0`; unique Compose containers, network and named volumes are absent after cleanup. |
-| F | Exact-head GitHub Actions | PASS — Run #184 (as of branch head `6b8983c4c122e4cae62cc9a8b4ef25b79dbb1c24`) | Both hosted jobs passed on this exact commit. Re-check after any subsequent branch change. |
+| F | Exact-head GitHub Actions | PASS — Run #186 on `af48763e669f9464f5dd9ef2eb7c1789783f7722` before the expanded owner-package additions | Both hosted jobs passed on that exact commit. The newest branch head must have its own green exact-head run. |
 
 ## Toolchain and local side effects
 
