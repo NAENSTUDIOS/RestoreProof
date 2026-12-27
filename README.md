@@ -10,7 +10,7 @@ RestoreProof is designed to prove recoverability—not merely that a snapshot ex
 
 **Owner boundary:** Additional AWS spend remains **₹0**. Phase 2 is blocked on a narrowly scoped read permission arranged by the owner with an AWS administrator. Design Freeze is deferred; Phase 4 cost authorization is not approved; Phases 5–7 are not authorized. Local engineering and offline validation may continue.
 
-**Last successful code-validation run:** [Run #265](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52132619249) passed all three jobs on code commit `5214f6d7c4273115d6a3ae3f372d0c27a21f91f1`: 182 offline tests, policy-as-code 24/24, strict lockfiles, Packer 1.16.3 static validation, Terraform format/backend-free validation of all three roots, Checkov 219 passed / 0 failed / 27 skipped, TFLint, Windows PowerShell 5.1 parsing of both scripts, and PostgreSQL 17 graceful/forced-crash recovery. Subsequent documentation synchronization commits are newer than this code-validation SHA; the final documentation-head CI must pass before the current PR head is described as fully validated. No result here is a live AWS EBS restore.
+**Last successful exact-head hosted CI:** [Run #272](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52133091803) passed all three jobs on commit `3a52c151d1292b0d5f7c36ccf68cbfac7522f594`: 182 offline tests, policy-as-code 24/24, strict lockfiles, Packer 1.16.3 static validation, Terraform format/backend-free validation of all three roots, Checkov 219 passed / 0 failed / 27 skipped, TFLint, Windows PowerShell 5.1 parsing of both scripts, and PostgreSQL 17 graceful/forced-crash recovery. The current status/PR synchronization after this commit will be validated by a follow-on exact-head run; do not claim that run until it passes. No result here is a live AWS EBS restore.
 
 ## What the project proves offline
 
@@ -22,7 +22,7 @@ RestoreProof is designed to prove recoverability—not merely that a snapshot ex
 - Durable S3 lease/journal logic and fail-closed orphan-reaper behavior in tests.
 - Terraform/Packer static configuration checks on previously verified commits.
 
-**New zero-spend hardening:** `scripts/verify_phase2_ami.ps1` is an explicit-opt-in read-only STS/SSM/EC2 verifier; the minimum policy template is `docs/phase2/phase2-read-only-iam-policy.json`. `scripts/teardown_audit.py` supports full-scope baseline comparison for untagged inventory; new IDs require manual ownership verification, and the auditor never deletes resources. Run #265 passed the implementation and tests for these additions on the code-validation commit. Final documentation-head CI remains pending.
+**New zero-spend hardening:** `scripts/verify_phase2_ami.ps1` is an explicit-opt-in read-only STS/SSM/EC2 verifier; the minimum policy template is `docs/phase2/phase2-read-only-iam-policy.json`. `scripts/teardown_audit.py` supports full-scope baseline comparison for untagged inventory; new IDs require manual ownership verification, and the auditor never deletes resources. Run #272 passed the implementation and synchronized documentation on the then-current branch head. Current master-status/PR synchronization is being checked in the next exact-head run.
 
 **Cost basis:** historical v1.1 numeric estimates have been withdrawn; use only a current dated AWS Pricing Calculator estimate and verified funding evidence. Additional AWS spend remains ₹0.
 
@@ -32,7 +32,7 @@ RestoreProof is designed to prove recoverability—not merely that a snapshot ex
 
 | Phase | Current disposition | Gate |
 |---|---|---|
-| 1 — Workstation/offline verification | **Owner-accepted CLOSED (5/5)** | Run #241 revalidated the reviewed branch code offline; the previously documented native Windows Smart App Control / symlink skips remain disclosed. |
+| 1 — Workstation/offline verification | **Owner-accepted CLOSED (5/5)** | The owner-accepted alternate Linux-container path and two Windows WinError 1314 symlink skips remain disclosed; Run #272 passed the hosted Windows PowerShell 5.1 parsing gate. |
 | 2 — Regional AMI identity | **BLOCKED (0/5)** | SSM public-parameter lookup returned AccessDenied; administrator must arrange minimum read permissions. |
 | 3 — Independent Scorecard A | **BLOCKED (0/10)** | Six genuine human reviews above 9.2/10 and owner Design Freeze required. AI role reviews are internal only. |
 | 4 — Design/cost/security approval | **NOT APPROVED (0/2)** | Cost worksheet is unsigned; additional spend budget is ₹0. |
