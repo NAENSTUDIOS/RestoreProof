@@ -12,18 +12,18 @@
 
 ## Executive status
 
-The latest fully successful code-and-documentation baseline before the current Phase 2 and teardown-hardening additions was commit 8a2b8866f6b5bc728dc5aebbcf886d3d21f61156, verified by [Run #243](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129793535). That run passed all three jobs:
+The latest successful code-validation run for the Phase 2 and teardown hardening is [Run #265](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52132619249) on commit 5214f6d7c4273115d6a3ae3f372d0c27a21f91f1. It passed all three jobs:
 
-- 174 offline Python tests.
+- 182 offline Python tests.
 - Policy-as-code 24/24 and structural graph audit.
 - Strict lockfile verification.
 - Packer 1.16.3 init/format/static validation with a synthetic AMI input.
 - Terraform format and backend-free init/validate for all three roots.
 - Checkov 219 passed / 0 failed / 27 documented skips; TFLint passed.
-- Windows PowerShell 5.1 parsing.
+- Windows PowerShell 5.1 parsing of both the Phase 1 runner and Phase 2 AMI helper.
 - PostgreSQL 17 graceful and forced-crash/WAL-recovery tests, 200 rows in each scenario, integrity PASS, pg_amcheck PASS, zero row hash mismatches and zero bad page checksums.
 
-The current branch has since added an explicit-opt-in Phase 2 AMI read-only verifier, its contract tests, and baseline-aware full-scope teardown inventory comparison. Those newer changes must pass their own exact-head CI before being treated as validated. Do not reuse Run #243 as proof for commits made after that SHA.
+Run #265 validates the explicit-opt-in Phase 2 AMI helper contracts, the standalone least-privilege policy document, baseline-aware full-scope teardown comparison, and strict baseline completeness/overwrite safeguards. The helper was parsed/tested only; it was not executed against AWS, and the policy was not attached. Documentation commits after code commit 5214f6d still require a final exact-head CI run; do not reuse Run #265 as proof for later commits.
 
 ## Findings fixed in the six-role internal AI review
 
@@ -35,7 +35,7 @@ The role-based review found and remediated:
 
 The review was one AI assessment through six specialist role lenses. It is not six independent agents, not six human submissions, does not award Phase 3 points and does not approve Design Freeze. Full report: [docs/phase3-ai-specialist-review-2026-12-27.md](docs/phase3-ai-specialist-review-2026-12-27.md).
 
-## Current hardening additions after Run #243
+## Current hardening additions validated by Run #265
 
 - scripts/verify_phase2_ami.ps1: opt-in helper for only STS caller identity, exact SSM public parameter lookup and owner-constrained EC2 DescribeImages. It validates official owner, AL2023 ARM64 identity and AMI metadata; redacts caller identity in the local report. **Not executed against AWS.**
 - docs/phase2/phase2-read-only-iam-policy.json: exact least-privilege policy template for the AWS administrator. It has not been attached.
@@ -44,7 +44,7 @@ The review was one AI assessment through six specialist role lenses. It is not s
 - tests/test_aws_control_plane.py: tests complete baseline schema, duplicate-ID rejection, and new-resource delta behavior.
 - docs/runbook-teardown.md: replaces terraform destroy -auto-approve with a saved destroy plan, owner review, and explicit apply of the exact approved plan.
 
-**Current exact-head status:** CI pending for these additions. The next successful exact-head workflow must be recorded here and in docs/PROJECT_MASTER_STATUS.md.
+**Current documentation-head status:** The code additions passed Run #265; subsequent README, Phase 3, funding, manifest and master-status synchronization commits require a final exact-head workflow before the final PR head is considered fully validated.
 
 ## Verification evidence boundaries
 
