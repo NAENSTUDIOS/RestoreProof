@@ -88,9 +88,22 @@ $amiId = "<VERIFIED_AP_SOUTH_1_AL2023_ARM64_AMI_ID>"
   packer/validator-ami.pkr.hcl
 ```
 
+### Administrator Troubleshooting Checklist (do NOT bypass explicit denies)
+
+Before retrying, verify:
+1. The policy above is attached to the **exact same principal** that succeeded in `aws sts get-caller-identity`.
+2. Check whether it is attached directly or via an IAM group/role.
+3. Verify the principal's **permissions boundary** permits both actions.
+4. Check for any **AWS Organizations Service Control Policy (SCP)** denying `ssm:GetParameter` or `ec2:DescribeImages` in `ap-south-1`.
+5. Check for any **explicit `Deny`** statement in identity, group, role, or boundary policies.
+6. If using an assumed role, verify no **session policy** strips either permission.
+7. Confirm the SSM resource ARN matches `arn:aws:ssm:ap-south-1::parameter/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64` **character-for-character** (note the empty account field `::` for public parameters).
+8. Confirm the `ec2:Region` condition equals `ap-south-1`.
+
 ### Latest CI baseline
 
-- Commit `ce336489d10d9fe4b65bac2e7c0a56ffeaba3405`: GitHub Actions [Run #221](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52091887055) (`52091887055`) — **SUCCESS**.
+- Commit `69613f9e857cd41ff71ca40c320a13d118b74084`: GitHub Actions [Run #223](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52096440351) (`52096440351`) — **SUCCESS**.
+- Prior commit `ce336489d10d9fe4b65bac2e7c0a56ffeaba3405`: GitHub Actions [Run #221](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52091887055) (`52091887055`) — **SUCCESS**.
 
 ### Recommended solution
 

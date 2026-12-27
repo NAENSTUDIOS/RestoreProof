@@ -12,9 +12,9 @@
 
 ## 1. Latest Verified Git & CI State
 
-- **Code/doc baseline commit:** `d311d47c60fd62e7e8d837f6443bf283bf16ccf6` (Run #221 recorded; `BLOCKER-002` `ec2:Region` condition and Packer static-validation procedure added)
-- **Last verified exact-head CI:** [Run #222](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52093506629) (`52093506629`) on `d311d47c60fd62e7e8d837f6443bf283bf16ccf6` — **SUCCESS** (all three jobs passed)
-- **Prior verified exact-head CI:** [Run #221](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52091887055) (`52091887055`) on `ce336489d10d9fe4b65bac2e7c0a56ffeaba3405` — **SUCCESS**
+- **Code/doc baseline commit:** `69613f9e857cd41ff71ca40c320a13d118b74084` (Run #222 recorded)
+- **Last verified exact-head CI:** [Run #223](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52096440351) (`52096440351`) on `69613f9e857cd41ff71ca40c320a13d118b74084` — **SUCCESS** (all three jobs passed)
+- **Prior verified exact-head CI:** [Run #222](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52093506629) (`52093506629`) on `d311d47c60fd62e7e8d837f6443bf283bf16ccf6` — **SUCCESS**
 - **Weighted project baseline:** **70 / 100 points** (Phase 1 CLOSED 5/5; 30 remaining across Phases 2–7)
 
 ---
@@ -64,7 +64,7 @@ No `TODO`, `FIXME`, `HACK`, `XXX`, or `NotImplementedError` stubs exist in `lamb
 | **C** | **PASS** | Packer `1.16.3`, `amazon v1.3.3`, AWS CLI `2.44.5` ARM64 ZIP SHA-256 verified |
 | **D** | **PASS via accepted isolated Linux container** | Checkov `3.2.389` (`219 passed, 0 failed, 27 skipped`); native Windows remains **PARTIAL/BLOCKED** by Smart App Control |
 | **E** | **PASS** | Docker Desktop PG17 graceful & forced-crash `200/200`, `INTEGRITY_OK`, `pg_amcheck=PASS`, `pg_checksums: Bad checksums: 0`, cleanup PASS |
-| **F** | **PASS on `d311d47` (Run #222 / `52093506629`)** | Verify exact-head run on any subsequent docs commit |
+| **F** | **PASS on `69613f9` (Run #223 / `52096440351`)** | Verify exact-head run on any subsequent docs commit |
 
 ---
 
@@ -72,7 +72,7 @@ No `TODO`, `FIXME`, `HACK`, `XXX`, or `NotImplementedError` stubs exist in `lamb
 
 1. **[BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md)** — Grant minimal `ssm:GetParameter` + `ec2:DescribeImages` permissions to the active AWS principal so the authorized Phase 2 read-only `ap-south-1` AMI lookup can complete.
 2. **[BLOCKER-003](blockers/BLOCKER-003-scorecard-a-independent-reviews.md)** — Obtain 6 real independent human Scorecard A reviews (>9.2/10 each) and sign Design Freeze.
-3. **[BLOCKER-004](blockers/BLOCKER-004-zero-budget-live-aws-gate.md)** — Approve funding/change authorization before any chargeable AWS operation (current approved additional spend: **₹0**).
+3. **[BLOCKER-004](blockers/BLOCKER-004-zero-budget-live-aws-gate.md)** — Approve funding/change authorization before any chargeable AWS operation (current approved additional spend: **₹0**). See [FUNDING_OPTIONS_AND_ZERO_SPEND_PLAN.md](funding/FUNDING_OPTIONS_AND_ZERO_SPEND_PLAN.md).
 
 Closed: **[BLOCKER-001](blockers/BLOCKER-001-windows-symlink-skips.md)** (Phase 1 CLOSED 5/5 on 27 Dec 2026).
 
