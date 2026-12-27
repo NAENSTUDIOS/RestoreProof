@@ -105,8 +105,9 @@ def run_audit() -> dict[str, Any]:
           and 'backend "s3" {}' in cl_tf)
     check("POL-14", "Separate Plan vs Apply OIDC Roles & Per-Job id-token: write",
           "AWS_TERRAFORM_PLAN_ROLE_ARN" in ep_wf and "AWS_TERRAFORM_APPLY_ROLE_ARN" in ep_wf and ep_wf.count("id-token: write") >= 2)
-    check("POL-15", "Packer Uses path.root Sources & Requires Verified PG17 SHA-256 Digest (No Placeholder Default)",
-          "${path.root}/../scripts/" in pkr and "REPLACE_WITH" not in pkr and "validation {" in pkr)
+    check("POL-15", "Packer Uses path.root Sources, Verified PG17 Digest, and Explicit Retained-AMI Snapshot Lifecycle",
+          "${path.root}/../scripts/" in pkr and "REPLACE_WITH" not in pkr and "validation {" in pkr
+          and re.search(r"force_delete_snapshot\\s*=\\s*false\\b", pkr) is not None)
     check("POL-16", "Orchestrator Emits Unified Strict restoreproof.evidence.v1 Schema & Rejects Unimplemented QUIESCED",
           '"schema_version": "restoreproof.evidence.v1"' in orch and 'ALLOWED_SNAPSHOT_MODES = {"CRASH_CONSISTENT"}' in orch)
 
@@ -183,6 +184,18 @@ def run_audit() -> dict[str, Any]:
         and "_parse_utc_datetime" in orch
         and "source_volume_ids" in orch
         and 'snap.get("VolumeId")' in orch
+        and 'snap.get("SnapshotId")' in orch
+        and 'actions   = ["ssm:*", "ssmmessages:*"]' not in cl_tf
+        and all(action in cl_tf for action in (
+            "ssm:UpdateInstanceInformation",
+            "ssm:GetDocument",
+            "ssm:ListInstanceAssociations",
+            "ssm:UpdateInstanceAssociationStatus",
+            "ssmmessages:CreateControlChannel",
+            "ssmmessages:CreateDataChannel",
+            "ssmmessages:OpenControlChannel",
+            "ssmmessages:OpenDataChannel",
+        ))
         and "validator_root_volume_id" in orch
         and "internet_gateways" in teardown
         and "route_tables" in teardown
