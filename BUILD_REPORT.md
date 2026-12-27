@@ -1,6 +1,8 @@
 # RestoreProof — RC5 Build & Verification Report
 
 **Project:** PostgreSQL 17 crash-consistent multi-volume EBS recovery assurance  
+**Preserved baseline artifact/version:** v6.2-Hardening-RC4  
+**Target milestone:** January 30, 2027 (planning target; external gates and approvals apply)  
 **Region:** ap-south-1 (Mumbai)  
 **Engineering branch:** chatgpt/rc5-engineering  
 **PR:** [#2 — Draft RC5](https://github.com/NAENSTUDIOS/RestoreProof/pull/2), open/draft/unmerged  
