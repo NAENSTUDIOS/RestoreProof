@@ -3,7 +3,7 @@
 > **INTERNAL ENGINEERING PRE-REVIEW — NOT A HUMAN SCORECARD A ACCEPTANCE**  
 > This document does **not** substitute for six real independent human reviewers, does **not** award Phase 3 points (`0/10`), and does **not** authorize Design Freeze.
 
-**Baseline commit:** `5c0118c45aa82340098f3656326c99b1a23567f1`  
+**Original review baseline:** `5e12c12bb23bffc98c469048064f23cb5e37f13a`  
 **Reviewer instructions:** [`scorecard-a-reviewer-brief.md`](scorecard-a-reviewer-brief.md)  
 **Official Scorecard A register:** [`principal-review-board-scorecards.md`](principal-review-board-scorecards.md)
 
@@ -54,3 +54,36 @@ No external invitations have been sent. No reviewer names, affiliations, scores,
 
 ### Defect fixed in prior commit (`5e12c12`)
 - `docs/release/PHASE5_RESOURCE_AND_DEPLOYMENT_MANIFEST.md` listed `11` resources for `infra/bootstrap-oidc` and `33` resources for `infra/cleanroom`; programmatic count confirmed **12** and **35** respectively (`55` total `resource` blocks, `13` `data` blocks). Corrected in `5e12c12`.
+
+
+---
+
+## 3. Addendum — completed six-role AI specialist review (27 December 2026)
+
+The detailed report is [`phase3-ai-specialist-review-2026-12-27.md`](phase3-ai-specialist-review-2026-12-27.md).
+
+This addendum **supersedes the earlier “No Critical or High defects found” overall conclusion**. A second implementation-level pass found two Medium and two Low findings:
+
+| ID | Severity | Role lenses | Finding | Status |
+|---|---|---|---|---|
+| RP-AI-REV-01 | Medium | Solutions Architecture; SRE | Snapshot parsing accepted an inconsistent/missing shared `StartTime`, missing or duplicated source `VolumeId`, and duplicated `SnapshotId`. | Fixed in orchestrator; regression cases added. |
+| RP-AI-REV-02 | Medium | AWS Infrastructure; Cloud Security | SSM VPC endpoint policy used `ssm:*` / `ssmmessages:*` despite a narrower validator role. | Fixed: endpoint allow-list narrowed to eight required actions. |
+| RP-AI-REV-03 | Low | DevOps / Platform | Packer `force_delete_snapshot` comment overstated failed-build cleanup semantics. | Fixed: set false and corrected the comment. |
+| RP-AI-REV-04 | Low | Technical Hiring Manager | README phase/CI status lagged behind owner-accepted Phase 1 and the newer master status. | README and status documents reconciled; final PR description refresh remains. |
+
+**Remediation code commit:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46`.  
+**Review report commit:** `d6ed029b41159c3864b9e9d33748859cfa174917`.  
+**Exact-head CI after remediation:** Not yet verified. Run #226 remains the last successful exact-head run, on pre-remediation commit `5e12c12bb23bffc98c469048064f23cb5e37f13a`.
+
+### Six role dispositions
+
+1. **Senior AWS Cloud Engineer:** Private, no-NAT/no-IGW cleanroom topology is appropriate for the stated isolation goal. Endpoint policy now mirrors the validator's required SSM/ssmmessages action set. Live endpoint/DNS/agent connectivity still needs authorized AWS proof.
+2. **Senior Solutions Architect:** Crash-consistent-only design scope is explicit; quiesced mode remains unimplemented and rejected. Snapshot response validation now enforces the shared timestamp and distinct volume/snapshot identities.
+3. **Senior DevOps Engineer:** Workflow SHA pinning, lockfiles and separate plan/apply identities are strong controls. Packer lifecycle wording/setting corrected. New source revision awaits exact-head CI; synthetic AMI validation does not establish regional AMI provenance.
+4. **Senior SRE:** Durable snapshot-operation journal, bounded reconciliation, lease expiry plus terminal SFN protection, and fail-closed cleanup behavior are strong offline controls. Live RTO/RPO, EBS recovery and reaper behavior remain unproven.
+5. **Chief Cloud Security Lead:** Validator role is already scoped; the endpoint policy is now narrowed as an additional defense-in-depth boundary. No live policy simulation, Access Analyzer or CloudTrail proof was performed.
+6. **Technical Hiring Manager:** Project has a clear evidence-first recovery narrative. README and master status now distinguish local/hosted/static checks from AWS live proof. Keep demo claims constrained to evidence actually produced.
+
+### Governance and release boundary
+
+These are six role-based assessments by one AI reviewer, **not six independent agents or six independent humans**. The actual human reviewer tracker above remains Pending for all six people; Phase 3 remains `0/10`; no Design Freeze is granted. The ₹0 additional-spend restriction remains unchanged. Phases 4–7 are not authorized. PR #2 remains open, draft and unmerged.
