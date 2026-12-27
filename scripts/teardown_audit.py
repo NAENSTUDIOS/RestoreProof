@@ -55,6 +55,45 @@ def build_ami_deregister_request(image_id: str) -> dict[str, Any]:
     return {"ImageId": image_id, "DeleteAssociatedSnapshots": True}
 
 
+def subtract_inventory_baseline(
+    current: dict[str, list[str]],
+    baseline: dict[str, list[str]],
+) -> dict[str, list[str]]:
+    """Return new resource IDs relative to a complete account-wide inventory baseline.
+
+    This is a change detector, not an ownership classifier. New resources still require
+    manual ownership/creation-time verification before any deletion is authorized.
+    """
+    expected = set(ALL_RESOURCE_CLASSES)
+    if not isinstance(baseline, dict) or set(baseline) != expected:
+        missing = sorted(expected - set(baseline or {})) if isinstance(baseline, dict) else sorted(expected)
+        extra = sorted(set(baseline) - expected) if isinstance(baseline, dict) else []
+        raise ValueError(
+            f"Baseline must contain exactly all {len(expected)} resource classes; "
+            f"missing={missing}, extra={extra}"
+        )
+    if not isinstance(current, dict):
+        raise ValueError("Current inventory must be a resource-class mapping")
+
+    delta: dict[str, list[str]] = {}
+    for resource_type, baseline_ids in baseline.items():
+        current_ids = current.get(resource_type)
+        if not isinstance(baseline_ids, list) or any(not isinstance(item, str) or not item for item in baseline_ids):
+            raise ValueError(f"Baseline class {resource_type!r} must contain only non-empty string IDs")
+        if len(set(baseline_ids)) != len(baseline_ids):
+            raise ValueError(f"Baseline class {resource_type!r} contains duplicate resource IDs")
+        if current_ids is None:
+            continue
+        if not isinstance(current_ids, list) or any(not isinstance(item, str) or not item for item in current_ids):
+            raise ValueError(f"Current class {resource_type!r} must contain only non-empty string IDs")
+        if len(set(current_ids)) != len(current_ids):
+            raise ValueError(f"Current class {resource_type!r} contains duplicate resource IDs")
+        new_ids = sorted(set(current_ids) - set(baseline_ids))
+        if new_ids:
+            delta[resource_type] = new_ids
+    return delta
+
+
 def evaluate_teardown_inventory(
     inventory: dict[str, list[str]],
     declared_exceptions: set[str] | None = None,
@@ -428,7 +467,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--include-untagged",
         action="store_true",
-        help="Audit all resources in the region without filtering by Project tag (catches untagged orphans).",
+        help="Inventory all resources in the selected region and account-global IAM/Budgets/S3; use a saved baseline to isolate new IDs.",
+    )
+    parser.add_argument(
+        "--save-inventory-json",
+        type=Path,
+        help="Save the complete raw inventory for use as a pre-deployment baseline. Live mode only.",
+    )
+    parser.add_argument(
+        "--baseline-json",
+        type=Path,
+        help="Compare a complete current inventory with a previously saved full inventory; requires --include-untagged.",
     )
     parser.add_argument(
         "--declared-exception",
@@ -437,6 +486,10 @@ def main(argv: list[str] | None = None) -> int:
         help="Resource ID explicitly allowed to remain (e.g., long-lived evidence bucket or AMI ID).",
     )
     args = parser.parse_args(argv)
+    if args.baseline_json and not args.include_untagged:
+        parser.error("--baseline-json requires --include-untagged for a full-scope comparison")
+    if args.save_inventory_json and not args.live:
+        parser.error("--save-inventory-json is available only with --live")
 
     if args.live:
         inventory = collect_live_direct_inventory(
@@ -447,12 +500,38 @@ def main(argv: list[str] | None = None) -> int:
     else:
         inventory = json.loads(args.inventory_json.read_text(encoding="utf-8"))
 
+    if args.save_inventory_json:
+        args.save_inventory_json.parent.mkdir(parents=True, exist_ok=True)
+        args.save_inventory_json.write_text(
+            json.dumps(inventory, indent=2, sort_keys=True) + "\\n",
+            encoding="utf-8",
+        )
+
+    baseline_counts: dict[str, int] | None = None
+    current_counts = {key: len(value) for key, value in inventory.items()}
+    if args.baseline_json:
+        baseline = json.loads(args.baseline_json.read_text(encoding="utf-8"))
+        baseline_counts = {key: len(value) for key, value in baseline.items()} if isinstance(baseline, dict) else {}
+        inventory = subtract_inventory_baseline(inventory, baseline)
+
     report = evaluate_teardown_inventory(
         inventory=inventory,
         declared_exceptions=set(args.declared_exception),
         region=args.region,
         project=args.project,
     )
+    report["inventory_scope"] = (
+        "full_region_and_account_global_delta_from_baseline"
+        if args.baseline_json
+        else ("full_region_and_account_global" if args.include_untagged else "project_tag_or_name_filtered")
+    )
+    report["current_resource_counts"] = current_counts
+    report["baseline_resource_counts"] = baseline_counts
+    report["ownership_verification"] = (
+        "NEW_IDS_REQUIRES_MANUAL_OWNERSHIP_REVIEW" if args.baseline_json
+        else ("NOT_ESTABLISHED_FOR_UNTAGGED_RESOURCES" if args.include_untagged else "PROJECT_FILTER_APPLIED")
+    )
+    report["automated_deletion_performed"] = False
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0 if report["teardown_clean"] else 2
 
