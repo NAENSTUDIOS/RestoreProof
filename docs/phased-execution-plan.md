@@ -23,8 +23,8 @@ The project is at **65/100 weighted completion points**. This is a project-manag
 Latest verified repository facts:
 - Preserved `main` and `integration/rc5` baseline: `df70af4744467b41bbfa8054568a005202bfb8b2` (RC4; unchanged).
 - Source-code candidate containing the 17 tracked defect closures: `833aa4317ee247a6ef2fa310952c06f18f9be362`.
-- Current ChatGPT engineering branch head at last exact-head verification: `6b8983c4c122e4cae62cc9a8b4ef25b79dbb1c24`.
-- Latest exact branch-head GitHub Actions run [#184](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064143945): SUCCESS on `6b8983c4c122e4cae62cc9a8b4ef25b79dbb1c24`; both hosted jobs passed.
+- Exact-head CI baseline before preparation of the consolidated owner package: `af48763e669f9464f5dd9ef2eb7c1789783f7722`.
+- Latest completed exact-head GitHub Actions run before the owner-package additions: [#186](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064842083): SUCCESS on `af48763e669f9464f5dd9ef2eb7c1789783f7722`; both hosted jobs passed. The added owner package and reviewer/cost worksheets are being checked by a subsequent exact-head run.
 - Runner implementation revision: `f3e29a00f85e80a1c123b8708c29727d744d0281`; runner-specific exact-head CI [#52063392345](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063392345) also passed both jobs.
 - The offline suite passed 173 tests with zero failures/errors/skips; PowerShell runner syntax and safety-contract tests passed. Terraform all three roots, Packer static validation, Checkov, TFLint, ShellCheck and strict lock inventory passed. Hosted PostgreSQL 17 graceful and forced-crash/WAL recovery, row integrity, `pg_amcheck`, `pg_checksums` and cleanup passed.
 - ChatGPT PR #2 is open, draft and unmerged, targeting `integration/rc5`. Independent reviewer submissions remain pending.
@@ -42,7 +42,7 @@ These results do **not** prove a live AWS EBS snapshot/restore, Nitro NVMe mappi
 6. **AWS actions require a separate approval.** AWS API reads (including SSM/EC2 AMI discovery), Terraform apply/destroy, Packer build, IAM changes, deployments and live drills are not authorized by this plan.
 7. **Keep evidence and source separate.** Hosted Linux tests, local Windows tests, static validation, live AWS evidence, Scorecard A and Scorecard B are distinct evidence classes.
 8. **No feature expansion during closure.** Fix defects and gaps required by acceptance criteria; do not add unrelated features or redesign the agreed architecture.
-9. **Owner execution is deferred to the final handoff.** The owner has requested no interim terminal actions. ChatGPT completes repository-side engineering, documentation and hosted verification first, then provides one consolidated owner execution package. This sequencing choice does not waive Windows, AWS, reviewer or approval gates and does not convert pending evidence into a pass.
+9. **Consolidated afternoon execution pack.** The owner-facing all-phase sequence is `docs/afternoon-execution-pack.md`; the reviewer request and Phase 4 cost authorization worksheet are `docs/scorecard-a-reviewer-brief.md` and `docs/phase4-cost-authorization-worksheet.md`. These documents prepare the owner actions but do not waive Windows, AWS, reviewer or approval gates and do not convert pending evidence into a pass.
 
 ## 3. Remaining phase map
 
@@ -211,6 +211,10 @@ A phase marked `BLOCKED` or `FAIL` does not earn its points and does not authori
 **Current total: 65/100.** Do not increase this score for writing a plan, preparing commands or receiving verbal intent. Award points only when the corresponding phase exit evidence is accepted.
 
 ## 6. Authoritative companion documents
+
+- `docs/afternoon-execution-pack.md` — consolidated owner procedure and evidence requirements for Phases 1–7.
+- `docs/scorecard-a-reviewer-brief.md` — copy-ready independent reviewer brief and role-specific challenge areas.
+- `docs/phase4-cost-authorization-worksheet.md` — resource-by-resource cost, funding, security and change-authorization worksheet.
 
 - `docs/jan20-execution-playbook.md` — detailed operator commands and guarded AWS runbook.
 - `docs/final-owner-handoff.md` — consolidated Phase 1 Windows setup and one-session handoff.
