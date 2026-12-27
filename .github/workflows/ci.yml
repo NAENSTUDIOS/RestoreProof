@@ -116,7 +116,7 @@ jobs:
 
       - name: Terraform Format & Offline Validation (All Three Roots)
         run: |
-          terraform fmt -check -recursive infra/
+          terraform fmt -diff -check -recursive infra/
           terraform -chdir=infra/bootstrap-oidc init -backend=false -input=false
           terraform -chdir=infra/bootstrap-oidc validate
           terraform -chdir=infra/evidence init -backend=false -input=false
