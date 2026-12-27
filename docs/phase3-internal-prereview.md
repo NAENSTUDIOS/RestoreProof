@@ -103,3 +103,26 @@ These are additional code/documentation improvements following the six-role revi
 6. **Historical costs withdrawn:** `docs/cost-model.md` and BLOCKER-004 no longer present v1.1 illustrative drill/endpoint amounts as current prices. A dated AWS Pricing Calculator estimate with exact architecture dimensions and verified funding coverage is required; additional out-of-pocket remains ₹0.
 
 **Latest accepted validation boundary:** Run #243 is the latest fully successful baseline before these subsequent readiness-hardening commits. The new Phase 2 helper, IAM policy test, teardown baseline-delta code/tests, CI parsing changes and synchronized docs must pass a new exact-head CI run before they are accepted. Phase 2 has not been run live and Phases 4–7 remain not approved/not authorized.
+
+
+---
+
+## 5. Latest hardening CI and owner gate status (27 December 2026)
+
+**Code changes tested in Run #265:** commit `5214f6d7c4273115d6a3ae3f372d0c27a21f91f1`. At the time of this tracker update:
+- The 182-test offline suite passed, including the new Phase 2 IAM policy/helper contracts and baseline-diff teardown tests.
+- Policy-as-code, structural audit, strict lockfile and synthetic evidence checks passed.
+- Packer 1.16.3 init/format/static validate passed with a synthetic AMI input.
+- Terraform format and backend-free init/validate passed for all three roots.
+- Windows PowerShell 5.1 parsed both the Phase 1 and Phase 2 PowerShell scripts successfully.
+- Checkov/TFLint and the PostgreSQL graceful/forced-crash job were still running; the final Run #265 conclusion must be checked before accepting this code head.
+- Subsequent docs-only synchronization commits (including the review report and funding-options rewrite) require a new exact-head run before they become the final verified branch baseline.
+
+### Remaining human and external gates
+
+- Phase 2: administrator attaches the exact `docs/phase2/phase2-read-only-iam-policy.json`; owner reconfirms the existing limited read-only AWS authorization; only then may `scripts/verify_phase2_ami.ps1 -ExecuteReadOnlyLookups` be run. It has not been executed.
+- Phase 3: all six genuine human reviewer rows above remain Pending. AI assessments cannot be entered as human scores or signatures.
+- Phase 4: no current dated AWS Pricing Calculator estimate or verified eligible funding is recorded. Old illustrative rates and totals are withdrawn; additional out-of-pocket remains ₹0.
+- Phases 5–7: remain NOT AUTHORIZED / DEFERRED. No deployment, build, restore, destructive teardown or release action has been taken.
+
+The teardown baseline process is a read-only comparison and a manual ownership-review aid; it is not a deletion mechanism. A newly appearing untagged resource must never be automatically assumed to belong to RestoreProof.
