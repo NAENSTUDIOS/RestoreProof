@@ -4,7 +4,7 @@
 **Region:** `ap-south-1` (Mumbai, single AZ default)  
 **Terraform version:** `1.10.5` (provider locks committed; validated offline in isolated Linux container with zero AWS calls)  
 **Engineering branch:** `chatgpt/rc5-engineering` (current code changes are still subject to exact-head CI)  
-**Last fully verified baseline:** `8a2b8866f6b5bc728dc5aebbcf886d3d21f61156` ([Run #243](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129793535)); the Phase 2 helper and baseline-aware teardown additions are newer and not yet CI-verified.
+**Last successful code-validation commit:** `5214f6d7c4273115d6a3ae3f372d0c27a21f91f1` ([Run #265](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52132619249), all three jobs passed). Phase 2 helper, IAM policy contract and baseline-aware teardown code/tests passed; later documentation synchronization requires its own exact-head CI run.
 
 ---
 
