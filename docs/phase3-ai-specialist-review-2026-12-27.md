@@ -18,12 +18,12 @@ The code review identified two Medium-severity defense-in-depth/correctness find
 |---|---|---|---|
 | RP-AI-REV-01 | Medium | Snapshot-set parser did not require a common `StartTime`, unique non-empty source `VolumeId` values, or unique `SnapshotId` values. | Parser now validates the coordinated two-volume snapshot set and known AWS states; regression tests cover malformed and inconsistent sets. |
 | RP-AI-REV-02 | Medium | The shared SSM VPC endpoint policy granted wildcard `ssm:*` and `ssmmessages:*` actions despite the validator role using a much narrower action set. | Endpoint policy now allows only the eight SSM Agent and session-channel actions required by the validator role. |
-| RP-AI-REV-03 | Low | Packer comment incorrectly described `force_delete_snapshot` as failed-build cleanup. | Set to `false` and corrected the comment to describe the option's AMI deregistration relationship. |
+| RP-AI-REV-03 | Low | Packer comment incorrectly described `force_delete_snapshot` as failed-build cleanup. | Set to `false` and corrected the comment to describe the option's AMI deregistration relationship. The policy-as-code gate now asserts that this project keeps `force_delete_snapshot = false`. |
 | RP-AI-REV-04 | Low | README and PR description contained stale phase/CI claims and no longer matched the project master status. | README and internal status records reconciled; PR description remains to be refreshed with the final review commit and CI disposition. |
 
-**Remediation code commit:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46`  
+**Remediation code commits:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46` (implementation and first policy guards), `da2d72d3cfdc30d7d62d87b13bca528774daefe6` (policy-as-code now also guards the endpoint allow-list and retained-AMI Packer setting).  
 **Last successful exact-head hosted CI before these changes:** Run #226 (`52109386930`) on `5e12c12bb23bffc98c469048064f23cb5e37f13a`.  
-**Post-remediation exact-head CI:** Not yet observed. The review code changes must pass the repository's exact-head CI before being treated as verified. Do not infer a pass from the prior run.
+**Post-remediation exact-head CI:** Run #234 (`52128591326`) was triggered on the latest code commit while this report was being updated; its workflow had not completed at that point. Inspect the final Actions conclusion before treating the changes as verified. Do not infer a pass from the prior Run #226.
 
 ## Role 1 — Senior AWS Cloud Engineer / Infrastructure
 
@@ -55,7 +55,7 @@ The existing validator principal restriction remains in place. This is least-pri
 5. A known snapshot state; `error` is rejected.
 6. No duplicate volume role and no root-volume role.
 
-Regression tests cover the valid pair and mismatched/missing timestamp, missing/duplicate volume ID, duplicate snapshot ID, unknown state, error state and incorrect cardinality.
+Regression tests cover the valid pair and mismatched/missing timestamp, missing/duplicate volume ID, duplicate snapshot ID, unknown state, error state and incorrect cardinality. The IaC policy auditor also rejects the old wildcard endpoint actions and requires the exact SSM Agent action family.
 
 **Residual decision:** Do not expand the design statement to “application-consistent” or “quiesced” without freeze/thaw implementation and its own recovery tests. Live restore must later verify the real `StartTime`, source-volume mapping and restored device mapping from AWS responses.
 
