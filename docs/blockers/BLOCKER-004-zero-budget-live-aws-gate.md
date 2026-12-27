@@ -2,44 +2,42 @@
 
 **Blocker ID:** BLOCKER-004  
 **Phase:** 4–7 — Cost authorization, AWS provisioning, live restore drill, teardown & release  
-**Component:** `docs/phase4-cost-authorization-worksheet.md`, `infra/*`, `packer/validator-ami.pkr.hcl`  
 **Severity:** Critical (blocks all chargeable AWS operations)  
-**Status:** OPEN — ₹0 additional AWS budget in effect  
-**Affected functionality:** Terraform apply/destroy, Packer AMI build, live multi-volume EBS snapshot/restore drill, live teardown audit  
+**Status:** OPEN — approved additional out-of-pocket AWS budget remains **₹0**  
+**Affected functionality:** Terraform apply/destroy, Packer AMI build, live multi-volume EBS snapshot/restore, Object Lock evidence retention and live teardown.
 
-### Actual problem
+## Actual problem
 
-The approved additional out-of-pocket AWS budget is **₹0**. Provisioning AWS resources, building an AMI, running a live EBS restore drill, and retaining S3 Object Lock evidence can incur charges (estimated ~`₹6.14` incl. 18% GST for a 1-hour drill, plus ~`₹43.82/mo` if keeping an 8 GB AMI snapshot, or ~`₹1,759.21/mo` if SSM interface endpoints are left orphaned).
+No complete current regional cost estimate or verified funding source has been accepted. The historical v1.1 cost-model figures (including the earlier one-hour drill, AMI snapshot and endpoint orphan amounts) are withdrawn as an approval basis. They depended on illustrative unit prices, an FX assumption, tax treatment, a fixed runtime and specified-but-unverified resource quantities. They are not current guaranteed prices and must not be used to authorize a live drill.
 
-### Reproduction
+The approved additional out-of-pocket budget is **₹0**. A live operation is permitted only if the owner verifies that every expected and failure-path charge, including tax and retained storage, is fully covered by eligible funding/credits and separately approves the exact operation. No such verified funding or authorization is recorded.
 
-Not applicable (financial and change-authorization gate).
+## Why a cost notification is insufficient
 
-### Error output
+The Terraform `$5` AWS Budget is notification-only. It is not a spending cap, does not stop resources and cannot guarantee that charges stay below a threshold. Interface endpoints continue to bill while provisioned; EBS snapshots, AMI backing snapshots, S3 versions and Object Lock evidence can remain billable after compute teardown.
 
-None — no deployment or spend attempted.
+## Work completed without AWS spend
 
-### Root cause
+- The architecture and deployment manifest were reviewed offline.
+- The detailed Phase 4 worksheet lists resource-level dimensions, funding, tax, FX, retention, upper-bound and approval fields.
+- The cost model now explicitly marks old illustrative prices as withdrawn and requires a current AWS Pricing Calculator estimate.
+- The teardown runbook has been changed to require a saved destroy plan, explicit owner approval and a baseline-aware read-only inventory comparison. No automatic destroy or broad deletion is instructed.
+- No live AWS resource has been created or modified for this review.
 
-The $5 Terraform AWS Budget is notification-only, not a hard spending cap. Free Tier or promotional credits cannot be assumed without explicit owner verification and approval.
+## Required owner action
 
-### Work already attempted
+1. Verify the available credits/funding privately in the billing account and confirm eligible services, regions, tax coverage and expiry.
+2. Freeze the exact source commit and all resource dimensions in `docs/phase4-cost-authorization-worksheet.md`.
+3. Generate and attach a current AWS Pricing Calculator estimate for `ap-south-1`, including upper-bound/failure/retry and retention costs.
+4. Ensure the additional out-of-pocket amount remains ₹0.
+5. Sign the worksheet and separately authorize each exact operation (plan, apply, Packer build, live restore, evidence write, destroy and any AMI/snapshot deletion). Each approval must reference the exact commit, resource list and time window.
 
-- Audited itemized cost model (`docs/cost-model.md`) and prepared authorization worksheet (`docs/phase4-cost-authorization-worksheet.md`).
-- Validated all three Terraform roots (`infra/bootstrap-oidc`, `infra/evidence`, `infra/cleanroom`) and Checkov (`219/0/27`) in an isolated Linux container with zero AWS calls.
+## Stop conditions
 
-### Required owner action
+If credit coverage is uncertain, a service/tax is uncovered, an endpoint/retained object cost is not quantified, or resource ownership/deletion is unclear, the live drill remains blocked. Do not substitute the old illustrative ₹6.14 / ₹43.82 / ₹1,759.21 amounts for current pricing.
 
-Complete and sign `docs/phase4-cost-authorization-worksheet.md` with current AWS Pricing Calculator estimates, verified credit/funding coverage, exact resource lifetime, teardown deadline, and explicit change authorization before any Phase 5–7 AWS mutation.
+## Resume prompt
 
-### Recommended solution
+`I have completed docs/phase4-cost-authorization-worksheet.md with a dated AWS Pricing Calculator estimate and verified funding coverage. Review the exact resource list and cost ceiling only; do not apply or deploy until I separately approve the named action.`
 
-Keep all AWS infrastructure undeployed until Phases 1–3 are closed and an approved zero-out-of-pocket funding source covers the exact upper-bound drill cost.
-
-### Resume prompt
-
-`I have completed and approved docs/phase4-cost-authorization-worksheet.md with verified funding coverage and authorize the exact Phase 5 plan for commit <SHA>. Do not apply until I review the plan.`
-
-### Work that can continue
-
-Local offline tests, mocked failure-injection tests, static validation, and documentation.
+**Current disposition:** BLOCKED / NOT APPROVED. Additional AWS spend remains **₹0**.
