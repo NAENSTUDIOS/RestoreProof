@@ -235,3 +235,45 @@ No other Phase 1 requirement is waived. Do not change the native Windows gate re
 Phase 2 is the next phase, but it is not authorized to begin yet. It requires a separate explicit owner approval for read-only STS/SSM/EC2 AMI discovery in `ap-south-1`. No AWS reads, resource changes, deployments, Packer builds, snapshots/restores or spend are authorized by this acceptance.
 
 PR #2 remains open, draft and unmerged. The ₹0 additional AWS spend constraint remains in force.
+
+
+---
+
+## Addendum — exact-head Run #217 and raw evidence audit complete (27 December 2026)
+
+**Verified exact-head hosted CI (Run #217)**
+- Commit: `e1ce50915ec3f7b85382923ad081e0979bddd647`
+- GitHub Actions [Run #217](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52075085340): **SUCCESS**
+- All three jobs passed:
+  1. Offline verification.
+  2. PostgreSQL 17 graceful and forced-crash recovery.
+  3. Windows PowerShell 5.1 script parsing.
+
+**Raw evidence audit status — COMPLETE**
+Local inspection of the ignored evidence directories under `artifacts/phase-1-windows/` confirmed:
+- `linux-container-validation-20261227T071221044Z/01-docker-build.log`: `/tmp/terraform.zip: OK` (SHA-256 `0566a24f5332098b15716ebc394be503f4094acba5ba529bf5eb0698ed5e2a90`) on base digest `python@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2`.
+- `linux-container-validation-20261227T071221044Z/02-terraform-gate-b.log`: `FMT_EXIT=0`; `infra/bootstrap-oidc`, `infra/evidence`, and `infra/cleanroom` each completed `init -backend=false -input=false -lockfile=readonly` and `validate` with exit `0` (`Success! The configuration is valid.`).
+- `linux-container-validation-20261227T071221044Z/03-checkov-gate-d.log`: Checkov `3.2.389` reported `219 passed, 0 failed, 27 skipped`, exit `0`.
+- `linux-container-validation-20261227T071221044Z/linux-container-validation-report.json`: `aws_mounts=NONE`, `aws_credentials_passed=false`, temporary images and `repo.tar` snapshots removed (`true`).
+- `gate-e-20261227T065758225Z/scenario-results/`: graceful (`200/200`, `shut down`, `INTEGRITY_OK`, `pg_amcheck=PASS`, 0 mismatches), forced-crash (`200/200`, `in production`, `INTEGRITY_OK`, `pg_amcheck=PASS`, 0 mismatches), `copied-cluster-state.json` matches `in production`, both TSV files contain 200 rows.
+- Secret scan across `artifacts/phase-1-windows/*/*.{json,log,txt}`: **0 matches**.
+
+**Phase 1 exit-criteria checklist**
+
+| # | Exit criterion | Status |
+|---|---|---|
+| 1 | Owner acceptance of isolated Linux-container Gates B and D | **DONE** (`e1ce509`) |
+| 2 | Raw Phase 1 Windows report, transcript, and Gate E scenario artifacts reviewed | **DONE** |
+| 3 | Raw isolated Linux-container report and logs reviewed and secret-scanned | **DONE** |
+| 4 | Exact-head Gate F verified green | **DONE** (Run #217 on `e1ce509`; any new commit requires its own run) |
+| 5 | Native Windows Smart App Control restrictions preserved without relabeling | **DONE** |
+| 6 | Explicit owner acceptance (or authorized privileged rerun) of the two Windows `WinError 1314` symlink sub-check skips | **PENDING OWNER DECISION** |
+
+**Two documented Windows symlink skips (NOT yet owner-accepted)**
+- `test_v62_05_pgdata_mount_incorrect_fails_before_pg_start` (script-order assertion ran and passed on Windows; only `symlink_to` skipped on `WinError 1314`).
+- `test_v62_06_broken_pgwal_symlink_fails_before_pg_start` (skipped on `WinError 1314`).
+- Both run in full on hosted Linux CI without weakening assertions. Windows privileges and Smart App Control remain unchanged.
+
+**Phase 1 status:** **CONDITIONAL / IN PROGRESS (0/5 points)** until the owner explicitly accepts or resolves the two documented symlink skips. No AWS operations, credential reads, deployments, or spend have occurred (additional AWS budget: ₹0).
+
+**PR status:** PR #2 remains open, draft, and unmerged.
