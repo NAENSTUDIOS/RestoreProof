@@ -306,16 +306,12 @@ try {
         }
 
         # Fail early with an actionable message when the Docker Desktop Linux engine is stopped.
-        $dockerProbe = @(& docker info --format "{{.OSType}}" 2>&1)
+        $dockerProbe = @(& docker info 2>&1)
         $dockerProbeExitCode = $LASTEXITCODE
         if ($dockerProbeExitCode -ne 0) {
             $dockerProbeText = ($dockerProbe | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine
             throw ("Docker Desktop engine is not reachable. Start Docker Desktop, wait for the engine to become ready, and select Linux containers. Docker reported: " + $dockerProbeText)
         }
-        if (($dockerProbe -join "").Trim() -ne "linux") {
-            throw "Docker Desktop is reachable, but it is not using Linux containers. Switch Docker Desktop to Linux containers and rerun Phase 1."
-        }
-
         $launcher = Invoke-NativeCaptured -Label "Python 3.12 launcher check" -Executable "py" -Arguments @("-3.12", "--version")
         $venvPath = Join-Path $repoRoot ".venv"
         $script:PythonExe = Join-Path $venvPath "Scripts/python.exe"
