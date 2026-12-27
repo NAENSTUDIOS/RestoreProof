@@ -4,7 +4,7 @@
 **Region:** `ap-south-1` (Mumbai)  
 **Preserved baseline:** `v6.2-Hardening-RC4`  
 **Candidate:** `v6.2-Hardening-RC5` on `chatgpt/rc5-engineering`  
-**Safety:** ₹0 additional AWS spend during engineering. No AWS API operations, deploy, Terraform apply/destroy, Packer build or live EBS drill without explicit human approval.
+**Safety:** ₹0 additional AWS spend during engineering. No AWS API operations, deploy, Terraform apply/destroy, Packer build or live EBS drill without explicit human approval. The consolidated owner sequence is [`afternoon-execution-pack.md`](afternoon-execution-pack.md); reviewer and Phase 4 approval materials are [`scorecard-a-reviewer-brief.md`](scorecard-a-reviewer-brief.md) and [`phase4-cost-authorization-worksheet.md`](phase4-cost-authorization-worksheet.md).
 
 ## Current status — 27 December 2026
 
@@ -13,12 +13,14 @@
 - **Hosted Gate C — STATIC PASS:** Packer 1.16.3, Amazon plugin 1.3.3, `packer init`, `packer fmt -check`, and `packer validate` pass. CI downloads the official AWS CLI 2.44.5 ARM64 ZIP and confirms its SHA-256 matches the committed Packer default; the PostgreSQL image digest also matches its Packer default. The hosted check used a syntax-valid synthetic AMI ID and does not establish that a real AMI exists in `ap-south-1`; the real pinned source AMI ID remains an operator input. No build.
 - **Hosted Gate D — PASS:** Bash syntax and ShellCheck on all four `.sh` files; Checkov 219 passed / 0 failed / 27 documented skips; TFLint 0.66.0 across all three roots.
 - **Hosted Gate E — PASS (Ubuntu):** PostgreSQL 17 graceful and forced-crash/WAL recovery both passed with watermark 200/200, integrity `INTEGRITY_OK`, online `pg_amcheck`, row stream 1..200 and payload SHA-256 all verified, `pg_checksums` zero bad checksums, and containers/network/volumes removed.
-- **Hosted Gate F — PASS:** Exact runner-head GitHub Actions [Run #170](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52010843980) completed successfully on `0f5d2e659a478784376e7ffd707df934b735d23a`; both jobs passed. The offline suite passed 170 tests with 0 failures, 0 errors and 0 skips; PowerShell parsing, runner safety contract, Terraform, Packer static validation, Checkov, TFLint, ShellCheck, strict locks and hosted PostgreSQL 17 graceful/forced-crash recovery all passed.
+- **Hosted Gate F — PASS at the last completed expanded baseline:** [Run #186](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064842083) completed successfully on `af48763e669f9464f5dd9ef2eb7c1789783f7722`; both jobs passed. The offline suite passed 173 tests with 0 failures, 0 errors and 0 skips; PowerShell parsing, runner safety contract, Terraform, Packer static validation, Checkov, TFLint, ShellCheck, strict locks and hosted PostgreSQL 17 graceful/forced-crash recovery all passed. The new owner execution pack has its own exact-head CI run pending.
 - **Gate G — NOT APPROVED:** No six-role independent signed reviews or Design Freeze approval exist. Scorecard A and Scorecard B remain separate.
 - **Windows workstation parity — NOT RUN:** Hosted Linux evidence is not represented as execution on the owner's PC. The owner requested that all local execution be deferred until the final consolidated handoff.
 - **Live AWS — NOT RUN:** No live EBS snapshot/restore, Nitro NVMe mapping, S3 Object Lock write/retention verification against AWS, or live teardown audit has been executed.
 
 ## Owner execution schedule
+
+The current afternoon operator sequence is in [`afternoon-execution-pack.md`](afternoon-execution-pack.md). Follow that document for the ordered owner procedure; the older phase fragments below remain technical context.
 
 The owner has directed that no terminal commands or workstation gates be run during this preparation stage. ChatGPT will complete repository-side engineering, tests, documentation and hosted verification before giving one consolidated implementation procedure. The Phase 1 commands below are retained for that final handoff.
 
