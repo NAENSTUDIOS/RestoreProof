@@ -60,15 +60,41 @@ Attach a minimal read-only IAM policy (or switch to an authorized read-only role
       "Sid": "VerifyOfficialAmiMetadata",
       "Effect": "Allow",
       "Action": "ec2:DescribeImages",
-      "Resource": "*"
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "ec2:Region": "ap-south-1"
+        }
+      }
     }
   ]
 }
 ```
 
+### Follow-on local Packer static-validation procedure (after AMI ID is verified; zero AWS, no build)
+
+```powershell
+$env:PACKER_PLUGIN_PATH = (Join-Path (Get-Location).Path ".tools/packer-plugins")
+$pk = ".\.tools\bin\packer-1.16.3\packer.exe"
+$amiId = "<VERIFIED_AP_SOUTH_1_AL2023_ARM64_AMI_ID>"
+& $pk fmt -check packer/validator-ami.pkr.hcl
+& $pk validate `
+  -var="source_ami_id=$amiId" `
+  -var="source_ami_owner=137112412989" `
+  -var="aws_cli_version=2.44.5" `
+  -var="aws_cli_zip_sha256=6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b" `
+  -var="postgres_image=postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85" `
+  -var="git_commit=$(git rev-parse HEAD)" `
+  packer/validator-ami.pkr.hcl
+```
+
+### Latest CI baseline
+
+- Commit `ce336489d10d9fe4b65bac2e7c0a56ffeaba3405`: GitHub Actions [Run #221](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52091887055) (`52091887055`) — **SUCCESS**.
+
 ### Recommended solution
 
-Attach the minimal policy above to the intended Phase 2 reader principal (or confirm the intended read-only profile), then re-run the already-authorized Phase 2 read-only commands.
+Attach the minimal `ap-south-1`-scoped policy above to the intended Phase 2 reader principal (or confirm the intended read-only profile), then re-run the already-authorized Phase 2 read-only commands.
 
 ### Resume prompt
 

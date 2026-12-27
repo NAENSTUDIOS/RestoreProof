@@ -12,9 +12,9 @@
 
 ## 1. Latest Verified Git & CI State
 
-- **Code/doc baseline commit:** `60b2f3f72e076bfec117c1dd63790108755e1f0f` (adds `PROJECT_MASTER_STATUS.md` and `docs/blockers/BLOCKER-001`–`004`)
-- **Last verified exact-head CI:** [Run `52085757972`](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52085757972) on `60b2f3f72e076bfec117c1dd63790108755e1f0f` — **SUCCESS** (PostgreSQL 17 graceful/forced-crash recovery, Windows PowerShell 5.1 parsing, offline verification)
-- **Prior verified exact-head CI:** [Run #217](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52075085340) (`52075085340`) on `e1ce50915ec3f7b85382923ad081e0979bddd647` — **SUCCESS**
+- **Code/doc baseline commit:** `ce336489d10d9fe4b65bac2e7c0a56ffeaba3405` (Phase 1 CLOSED 5/5; Phase 2 IAM blocker recorded redacted)
+- **Last verified exact-head CI:** [Run #221](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52091887055) (`52091887055`) on `ce336489d10d9fe4b65bac2e7c0a56ffeaba3405` — **SUCCESS** (all three jobs passed)
+- **Prior verified exact-head CI:** [Run `52085757972`](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52085757972) on `60b2f3f72e076bfec117c1dd63790108755e1f0f` — **SUCCESS**
 - **Weighted project baseline:** **70 / 100 points** (Phase 1 CLOSED 5/5; 30 remaining across Phases 2–7)
 
 ---
@@ -64,7 +64,7 @@ No `TODO`, `FIXME`, `HACK`, `XXX`, or `NotImplementedError` stubs exist in `lamb
 | **C** | **PASS** | Packer `1.16.3`, `amazon v1.3.3`, AWS CLI `2.44.5` ARM64 ZIP SHA-256 verified |
 | **D** | **PASS via accepted isolated Linux container** | Checkov `3.2.389` (`219 passed, 0 failed, 27 skipped`); native Windows remains **PARTIAL/BLOCKED** by Smart App Control |
 | **E** | **PASS** | Docker Desktop PG17 graceful & forced-crash `200/200`, `INTEGRITY_OK`, `pg_amcheck=PASS`, `pg_checksums: Bad checksums: 0`, cleanup PASS |
-| **F** | **PASS on `60b2f3f` (Run `52085757972`)** | Verify exact-head run on any subsequent docs commit |
+| **F** | **PASS on `ce33648` (Run #221 / `52091887055`)** | Verify exact-head run on any subsequent docs commit |
 
 ---
 
