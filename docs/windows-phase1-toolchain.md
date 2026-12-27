@@ -1,9 +1,9 @@
 # RestoreProof — Phase 1 Windows Toolchain and Execution Contract
 
 **Applies to:** `scripts/run_phase1_windows.ps1`  
-**Runner implementation revision:** `0f5d2e659a478784376e7ffd707df934b735d23a`  
-**Runner code verification:** [GitHub Actions Run #170](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52010843980) — both jobs passed, 170 offline tests.  
-**Latest branch-head verification:** [GitHub Actions Run #172](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52011326453) — both jobs passed on documentation head `88dba31a306e0d3bc333f89a3e5d70ae7d47be5a`.  
+**Runner implementation revision:** `895081b4dd20aa0471fd8819058b386044a49594`  
+**Runner code verification:** [GitHub Actions Run #178](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52062513974) — both jobs passed, 171 offline tests.  
+**Latest branch-head verification:** [GitHub Actions Run #179](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52062654882) — both jobs passed on documentation head `43f6e88e788255393190089ef13ff3595db09f33`.  
 **AWS boundary:** no AWS CLI invocation, SDK/API call, credential lookup, deployment, snapshot, restore, Packer build, Terraform plan/apply/destroy or AWS spend.
 
 ## One command at final handoff

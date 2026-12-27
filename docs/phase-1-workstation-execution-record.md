@@ -7,9 +7,9 @@
 **Repository:** NAENSTUDIOS/RestoreProof  
 **Branch:** `chatgpt/rc5-engineering`  
 **Source-code candidate:** `833aa4317ee247a6ef2fa310952c06f18f9be362`  
-**Runner implementation revision:** `0f5d2e659a478784376e7ffd707df934b735d23a`  
-**Runner code CI:** Run [#170](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52010843980) — SUCCESS; both jobs passed, including the 170-test suite and PostgreSQL 17 recovery.  
-**Latest branch-head CI:** Run [#172](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52011326453) — SUCCESS on documentation head `88dba31a306e0d3bc333f89a3e5d70ae7d47be5a`; both jobs passed.
+**Runner implementation revision:** `895081b4dd20aa0471fd8819058b386044a49594`  
+**Runner code CI:** Run [#178](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52062513974) — SUCCESS; both jobs passed, including the 171-test suite and PostgreSQL 17 recovery.  
+**Latest branch-head CI:** Run [#179](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52062654882) — SUCCESS on documentation head `43f6e88e788255393190089ef13ff3595db09f33`; both jobs passed.
 
 ## Owner execution timing
 
@@ -40,12 +40,12 @@ Scenario-level JSON evidence is also written beneath `artifacts/`. These outputs
 
 | Gate | Scope | Current workstation status | Acceptance |
 |---|---|---|---|
-| A | Python compilation, 170 offline tests, structural/IaC audits, synthetic evidence/tamper checks, strict lock inventory | NOT RUN | Every command exits zero; tampered forged-PASS fixture returns the expected nonzero status 3; lock report says `all_present: true` and `all_valid: true`. |
+| A | Python compilation, 171 offline tests, structural/IaC audits, synthetic evidence/tamper checks, strict lock inventory | NOT RUN | Every command exits zero; tampered forged-PASS fixture returns the expected nonzero status 3; lock report says `all_present: true` and `all_valid: true`. |
 | B | Terraform fmt and backend-free init/validate of all three roots | NOT RUN | `infra/bootstrap-oidc`, `infra/evidence`, and `infra/cleanroom` all validate with `-backend=false`. |
 | C | Packer 1.16.3 init/fmt/static validate, official AWS CLI ARM64 ZIP digest | NOT RUN | Official installer digest matches `6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b`; Packer static validation passes with a synthetic AMI ID only. |
 | D | Bash syntax, ShellCheck, TFLint x3, Checkov | NOT RUN | All commands exit zero; Checkov 3.2.389, TFLint 0.66.0. |
 | E | Docker Desktop PG17 graceful + forced-crash/WAL recovery, row parity, pg_amcheck, pg_checksums and cleanup | NOT RUN | Both scenarios report `INTEGRITY_OK`, a recovered watermark at or above the highest acknowledged write watermark, pg_amcheck PASS, contiguous rows, payload hash pass and zero mismatches; `pg_checksums` says `Bad checksums: 0`; unique Compose containers, network and named volumes are absent after cleanup. |
-| F | Exact-head GitHub Actions | PASS — Run #172 | Latest branch-head CI passed on `88dba31a306e0d3bc333f89a3e5d70ae7d47be5a`; runner implementation itself passed on Run #170. Re-check after any source change. |
+| F | Exact-head GitHub Actions | PASS — Run #179 | Latest branch-head CI passed on `43f6e88e788255393190089ef13ff3595db09f33`; runner implementation itself passed on Run #178. Re-check after any source change. |
 
 ## Toolchain and local side effects
 
