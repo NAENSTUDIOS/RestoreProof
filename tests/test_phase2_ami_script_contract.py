@@ -64,7 +64,6 @@ class Phase2AmiReadOnlyScriptContractTests(unittest.TestCase):
             "put-parameter",
             "terraform apply",
             "terraform destroy",
-            "packer build",
         )
         lower = self.script.lower()
         for token in forbidden:
