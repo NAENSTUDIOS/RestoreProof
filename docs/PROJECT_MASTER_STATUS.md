@@ -12,8 +12,9 @@
 
 ## 1. Latest Verified Git & CI State
 
-- **Code/doc baseline commit:** `5e12c12bb23bffc98c469048064f23cb5e37f13a` (manifest count fix, Phase 3 internal pre-review)
-- **Last verified exact-head CI:** [Run #226](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52109386930) (`52109386930`) on `5e12c12bb23bffc98c469048064f23cb5e37f13a` — **SUCCESS** (all three jobs passed)
+- **Last accepted baseline commit:** `5e12c12bb23bffc98c469048064f23cb5e37f13a` (manifest count fix, Phase 3 internal pre-review)
+- **Last successful exact-head CI:** [Run #226](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52109386930) (`52109386930`) on `5e12c12bb23bffc98c469048064f23cb5e37f13a` — **SUCCESS** (all three jobs passed)
+- **Review-remediation code commit:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46` — snapshot-set validation/tests, SSM endpoint policy tightening, Packer lifecycle correction, and policy-audit guard. **No exact-head Actions result has been verified for this or later documentation commits; re-run CI before treating the candidate as validated.**
 - **Prior verified exact-head CI:** [Run #224](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52101131913) (`52101131913`) on `0a11eeb2afcac0b0cc8d1b614158f1a0c02e1464` — **SUCCESS**
 - **Weighted project baseline:** **70 / 100 points** (Phase 1 CLOSED 5/5; 30 remaining across Phases 2–7)
 
@@ -37,7 +38,7 @@
 
 | Component | Path | Status | Verification |
 |---|---|---|---|
-| Orchestrator Lambda (lease CAS, snapshot/restore, evidence builder) | `lambdas/orchestrator.py` (1,751 lines) | **Complete (offline)** | Unit/contract tests + hosted CI |
+| Orchestrator Lambda (lease CAS, snapshot/restore, evidence builder) | `lambdas/orchestrator.py` | **Review remediation committed; exact-head verification pending** | Prior unit/contract CI passed; new snapshot-set invariants/regressions await exact-head run |
 | Orphan Reaper Lambda (6-hour EventBridge, fail-closed lease/SFN gate) | `lambdas/orphan_reaper.py` (680 lines) | **Complete (offline)** | Fail-closed, mismatch, pagination tests |
 | Step Functions ASL (29 states) | `statemachine/restoreproof_drill.asl.json` | **Complete (offline)** | `structural_audit.py` 29/29 reachable |
 | Evidence schema & verifier | `schemas/evidence.v1.schema.json`, `scripts/verify_evidence.py`, `scripts/sign_evidence.py` | **Complete (offline)** | Synthetic pass/fail/tamper (exit 3) |
@@ -45,8 +46,8 @@
 | Local PG17 recovery harness | `compose.yaml`, `scripts/run_scenario.py`, `scripts/pg_checksums.py`, `scripts/verify_row_stream.py` | **Complete** | Windows Docker Desktop + CI (200/200, `pg_amcheck=PASS`, `Bad checksums: 0`) |
 | Shell validators & init scripts (LF-normalized via `.gitattributes`) | `db/init/010_roles_and_schema.sh`, `scripts/*.sh` | **Complete** | `bash -n` + ShellCheck `0.10.0` PASS |
 | Windows Phase 1 runner (UTF-8 BOM, PS 5.1 safe) | `scripts/run_phase1_windows.ps1` | **Complete** | PS 5.1 parse 0 errors; 16 contract tests |
-| Terraform roots (`bootstrap-oidc`, `evidence`, `cleanroom`) | `infra/*` | **Complete (static)** | `fmt`, `init -backend=false`, `validate` PASS in isolated Linux container; **not applied** |
-| Packer template (`validator-ami.pkr.hcl`) | `packer/validator-ami.pkr.hcl` | **Complete (static)** | `init`, `fmt`, `validate` (synthetic AMI) + AWS CLI ZIP SHA-256 PASS; **not built** |
+| Terraform roots (`bootstrap-oidc`, `evidence`, `cleanroom`) | `infra/*` | **Static baseline PASS; review edit awaits exact-head validation** | Prior `fmt`, backend-free `init` and `validate` passed; SSM endpoint policy allow-list change not yet confirmed by CI; **not applied** |
+| Packer template (`validator-ami.pkr.hcl`) | `packer/validator-ami.pkr.hcl` | **Static baseline PASS; review edit awaits exact-head validation** | Prior `init`, `fmt`, `validate` used a synthetic AMI; lifecycle flag/comment corrected in review patch; **not built** |
 | IaC policy audit & strict lock inventory | `scripts/iac_policy_audit.py`, `scripts/generate_lockfiles.py` | **Complete** | 24/24 policies PASS; `all_present: true, all_valid: true` |
 | Web console & PDF dossier export | `web/index.html`, `scripts/export_pdf_report.py` | **Complete (offline)** | `test_web_console.py`, `test_pdf_export.py` |
 | Live AWS EBS snapshot/restore & Nitro NVMe proof | `ap-south-1` | **Blocked** | Requires Phases 2–6 owner approvals |
@@ -82,5 +83,9 @@ Closed: **[BLOCKER-001](blockers/BLOCKER-001-windows-symlink-skips.md)** (Phase 
 
 - Phase 5 deployment manifest: [PHASE5_RESOURCE_AND_DEPLOYMENT_MANIFEST.md](release/PHASE5_RESOURCE_AND_DEPLOYMENT_MANIFEST.md)
 - Phase 4 funding plan: [FUNDING_OPTIONS_AND_ZERO_SPEND_PLAN.md](funding/FUNDING_OPTIONS_AND_ZERO_SPEND_PLAN.md)
+- Six-role AI specialist review (internal only): [phase3-ai-specialist-review-2026-12-27.md](phase3-ai-specialist-review-2026-12-27.md)
+- Human Scorecard A tracker: [principal-review-board-scorecards.md](principal-review-board-scorecards.md)
 
-No further authorized local code defect remains open. Phase 1 is **CLOSED (5/5)**. Grant the minimal read-only IAM policy documented in [BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md) and resume Phase 2 AMI verification. Keep PR #2 open, draft, and unmerged.
+The 27 December six-role AI review is recorded in [`phase3-ai-specialist-review-2026-12-27.md`](phase3-ai-specialist-review-2026-12-27.md). It identified two Medium and two Low findings; code and documentation remediations are committed to `chatgpt/rc5-engineering`. **Exact-head CI for the remediation candidate is not yet verified**, so do not mark this branch revision as validated or merge-ready until the required workflow passes.
+
+Phase 1 remains owner-accepted **CLOSED (5/5)** at the previous accepted baseline; the new branch candidate needs its own exact-head verification. Phase 2 remains blocked until the AWS administrator arranges the minimal read-only policy documented in [BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md). The six real human reviews remain outstanding. Design Freeze remains deferred; the Phase 4 worksheet is not approved; Phases 5–7 are not authorized. Additional AWS spend remains **₹0**. Keep PR #2 open, draft, and unmerged.
