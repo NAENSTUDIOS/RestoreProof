@@ -162,6 +162,14 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         self.assertIn("all_local_gates_a_to_e_passed = $allLocalGatesPassed", self.source)
         self.assertIn("elseif ($allLocalGatesPassed -and $script:ComposeCleanupStatus -like \"PASS*\")", self.source)
 
+    def test_runner_with_non_ascii_uses_utf8_bom_for_powershell_51(self) -> None:
+        raw = self.runner.read_bytes()
+        if any(byte >= 0x80 for byte in raw):
+            self.assertTrue(
+                raw.startswith(b"\xef\xbb\xbf"),
+                "scripts/run_phase1_windows.ps1 contains non-ASCII UTF-8 characters and must include a UTF-8 BOM for Windows PowerShell 5.1.",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

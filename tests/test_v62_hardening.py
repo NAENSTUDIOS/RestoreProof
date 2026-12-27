@@ -210,7 +210,12 @@ class TestV62HardeningSuite(unittest.TestCase):
             pgwal = Path(td) / "wal"
             pgdata.mkdir(mode=0o700)
             pgwal.mkdir(mode=0o700)
-            (pgdata / "pg_wal").symlink_to(pgwal)
+            try:
+                (pgdata / "pg_wal").symlink_to(pgwal)
+            except OSError as exc:
+                if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                    self.skipTest("Creating symlinks on Windows requires Developer Mode or Administrator privilege.")
+                raise
             with self.assertRaises(pg_pre.PrestartMountError):
                 pg_pre.validate_prestart_mounts(pgdata, pgwal, require_distinct_dev=True, dev_id_fn=lambda _p: 42)
 
@@ -221,7 +226,12 @@ class TestV62HardeningSuite(unittest.TestCase):
             pgwal = Path(td) / "wal"
             pgdata.mkdir(mode=0o700)
             pgwal.mkdir(mode=0o700)
-            (pgdata / "pg_wal").symlink_to(Path(td) / "nonexistent-wal")
+            try:
+                (pgdata / "pg_wal").symlink_to(Path(td) / "nonexistent-wal")
+            except OSError as exc:
+                if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                    self.skipTest("Creating symlinks on Windows requires Developer Mode or Administrator privilege.")
+                raise
             with self.assertRaises(pg_pre.PrestartMountError):
                 pg_pre.validate_prestart_mounts(pgdata, pgwal, require_distinct_dev=False)
 

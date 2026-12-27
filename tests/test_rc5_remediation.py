@@ -108,7 +108,12 @@ class RC5ShellAndVerifierTests(unittest.TestCase):
             self.assertIn("WHERE run_id = :'run_id'", sql)
             self.assertIn("ORDER BY sequence ASC", sql)
             self.assertTrue(output.read_text(encoding="utf-8").startswith("1\t"))
-            self.assertEqual(stat.S_IMODE(output.stat().st_mode), 0o600)
+            if os.name != "nt":
+                self.assertEqual(stat.S_IMODE(output.stat().st_mode), 0o600)
+            else:
+                helper_src = helper.read_text(encoding="utf-8")
+                self.assertIn("umask 077", helper_src)
+                self.assertIn('chmod 0600 "$OUTPUT_FILE"', helper_src)
 
             env["DOCKER_EXIT_CODE"] = "23"
             failed = subprocess.run(

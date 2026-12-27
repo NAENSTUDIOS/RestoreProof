@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param()
 
 Set-StrictMode -Version Latest
@@ -319,17 +319,13 @@ try {
 
         $venvScripts = Join-Path $venvPath "Scripts"
         $env:PATH = $venvScripts + ";" + $env:PATH
-        $pythonVersionLabel = "Python interpreter version"
-        $pythonVersionArguments = @("--version")
-        $pyNumeric = Invoke-NativeCaptured $pythonVersionLabel $script:PythonExe $pythonVersionArguments
-        $pythonVersionText = $pyNumeric.Output.Trim().Replace("Python ", "")
-        $pythonVersion = [version]::Parse($pythonVersionText)
+        $pyNumeric = Invoke-NativeCaptured -Label "Isolated Python numeric version" -Executable $script:PythonExe -Arguments @("-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))")
+        $pythonVersion = [version]$pyNumeric.Output.Trim()
         if ($pythonVersion.Major -ne 3 -or $pythonVersion.Minor -ne 12) {
             Preserve-IncompatibleEnvironment -Path $venvPath -Reason ("Python " + $pythonVersion.ToString() + "; expected 3.12")
             Invoke-Native -Label "Recreate isolated repository Python 3.12 environment" -Executable "py" -Arguments @("-3.12", "-m", "venv", ".venv")
-            $pyNumeric = Invoke-NativeCaptured $pythonVersionLabel $script:PythonExe $pythonVersionArguments
-            $pythonVersionText = $pyNumeric.Output.Trim().Replace("Python ", "")
-            $pythonVersion = [version]::Parse($pythonVersionText)
+            $pyNumeric = Invoke-NativeCaptured -Label "Recreated isolated Python numeric version" -Executable $script:PythonExe -Arguments @("-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))")
+            $pythonVersion = [version]$pyNumeric.Output.Trim()
             if ($pythonVersion.Major -ne 3 -or $pythonVersion.Minor -ne 12) {
                 throw "The Python Launcher did not create the required Python 3.12 environment."
             }
@@ -351,17 +347,13 @@ try {
             }
             Invoke-Native -Label "Create isolated Checkov tool environment" -Executable "py" -Arguments @("-3.12", "-m", "venv", $checkovVenvPath)
         }
-        $checkovVersionLabel = "Checkov interpreter version"
-        $checkovVersionArguments = @("--version")
-        $checkovNumeric = Invoke-NativeCaptured $checkovVersionLabel $checkovPython $checkovVersionArguments
-        $checkovPythonVersionText = $checkovNumeric.Output.Trim().Replace("Python ", "")
-        $checkovPythonVersion = [version]::Parse($checkovPythonVersionText)
+        $checkovNumeric = Invoke-NativeCaptured -Label "Isolated Checkov Python numeric version" -Executable $checkovPython -Arguments @("-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))")
+        $checkovPythonVersion = [version]$checkovNumeric.Output.Trim()
         if ($checkovPythonVersion.Major -ne 3 -or $checkovPythonVersion.Minor -ne 12) {
             Preserve-IncompatibleEnvironment -Path $checkovVenvPath -Reason ("Checkov Python " + $checkovPythonVersion.ToString() + "; expected 3.12")
             Invoke-Native -Label "Recreate isolated Checkov Python 3.12 environment" -Executable "py" -Arguments @("-3.12", "-m", "venv", $checkovVenvPath)
-            $checkovNumeric = Invoke-NativeCaptured $checkovVersionLabel $checkovPython $checkovVersionArguments
-            $checkovPythonVersionText = $checkovNumeric.Output.Trim().Replace("Python ", "")
-            $checkovPythonVersion = [version]::Parse($checkovPythonVersionText)
+            $checkovNumeric = Invoke-NativeCaptured -Label "Recreated Checkov Python numeric version" -Executable $checkovPython -Arguments @("-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))")
+            $checkovPythonVersion = [version]$checkovNumeric.Output.Trim()
             if ($checkovPythonVersion.Major -ne 3 -or $checkovPythonVersion.Minor -ne 12) {
                 throw "The Python Launcher did not create the required Checkov Python 3.12 environment."
             }
@@ -391,6 +383,7 @@ try {
         Remove-Item -LiteralPath $tflintManifestPath -Force -ErrorAction SilentlyContinue
 
         $script:BashExe = Get-GitBashExecutable
+        $env:PATH = (Split-Path $script:BashExe -Parent) + ";" + $env:PATH
         $tf = Invoke-NativeCaptured -Label "Terraform version" -Executable $script:TerraformExe -Arguments @("version")
         if ($tf.Output -notmatch "Terraform v1\.10\.5") { throw "Portable Terraform 1.10.5 verification failed." }
         $script:ToolVersions.terraform = (($tf.Output -split "\r?\n")[0]).Trim()
@@ -409,7 +402,7 @@ try {
         $script:ToolVersions.bash_path = $script:BashExe
 
         $dc = Invoke-NativeCaptured -Label "Docker Compose version" -Executable "docker" -Arguments @("compose", "version")
-        if ($dc.Output -notmatch "Docker Compose version v?2\.") { throw "Docker Compose v2 is required." }
+        if ($dc.Output -notmatch "Docker Compose version v?([2-9]|[1-9][0-9]+)\.") { throw "Docker Compose v2 or newer is required." }
         $script:ToolVersions.docker_compose = (($dc.Output -split "\r?\n")[0]).Trim()
 
         $sh = Invoke-NativeCaptured -Label "Bash version" -Executable $script:BashExe -Arguments @("--version")
