@@ -306,12 +306,7 @@ try {
         }
 
         # Fail early with an actionable message when the Docker Desktop Linux engine is stopped.
-        $dockerProbe = @(& docker info 2>&1)
-        $dockerProbeExitCode = $LASTEXITCODE
-        if ($dockerProbeExitCode -ne 0) {
-            $dockerProbeText = ($dockerProbe | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine
-            throw ("Docker Desktop engine is not reachable. Start Docker Desktop, wait for the engine to become ready, and select Linux containers. Docker reported: " + $dockerProbeText)
-        }
+        [void](Invoke-NativeCaptured -Label "Docker engine readiness; start Docker Desktop and use Linux containers if this fails" -Executable "docker" -Arguments @("info"))
         $launcher = Invoke-NativeCaptured -Label "Python 3.12 launcher check" -Executable "py" -Arguments @("-3.12", "--version")
         $venvPath = Join-Path $repoRoot ".venv"
         $script:PythonExe = Join-Path $venvPath "Scripts/python.exe"
@@ -324,7 +319,7 @@ try {
 
         $venvScripts = Join-Path $venvPath "Scripts"
         $env:PATH = $venvScripts + ";" + $env:PATH
-        $pythonVersionCode = "import sys; print(chr(46).join(str(part) for part in sys.version_info[:3]))"
+        $pythonVersionCode = "import sys; print(sys.version_info.major, sys.version_info.minor, sys.version_info.micro, sep=chr(46))"
         $pyNumeric = Invoke-NativeCaptured -Label "Isolated Python numeric version" -Executable $script:PythonExe -Arguments @("-c", $pythonVersionCode)
         $pythonVersion = [version]$pyNumeric.Output.Trim()
         if ($pythonVersion.Major -ne 3 -or $pythonVersion.Minor -ne 12) {
