@@ -52,7 +52,7 @@ The runner downloads the named release archive and compares its SHA-256 with the
 
 The separate Packer input archive is the AWS CLI v2.44.5 Linux ARM64 ZIP; its SHA-256 is `6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b`. The runner downloads it only to verify the Packer template pin and never executes it on Windows.
 
-Tool archives are cached under ignored `.tools/cache/`. Each run rechecks cached archive SHA-256 and re-extracts its executable under ignored `.tools/bin/`; an altered cache is refused. Python environments live in ignored `.venv/` and `.tools/checkov-venv/`.
+Tool archives are cached under ignored `.tools/cache/`. Each run rechecks cached archive SHA-256 and re-extracts its executable under ignored `.tools/bin/`; an altered cache is refused. Python environments live in ignored `.venv/` and `.tools/checkov-venv/`. If either Python environment is incomplete, or the project `.venv` uses a Python minor version other than 3.12, the runner moves the incompatible folder into ignored `.tools/preserved-environments/` and recreates the correct environment. It preserves the old folder instead of deleting it.
 
 ## Gates performed
 

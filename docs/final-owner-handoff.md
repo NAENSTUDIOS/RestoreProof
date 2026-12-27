@@ -13,7 +13,7 @@
 The only owner-side action for Phase 1 is to prepare a clean Windows workstation, clone the dedicated engineering branch, and run the consolidated script once. The script:
 
 - Verifies the working tree and requires the local commit to equal the fetched remote engineering-branch head.
-- Creates isolated Python and Checkov environments.
+- Creates isolated Python and Checkov environments. If an existing environment is incomplete or the project environment has the wrong Python minor version, it preserves the old folder under ignored `.tools/preserved-environments/` and recreates the required environment.
 - Downloads and verifies the pinned Terraform, Packer, ShellCheck and TFLint Windows tools into ignored repository-local folders.
 - Runs Gates A–E in order: offline test/audit, Terraform, Packer static validation, linters/security scanning, and local PostgreSQL 17 recovery.
 - Writes a JSON report, transcript and scenario evidence beneath a unique run folder.
