@@ -1,93 +1,89 @@
 # RestoreProof — Project Master Status
 
-**Repository:** `NAENSTUDIOS/RestoreProof`  
-**Local path:** `C:\Users\nasir\Projects\RestoreProof`  
-**Engineering branch:** `chatgpt/rc5-engineering` (PR #2 → `integration/rc5`, open, draft, unmerged)  
-**Target AWS region:** `ap-south-1` (Mumbai)  
+**Repository:** NAENSTUDIOS/RestoreProof  
+**Local path:** C:\\Users\\nasir\\Projects\\RestoreProof  
+**Engineering branch:** chatgpt/rc5-engineering (PR #2 → integration/rc5, open, draft, unmerged)  
+**Current branch head at this status update:** 8e45128ef12d135f6c3f38b679e7a9129a42b698  
+**Target AWS region:** ap-south-1 (Mumbai)  
 **Last updated:** 27 December 2026  
-**AWS authorization status:** **Controlled Zero-Spend Completion Route** (owner decision, 27 Dec 2026). Phase 2 read-only `ap-south-1` STS/SSM/EC2 lookup remains authorized once IAM is attached ([BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md)). Design Freeze: **DEFERRED**. Phase 4 cost worksheet: **NOT APPROVED**. Phase 5 plan/apply: **NOT AUTHORIZED**. Phase 6 Packer build/live restore: **NOT AUTHORIZED**. Phase 7 teardown/release: **NOT AUTHORIZED**.  
-**Additional AWS spending budget:** **₹0** (the Terraform $5 AWS Budget is notification-only, not a spending cap)
+**Authorization:** Controlled zero-spend completion route. Phase 2 read-only STS/SSM/EC2 lookups remain authorized only after the owner confirms the intended permission is attached and the existing authorization remains active. No IAM change is authorized. Design Freeze is deferred. Phase 4 worksheet is not approved. Phases 5–7 are not authorized.  
+**Additional AWS spend budget:** ₹0. The Terraform $5 Budget is notification-only, not a spending cap.
 
 ---
 
-## 1. Latest Verified Git & CI State
+## 1. Git and CI state
 
-- **Last accepted baseline commit:** `5e12c12bb23bffc98c469048064f23cb5e37f13a` (manifest count fix, Phase 3 internal pre-review)
-- **Last successful exact-head hosted CI:** [Run #241](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129376024) (`52129376024`) on code head `5ca635cbab57c2e8b4ffb007ac3dfa1b5510acdb` — **SUCCESS**, all three jobs passed.
-- **Verified CI details:** 174 offline tests; policy audit 24/24; structural audit and strict lockfiles PASS; Terraform `fmt -check`, backend-free init and validate PASS for all three roots; Checkov 219 passed / 0 failed / 27 documented skips; Packer 1.16.3 init/fmt/validate PASS with synthetic AMI input; Windows PowerShell 5.1 parse PASS; PostgreSQL 17 graceful and forced-crash recovery each restored 200 rows, `INTEGRITY_OK`, `pg_amcheck=PASS`, zero row hash mismatches, and zero bad page checksums.
-- **Review-remediation code commits:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46`, `da2d72d3cfdc30d7d62d87b13bca528774daefe6`, `ab92744b0dceeee108a29cf3fd842ce6816b23e0`, `90ccfb8f80342ed49c43d418b96d163e58235eaf`, `73ebb5cebd210488bdbc9f4db4e466174c722b5d`, and `5ca635cbab57c2e8b4ffb007ac3dfa1b5510acdb` — snapshot-set validation/tests, least-privilege endpoint actions, Packer lifecycle and policy guards, documentation reconciliation, and Terraform-format correction.
-- **Earlier remediation CI failures:** #234 exposed two review regressions; #238–#240 exposed Terraform formatting. The regressions and formatting issue were fixed before successful Run #241.
-- **Prior verified exact-head CI:** [Run #224](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52101131913) (`52101131913`) on `0a11eeb2afcac0b0cc8d1b614158f1a0c02e1464` — **SUCCESS**
-- **Weighted project baseline:** **70 / 100 points** (Phase 1 CLOSED 5/5; 30 remaining across Phases 2–7)
+- Last fully successful code-and-documentation baseline before the present Phase 2 and teardown-baseline additions: commit 8a2b8866f6b5bc728dc5aebbcf886d3d21f61156; [Run #243](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129793535) passed all three jobs.
+- Run #243 verified 174 offline tests, policy audit 24/24, structural audit, strict lockfiles, Terraform format and backend-free validation of all three roots, Checkov 219/0/27 skips, TFLint, Packer 1.16.3 static validation with synthetic AMI input, Windows PowerShell 5.1 parsing, and PostgreSQL 17 graceful/forced-crash local recovery.
+- The current head 8e45128ef12d135f6c3f38b679e7a9129a42b698 adds the explicit-opt-in Phase 2 AMI verifier and its tests, standalone least-privilege IAM policy JSON, baseline-aware untagged-resource inventory diff, new teardown safety tests, and revised cost/teardown/Phase 2/reviewer/build documentation.
+- **Exact-head CI for the current head is pending.** Do not treat the new helper, test additions or teardown baseline code as validated until a successful workflow is linked to this exact or later head.
+- No AWS API calls, credential inspection, IAM changes, Terraform plan/apply/destroy, Packer build, deployment, snapshot/restore, evidence publication or AWS spend occurred while preparing these changes.
+- Weighted owner-accepted baseline remains **70/100**: Phase 1 closed 5/5; 30 points remain across Phases 2–7.
 
 ---
 
-## 2. Phase Status Matrix
+## 2. Phase status matrix
 
-| Phase | Name | Weight | Status | Earned | Blocking Item |
+| Phase | Name | Weight | Status | Earned | Blocking item |
 |---|---|---:|---|---:|---|
-| **1** | Workstation & offline verification | 5 | **CLOSED** | 5/5 | Closed 27 Dec 2026 — owner accepted Linux-container Gates B/D and 2 Windows `WinError 1314` skips ([BLOCKER-001](blockers/BLOCKER-001-windows-symlink-skips.md), CLOSED) |
-| **2** | Regional AWS AMI identity verification (`ap-south-1`) | 5 | **BLOCKED** | 0/5 | [BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md) — `sts get-caller-identity` succeeded; `ssm:GetParameter` returned `AccessDeniedException` |
-| **3** | Six independent Scorecard A reviews (>9.2/10 each) & Design Freeze | 10 | **BLOCKED** | 0/10 | [BLOCKER-003](blockers/BLOCKER-003-scorecard-a-independent-reviews.md) — real independent human reviewers + owner Design Freeze |
-| **4** | Design freeze, cost & security authorization | 2 | **BLOCKED** | 0/2 | [BLOCKER-004](blockers/BLOCKER-004-zero-budget-live-aws-gate.md) — ₹0 spend constraint & worksheet approval |
-| **5** | Infrastructure provisioning (`bootstrap-oidc`, `evidence`, `cleanroom`) | 3 | **BLOCKED** | 0/3 | [BLOCKER-004](blockers/BLOCKER-004-zero-budget-live-aws-gate.md) |
-| **6** | Packer build, deployment & live multi-volume EBS restore proof | 6 | **BLOCKED** | 0/6 | [BLOCKER-004](blockers/BLOCKER-004-zero-budget-live-aws-gate.md) |
-| **7** | Immutable evidence, teardown audit, Scorecard B & release | 4 | **BLOCKED** | 0/4 | [BLOCKER-004](blockers/BLOCKER-004-zero-budget-live-aws-gate.md) |
+| 1 | Workstation and offline verification | 5 | CLOSED | 5/5 | Owner accepted the documented run on 27 Dec 2026, including two Windows WinError 1314 symlink skips and the Smart App Control limitation (BLOCKER-001). |
+| 2 | Regional AWS AMI identity verification | 5 | BLOCKED | 0/5 | Active principal previously received AccessDenied on SSM GetParameter. Administrator must attach the exact read-only policy; owner must confirm authorization before running the helper. |
+| 3 | Six independent human Scorecard A reviews and Design Freeze | 10 | BLOCKED | 0/10 | Six real reviewers, each scoring strictly above 9.2/10, and owner Design Freeze are still required (BLOCKER-003). |
+| 4 | Design, cost and security authorization | 2 | NOT APPROVED | 0/2 | No current AWS Pricing Calculator estimate, verified funding or signed worksheet; additional spend remains ₹0 (BLOCKER-004). |
+| 5 | Infrastructure provisioning | 3 | NOT AUTHORIZED | 0/3 | No approved exact Terraform plan/apply or verified zero-out-of-pocket funding. |
+| 6 | Packer build, deployment and live EBS restore | 6 | NOT AUTHORIZED | 0/6 | No approved build/deployment/live restore; real Mumbai AMI provenance still pending Phase 2. |
+| 7 | Immutable evidence, teardown, Scorecard B and release | 4 | DEFERRED / NOT AUTHORIZED | 0/4 | Requires separately approved live evidence, baseline-aware teardown, ownership classification and owner release. |
 
 ---
 
-## 3. Component Implementation Inventory
+## 3. Component implementation and verification
 
-| Component | Path | Status | Verification |
+| Component | Path | Status | Verification boundary |
 |---|---|---|---|
-| Orchestrator Lambda (lease CAS, snapshot/restore, evidence builder) | `lambdas/orchestrator.py` | **Review remediation committed; exact-head verification pending** | Prior unit/contract CI passed; new snapshot-set invariants/regressions await exact-head run |
-| Orphan Reaper Lambda (6-hour EventBridge, fail-closed lease/SFN gate) | `lambdas/orphan_reaper.py` (680 lines) | **Complete (offline)** | Fail-closed, mismatch, pagination tests |
-| Step Functions ASL (29 states) | `statemachine/restoreproof_drill.asl.json` | **Complete (offline)** | `structural_audit.py` 29/29 reachable |
-| Evidence schema & verifier | `schemas/evidence.v1.schema.json`, `scripts/verify_evidence.py`, `scripts/sign_evidence.py` | **Complete (offline)** | Synthetic pass/fail/tamper (exit 3) |
-| Teardown audit (29 resource classes, fail-closed pagination) | `scripts/teardown_audit.py` (461 lines) | **Complete (offline)** | Unit tests; **not run live** |
-| Local PG17 recovery harness | `compose.yaml`, `scripts/run_scenario.py`, `scripts/pg_checksums.py`, `scripts/verify_row_stream.py` | **Complete** | Windows Docker Desktop + CI (200/200, `pg_amcheck=PASS`, `Bad checksums: 0`) |
-| Shell validators & init scripts (LF-normalized via `.gitattributes`) | `db/init/010_roles_and_schema.sh`, `scripts/*.sh` | **Complete** | `bash -n` + ShellCheck `0.10.0` PASS |
-| Windows Phase 1 runner (UTF-8 BOM, PS 5.1 safe) | `scripts/run_phase1_windows.ps1` | **Complete** | PS 5.1 parse 0 errors; 16 contract tests |
-| Terraform roots (`bootstrap-oidc`, `evidence`, `cleanroom`) | `infra/*` | **Static baseline PASS; review edit awaits exact-head validation** | Prior `fmt`, backend-free `init` and `validate` passed; SSM endpoint policy allow-list change not yet confirmed by CI; **not applied** |
-| Packer template (`validator-ami.pkr.hcl`) | `packer/validator-ami.pkr.hcl` | **Static baseline PASS; review edit awaits exact-head validation** | Prior `init`, `fmt`, `validate` used a synthetic AMI; lifecycle flag/comment corrected in review patch; **not built** |
-| IaC policy audit & strict lock inventory | `scripts/iac_policy_audit.py`, `scripts/generate_lockfiles.py` | **Complete** | 24/24 policies PASS; `all_present: true, all_valid: true` |
-| Web console & PDF dossier export | `web/index.html`, `scripts/export_pdf_report.py` | **Complete (offline)** | `test_web_console.py`, `test_pdf_export.py` |
-| Live AWS EBS snapshot/restore & Nitro NVMe proof | `ap-south-1` | **Blocked** | Requires Phases 2–6 owner approvals |
-
-No `TODO`, `FIXME`, `HACK`, `XXX`, or `NotImplementedError` stubs exist in `lambdas/`, `app/`, or `scripts/`.
+| Snapshot/restore orchestrator | lambdas/orchestrator.py | Review remediations committed | Run #241 passed snapshot-set regression tests; local/hosted only. |
+| Snapshot-set validation | lambdas/orchestrator.py; tests/test_aws_control_plane.py | Implemented | Requires exact PGDATA/PGWAL cardinality, shared StartTime and distinct volume/snapshot IDs. |
+| SSM endpoint policy | infra/cleanroom/main.tf | Narrowed | Run #241 passed Terraform and Checkov on the code head. No endpoint deployed or live-tested. |
+| Orphan reaper | lambdas/orphan_reaper.py | Complete offline | Requires expired durable lease and conclusive terminal Step Functions execution; live behavior untested. |
+| Step Functions ASL | statemachine/restoreproof_drill.asl.json | Complete offline | 29/29 states reachable in the structural audit at the prior verified baseline. |
+| Evidence schema and verifier | schemas/evidence.v1.schema.json; scripts/verify_evidence.py | Complete offline | Synthetic pass/fail/tamper tests; no live Object Lock evidence written. |
+| Teardown auditor | scripts/teardown_audit.py | Baseline-diff hardening added; current CI pending | Untagged full-scope scan supports a saved baseline comparison. New IDs require manual ownership review; no deletion occurs. |
+| Phase 2 AMI verifier | scripts/verify_phase2_ami.ps1 | Added; current CI pending; not executed | Explicit opt-in; only STS GetCallerIdentity, SSM GetParameter and EC2 DescribeImages; output redacts account and caller ARN. |
+| Phase 2 administrator policy | docs/phase2/phase2-read-only-iam-policy.json | Prepared; not attached | SSM access scoped to one parameter; EC2 DescribeImages scoped by ec2:Region. |
+| PostgreSQL 17 local recovery harness | compose.yaml; scripts/run_scenario.py; scripts/pg_checksums.py; scripts/verify_row_stream.py | Complete offline | Run #243 passed graceful and forced-crash recovery: 200 rows each, INTEGRITY_OK, pg_amcheck PASS, zero bad checksums. |
+| Terraform roots | infra/bootstrap-oidc; infra/evidence; infra/cleanroom | Static validation passed on Run #241 / #243 baseline | No AWS apply. Current branch has no Terraform source changes after that baseline. |
+| Packer template | packer/validator-ami.pkr.hcl | Static validation passed on Run #241 / #243 baseline | Synthetic AMI only; no Packer build and no regional AMI proof. |
+| IaC policy audit and lockfile checker | scripts/iac_policy_audit.py; scripts/generate_lockfiles.py | Passed on Run #241 / #243 baseline | 24/24 policy checks; strict lockfile inventory valid. |
+| Web console and PDF dossier | web/index.html; scripts/export_pdf_report.py | Complete offline | Synthetic fixtures and unit tests only. |
 
 ---
 
-## 4. Phase 1 Gate Summary
+## 4. Phase 1 closure and evidence boundaries
 
-| Gate | Disposition | Notes |
+| Gate | Owner-accepted result | Notes |
 |---|---|---|
-| **A** | **PASS (2 owner-accepted skips)** | 174 tests OK on Windows; 2 `WinError 1314` symlink skips accepted by owner 27 Dec 2026 ([BLOCKER-001](blockers/BLOCKER-001-windows-symlink-skips.md), CLOSED) |
-| **B** | **PASS via accepted isolated Linux container** | Native Windows remains **BLOCKED** by Smart App Control (`{0283ac0f-fff1-49ae-ada1-8a933130cad6}`) |
-| **C** | **PASS** | Packer `1.16.3`, `amazon v1.3.3`, AWS CLI `2.44.5` ARM64 ZIP SHA-256 verified |
-| **D** | **PASS via accepted isolated Linux container** | Checkov `3.2.389` (`219 passed, 0 failed, 27 skipped`); native Windows remains **PARTIAL/BLOCKED** by Smart App Control |
-| **E** | **PASS** | Docker Desktop PG17 graceful & forced-crash `200/200`, `INTEGRITY_OK`, `pg_amcheck=PASS`, `pg_checksums: Bad checksums: 0`, cleanup PASS |
-| **F** | **PASS on `5e12c12` (Run #226 / `52109386930`)** | Verify exact-head run on any subsequent docs commit |
+| A | PASS with 2 accepted skips | Windows symlink tests skipped with WinError 1314; supported by Linux CI and recorded in BLOCKER-001. |
+| B | PASS via accepted isolated Linux container | Native Windows Smart App Control limitation remains disclosed. |
+| C | PASS | Packer 1.16.3, Amazon plugin 1.3.3 and AWS CLI 2.44.5 archive digest were statically verified. |
+| D | PASS via accepted isolated Linux container | Checkov 219 passed / 0 failed / 27 documented skips; native Windows remains partially blocked. |
+| E | PASS | Local Docker PG17 graceful and forced-crash recovery; not an AWS EBS test. |
+| F | PASS on prior fully verified branch head | Run #243 passed on 8a2b8866f6b5bc728dc5aebbcf886d3d21f61156; current additions need exact-head CI. |
+
+Local/hosted PostgreSQL recovery does not prove AWS multi-volume EBS recovery, Nitro NVMe mapping, live SSM connectivity, Object Lock retention, RTO/RPO or zero-orphan teardown.
 
 ---
 
-## 5. Open Blockers & Owner Decisions
+## 5. Open blockers and owner decisions
 
-1. **[BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md)** — Grant minimal `ssm:GetParameter` + `ec2:DescribeImages` permissions to the active AWS principal so the authorized Phase 2 read-only `ap-south-1` AMI lookup can complete.
-2. **[BLOCKER-003](blockers/BLOCKER-003-scorecard-a-independent-reviews.md)** — Obtain 6 real independent human Scorecard A reviews (>9.2/10 each) and sign Design Freeze.
-3. **[BLOCKER-004](blockers/BLOCKER-004-zero-budget-live-aws-gate.md)** — Approve funding/change authorization before any chargeable AWS operation (current approved additional spend: **₹0**). See [FUNDING_OPTIONS_AND_ZERO_SPEND_PLAN.md](funding/FUNDING_OPTIONS_AND_ZERO_SPEND_PLAN.md).
-
-Closed: **[BLOCKER-001](blockers/BLOCKER-001-windows-symlink-skips.md)** (Phase 1 CLOSED 5/5 on 27 Dec 2026).
+1. **BLOCKER-002 — Phase 2:** administrator attaches docs/phase2/phase2-read-only-iam-policy.json to the intended read-only principal. The owner confirms authorization, then runs scripts/verify_phase2_ami.ps1 with -ExecuteReadOnlyLookups. Do not inspect credentials or switch profiles.
+2. **BLOCKER-003 — Phase 3:** obtain six genuine, independent human Scorecard A assessments, each strictly above 9.2/10; resolve findings and request owner Design Freeze. The AI review does not satisfy this gate.
+3. **BLOCKER-004 — Phases 4–7:** replace historical illustrative pricing with a current AWS Pricing Calculator estimate; verify eligible credits/funding and sign the complete worksheet. No AWS operation or spend until the specific action is separately authorized.
 
 ---
 
-## 6. Next Actionable Task
+## 6. Next actionable task
 
-- Phase 5 deployment manifest: [PHASE5_RESOURCE_AND_DEPLOYMENT_MANIFEST.md](release/PHASE5_RESOURCE_AND_DEPLOYMENT_MANIFEST.md)
-- Phase 4 funding plan: [FUNDING_OPTIONS_AND_ZERO_SPEND_PLAN.md](funding/FUNDING_OPTIONS_AND_ZERO_SPEND_PLAN.md)
-- Six-role AI specialist review (internal only): [phase3-ai-specialist-review-2026-12-27.md](phase3-ai-specialist-review-2026-12-27.md)
-- Human Scorecard A tracker: [principal-review-board-scorecards.md](principal-review-board-scorecards.md)
+**First:** wait for exact-head CI on the current branch changes. If successful, have the AWS administrator attach the Phase 2 read-only policy and ask the owner to confirm that the previously granted read-only lookup authorization remains active. Then run the Phase 2 verifier.
 
-The 27 December six-role AI review is recorded in [`phase3-ai-specialist-review-2026-12-27.md`](phase3-ai-specialist-review-2026-12-27.md). It identified two Medium and two Low findings; code and documentation remediations are committed to `chatgpt/rc5-engineering`. **Exact-head CI for the remediation candidate is not yet verified**, so do not mark this branch revision as validated or merge-ready until the required workflow passes.
+After Phase 2, send docs/scorecard-a-reviewer-brief.md to six genuine human reviewers. Keep Phase 4 cost approval, Phase 5 provisioning, Phase 6 build/live restore and Phase 7 teardown/release separate. PR #2 remains open, draft and unmerged.
 
-Phase 1 remains owner-accepted **CLOSED (5/5)** at the previous accepted baseline; the new branch candidate needs its own exact-head verification. Phase 2 remains blocked until the AWS administrator arranges the minimal read-only policy documented in [BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md). The six real human reviews remain outstanding. Design Freeze remains deferred; the Phase 4 worksheet is not approved; Phases 5–7 are not authorized. Additional AWS spend remains **₹0**. Keep PR #2 open, draft, and unmerged.
+**Current hard stop:** additional AWS spend ₹0; no Terraform apply/destroy, Packer build, deployment, snapshot, restore or release is authorized.
