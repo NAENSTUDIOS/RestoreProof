@@ -31,7 +31,8 @@ No administrator installation of Terraform, Packer, ShellCheck, TFLint or Checko
 | Tool | Pinned version | Installation / verification |
 |---|---:|---|
 | Python | 3.12 | Project `.venv` from the installed Python Launcher; project runtime/development requirements installed locally. |
-| Checkov | 3.2.389 | Separate `.tools/checkov-venv`; does not mutate the project test environment. |
+| Checkov | 3.2.389 | Separate `.tools/checkov-venv` running Python 3.12; the runner validates its interpreter version and preserves/recreates incompatible environments. |
+| Packer plugins | Amazon plugin 1.3.3 (template-pinned) | `PACKER_PLUGIN_PATH` points to ignored repository-local `.tools/packer-plugins`; the original process environment value is restored at exit. |
 | Terraform | 1.10.5 | Official HashiCorp Windows AMD64 archive, pinned SHA-256; backend-free init with `-lockfile=readonly`. |
 | Packer | 1.16.3 | Official HashiCorp Windows AMD64 archive, pinned SHA-256; `init`, `fmt -check`, static `validate` only. |
 | ShellCheck | 0.10.0 | Windows release ZIP, pinned SHA-256. |
@@ -52,7 +53,7 @@ The runner downloads the named release archive and compares its SHA-256 with the
 
 The separate Packer input archive is the AWS CLI v2.44.5 Linux ARM64 ZIP; its SHA-256 is `6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b`. The runner downloads it only to verify the Packer template pin and never executes it on Windows.
 
-Tool archives are cached under ignored `.tools/cache/`. Each run rechecks cached archive SHA-256 and re-extracts its executable under ignored `.tools/bin/`; an altered cache is refused. Python environments live in ignored `.venv/` and `.tools/checkov-venv/`. If either Python environment is incomplete, or the project `.venv` uses a Python minor version other than 3.12, the runner moves the incompatible folder into ignored `.tools/preserved-environments/` and recreates the correct environment. It preserves the old folder instead of deleting it.
+Tool archives are cached under ignored `.tools/cache/`. Each run rechecks cached archive SHA-256 and re-extracts its executable under ignored `.tools/bin/`; an altered cache is refused. Python environments live in ignored `.venv/` and `.tools/checkov-venv/`; the main and Checkov environments are both checked for Python 3.12. Packer plugin binaries are stored under ignored `.tools/packer-plugins/`, not the user's profile cache. If either Python environment is incomplete, or the project `.venv` uses a Python minor version other than 3.12, the runner moves the incompatible folder into ignored `.tools/preserved-environments/` and recreates the correct environment. It preserves the old folder instead of deleting it.
 
 ## Gates performed
 
