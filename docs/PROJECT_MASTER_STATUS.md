@@ -3,7 +3,7 @@
 **Repository:** NAENSTUDIOS/RestoreProof  
 **Local path:** C:\\Users\\nasir\\Projects\\RestoreProof  
 **Engineering branch:** chatgpt/rc5-engineering (PR #2 → integration/rc5, open, draft, unmerged)  
-**Documentation branch head before this master-status sync:** 0d135a4eaaa4c0f07cd86338dd0213fbd9ca1142  
+**Last fully verified branch snapshot before this status refresh:** 3a52c151d1292b0d5f7c36ccf68cbfac7522f594 ([Run #272](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52133091803))  
 **Target AWS region:** ap-south-1 (Mumbai)  
 **Last updated:** 27 December 2026  
 **Authorization:** Controlled zero-spend completion route. Phase 2 read-only STS/SSM/EC2 lookups remain authorized only after the owner confirms the intended permission is attached and the existing authorization remains active. No IAM change is authorized. Design Freeze is deferred. Phase 4 worksheet is not approved. Phases 5–7 are not authorized.  
@@ -13,10 +13,10 @@
 
 ## 1. Git and CI state
 
-- **Last successful hosted code-validation commit:** `5214f6d7c4273115d6a3ae3f372d0c27a21f91f1`; [Run #265](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52132619249) passed all three jobs.
-- **Run #265 results:** 182 offline tests; policy-as-code 24/24; structural graph and strict lockfile checks PASS; ShellCheck PASS; Packer 1.16.3 plugin init/format/static validate PASS with synthetic AMI input; Terraform fmt and backend-free init/validate PASS for all three roots; Checkov 219 passed / 0 failed / 27 documented skips; TFLint PASS; both Phase 1 and Phase 2 scripts parse in Windows PowerShell 5.1; PostgreSQL 17 graceful and forced-crash local recovery each restored 200 rows, `INTEGRITY_OK`, `pg_amcheck=PASS`, zero row hash mismatches and zero bad checksums.
-- Run #265 also verifies the new Phase 2 helper and policy tests, complete 29-class teardown baseline delta, duplicate/missing-class rejection, and baseline file overwrite protection. The helper was parsed and unit-tested only; it has not been executed against AWS and the IAM policy has not been attached.
-- **Documentation synchronization after the Run #265 code commit:** README, BUILD_REPORT, Phase 3 review/tracker, funding options, Phase 5 manifest, and this master status are being synchronized after the verified code commit. An exact-head CI run for the final documentation head is required before the final PR description can claim all current files are checked.
+- **Last successful exact-head hosted CI:** [Run #272](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52133091803) on branch head `3a52c151d1292b0d5f7c36ccf68cbfac7522f594` — **SUCCESS**, all three jobs passed.
+- **Run #272 results:** 182 offline tests; policy-as-code 24/24; structural graph and strict lockfile checks PASS; ShellCheck PASS; Packer 1.16.3 plugin init/format/static validate PASS with synthetic AMI input; Terraform fmt and backend-free init/validate PASS for all three roots; Checkov 219 passed / 0 failed / 27 documented skips; TFLint PASS; both Phase 1 and Phase 2 scripts parse in Windows PowerShell 5.1; PostgreSQL 17 graceful and forced-crash local recovery each restored 200 rows, `INTEGRITY_OK`, `pg_amcheck=PASS`, zero row hash mismatches and zero bad checksums.
+- Run #272 also verifies the Phase 2 helper and administrator-policy tests, complete 29-class teardown baseline delta, rejection of duplicate/missing/extra resource classes, full untagged-scope requirement and baseline overwrite protection. The helper has been parsed and unit-tested only; it has not been executed against AWS and the IAM policy has not been attached.
+- The current master-status refresh and PR synchronization after Run #272 will be checked by a new exact-head workflow; do not claim this latest branch tip is green until that run succeeds.
 - No AWS API calls, credential inspection, IAM changes, Terraform plan/apply/destroy, Packer build, deployment, snapshot/restore, evidence publication or AWS spend occurred while preparing these changes.
 - Weighted owner-accepted baseline remains **70/100**: Phase 1 closed 5/5; 30 points remain across Phases 2–7.
 
@@ -40,19 +40,19 @@
 
 | Component | Path | Status | Verification boundary |
 |---|---|---|---|
-| Snapshot/restore orchestrator | lambdas/orchestrator.py | Review remediations committed | Run #241 passed snapshot-set regression tests; local/hosted only. |
+| Snapshot/restore orchestrator | lambdas/orchestrator.py | Review remediations verified | Run #272 passed the current offline suite; local/hosted only. |
 | Snapshot-set validation | lambdas/orchestrator.py; tests/test_aws_control_plane.py | Implemented | Requires exact PGDATA/PGWAL cardinality, shared StartTime and distinct volume/snapshot IDs. |
-| SSM endpoint policy | infra/cleanroom/main.tf | Narrowed | Run #241 passed Terraform and Checkov on the code head. No endpoint deployed or live-tested. |
+| SSM endpoint policy | infra/cleanroom/main.tf | Narrowed | Run #272 passed Terraform and Checkov. No endpoint deployed or live-tested. |
 | Orphan reaper | lambdas/orphan_reaper.py | Complete offline | Requires expired durable lease and conclusive terminal Step Functions execution; live behavior untested. |
 | Step Functions ASL | statemachine/restoreproof_drill.asl.json | Complete offline | 29/29 states reachable in the structural audit at the prior verified baseline. |
 | Evidence schema and verifier | schemas/evidence.v1.schema.json; scripts/verify_evidence.py | Complete offline | Synthetic pass/fail/tamper tests; no live Object Lock evidence written. |
-| Teardown auditor | scripts/teardown_audit.py | Baseline-diff hardening PASS in Run #265 | Requires exact 29-class baseline/current inventories, rejects duplicates/incomplete classes, refuses baseline overwrite, and never deletes. New IDs require manual ownership review. |
-| Phase 2 AMI verifier | scripts/verify_phase2_ami.ps1 | PowerShell 5.1 parse and contract tests PASS in Run #265; not executed | Explicit opt-in; only STS GetCallerIdentity, SSM GetParameter and EC2 DescribeImages; output redacts account and caller ARN. |
-| Phase 2 administrator policy | docs/phase2/phase2-read-only-iam-policy.json | JSON policy contract test PASS in Run #265; not attached | SSM access scoped to one parameter; EC2 DescribeImages scoped by ec2:Region. |
-| PostgreSQL 17 local recovery harness | compose.yaml; scripts/run_scenario.py; scripts/pg_checksums.py; scripts/verify_row_stream.py | Complete offline | Run #243 passed graceful and forced-crash recovery: 200 rows each, INTEGRITY_OK, pg_amcheck PASS, zero bad checksums. |
-| Terraform roots | infra/bootstrap-oidc; infra/evidence; infra/cleanroom | Static validation passed on Run #241 / #243 baseline | No AWS apply. Current branch has no Terraform source changes after that baseline. |
-| Packer template | packer/validator-ami.pkr.hcl | Static validation passed on Run #241 / #243 baseline | Synthetic AMI only; no Packer build and no regional AMI proof. |
-| IaC policy audit and lockfile checker | scripts/iac_policy_audit.py; scripts/generate_lockfiles.py | Passed on Run #241 / #243 baseline | 24/24 policy checks; strict lockfile inventory valid. |
+| Teardown auditor | scripts/teardown_audit.py | Baseline-diff hardening PASS in Run #272 | Requires exact 29-class baseline/current inventories, rejects duplicates/incomplete/extra classes, requires full untagged scope, refuses overwrite, and never deletes. New IDs require manual ownership review. |
+| Phase 2 AMI verifier | scripts/verify_phase2_ami.ps1 | PowerShell 5.1 parse and contract tests PASS in Run #272; not executed | Explicit opt-in; only STS GetCallerIdentity, SSM GetParameter and EC2 DescribeImages; output redacts account and caller ARN. |
+| Phase 2 administrator policy | docs/phase2/phase2-read-only-iam-policy.json | JSON policy contract test PASS in Run #272; not attached | SSM access scoped to one parameter; EC2 DescribeImages scoped by ec2:Region. |
+| PostgreSQL 17 local recovery harness | compose.yaml; scripts/run_scenario.py; scripts/pg_checksums.py; scripts/verify_row_stream.py | Complete offline | Run #272 passed graceful and forced-crash recovery: 200 rows each, INTEGRITY_OK, pg_amcheck PASS, zero bad checksums. |
+| Terraform roots | infra/bootstrap-oidc; infra/evidence; infra/cleanroom | Static validation PASS in Run #272 | No AWS apply; backend-free init and validate only. |
+| Packer template | packer/validator-ami.pkr.hcl | Static validation PASS in Run #272 | Synthetic AMI only; no Packer build and no regional AMI proof. |
+| IaC policy audit and lockfile checker | scripts/iac_policy_audit.py; scripts/generate_lockfiles.py | PASS in Run #272 | 24/24 policy checks; strict lockfile inventory valid. |
 | Web console and PDF dossier | web/index.html; scripts/export_pdf_report.py | Complete offline | Synthetic fixtures and unit tests only. |
 
 ---
@@ -66,7 +66,7 @@
 | C | PASS | Packer 1.16.3, Amazon plugin 1.3.3 and AWS CLI 2.44.5 archive digest were statically verified. |
 | D | PASS via accepted isolated Linux container | Checkov 219 passed / 0 failed / 27 documented skips; native Windows remains partially blocked. |
 | E | PASS | Local Docker PG17 graceful and forced-crash recovery; not an AWS EBS test. |
-| F | PASS on prior fully verified branch head | Run #265 passed on code head 5214f6d7c4273115d6a3ae3f372d0c27a21f91f1; the later documentation synchronization requires its own exact-head CI. |
+| F | PASS on exact branch head before this status refresh | Run #272 passed on 3a52c151d1292b0d5f7c36ccf68cbfac7522f594; the master-status / PR sync after that SHA needs its exact-head run. |
 
 Local/hosted PostgreSQL recovery does not prove AWS multi-volume EBS recovery, Nitro NVMe mapping, live SSM connectivity, Object Lock retention, RTO/RPO or zero-orphan teardown.
 
