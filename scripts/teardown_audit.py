@@ -503,7 +503,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.save_inventory_json:
         args.save_inventory_json.parent.mkdir(parents=True, exist_ok=True)
         args.save_inventory_json.write_text(
-            json.dumps(inventory, indent=2, sort_keys=True) + "\\n",
+            json.dumps(inventory, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
 
