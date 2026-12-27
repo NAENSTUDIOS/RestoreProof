@@ -640,8 +640,18 @@ class TestRestoreProofControlPlane(unittest.TestCase):
 
         incomplete = dict(baseline)
         incomplete.pop("iam_roles")
-        with self.assertRaisesRegex(ValueError, "exactly all"):
+        with self.assertRaisesRegex(ValueError, "Baseline must contain exactly all"):
             subtract_inventory_baseline(current, incomplete)
+
+        missing_current = dict(current)
+        missing_current.pop("iam_roles")
+        with self.assertRaisesRegex(ValueError, "Current inventory must contain exactly all"):
+            subtract_inventory_baseline(missing_current, baseline)
+
+        extra_current = dict(current)
+        extra_current["untracked_resource_class"] = []
+        with self.assertRaisesRegex(ValueError, "Current inventory must contain exactly all"):
+            subtract_inventory_baseline(extra_current, baseline)
 
         duplicated = {resource_type: list(ids) for resource_type, ids in baseline.items()}
         duplicated["ec2_instances"] = ["i-preexisting", "i-preexisting"]
@@ -674,6 +684,17 @@ class TestRestoreProofControlPlane(unittest.TestCase):
                 ]),
                 2,
             )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            existing_baseline = Path(tmp) / "baseline.json"
+            existing_baseline.write_text("preserve-me", encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                teardown_main([
+                    "--live",
+                    "--include-untagged",
+                    "--save-inventory-json", str(existing_baseline),
+                ])
+            self.assertEqual(existing_baseline.read_text(encoding="utf-8"), "preserve-me")
 
     def test_teardown_inventory_covers_vpc_iam_budgets_s3_and_eventbridge_targets(self) -> None:
         class _PagedClient:
