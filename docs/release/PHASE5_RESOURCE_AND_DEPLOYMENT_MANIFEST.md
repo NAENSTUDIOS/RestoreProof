@@ -13,14 +13,14 @@
 | Terraform Resource | Purpose | Lifetime / Billing |
 |---|---|---|
 | `aws_s3_bucket.tf_state` | Remote Terraform state storage | Persistent (low S3 storage cost) |
-| `aws_s3_bucket_public_access_block.tf_state` | Block all public access | Persistent (`$0`) |
+| `aws_s3_bucket_public_access_block.tf_state` | Block all public access | Persistent; no standalone hourly service fee, but account for all dependent storage, requests and tax costs |
 | `aws_s3_bucket_versioning.tf_state` | State version history | Persistent (versioned storage cost) |
-| `aws_s3_bucket_server_side_encryption_configuration.tf_state` | SSE-S3 encryption | Persistent (`$0`) |
-| `aws_s3_bucket_lifecycle_configuration.tf_state` | Lifecycle/abort incomplete multipart | Persistent (`$0`) |
-| `aws_iam_openid_connect_provider.github` | GitHub Actions OIDC trust | Persistent (`$0`) |
-| `aws_iam_policy.restoreproof_permissions_boundary` | Hard IAM ceiling for project roles | Persistent (`$0`) |
-| `aws_iam_role.terraform_plan` + `aws_iam_role_policy_attachment.plan_readonly` + `aws_iam_role_policy.plan_state_lock` | Read-only plan role + state lock | Persistent (`$0`) |
-| `aws_iam_role.terraform_apply` + `aws_iam_role_policy.apply_scoped` | Scoped apply role (human approval gate) | Persistent (`$0`) |
+| `aws_s3_bucket_server_side_encryption_configuration.tf_state` | SSE-S3 encryption | Persistent; no standalone hourly service fee, but account for all dependent storage, requests and tax costs |
+| `aws_s3_bucket_lifecycle_configuration.tf_state` | Lifecycle/abort incomplete multipart | Persistent; no standalone hourly service fee, but account for all dependent storage, requests and tax costs |
+| `aws_iam_openid_connect_provider.github` | GitHub Actions OIDC trust | Persistent; no standalone hourly service fee, but account for all dependent storage, requests and tax costs |
+| `aws_iam_policy.restoreproof_permissions_boundary` | Hard IAM ceiling for project roles | Persistent; no standalone hourly service fee, but account for all dependent storage, requests and tax costs |
+| `aws_iam_role.terraform_plan` + `aws_iam_role_policy_attachment.plan_readonly` + `aws_iam_role_policy.plan_state_lock` | Read-only plan role + state lock | Persistent; no standalone hourly service fee, but account for all dependent storage, requests and tax costs |
+| `aws_iam_role.terraform_apply` + `aws_iam_role_policy.apply_scoped` | Scoped apply role (human approval gate) | Persistent; no standalone hourly service fee, but account for all dependent storage, requests and tax costs |
 
 ---
 
@@ -29,13 +29,13 @@
 | Terraform Resource | Purpose | Lifetime / Billing |
 |---|---|---|
 | `aws_s3_bucket.evidence` | Immutable restore-evidence vault | Persistent (storage cost continues post-drill) |
-| `aws_s3_bucket_ownership_controls.evidence` | `BucketOwnerEnforced` | Persistent (`$0`) |
+| `aws_s3_bucket_ownership_controls.evidence` | `BucketOwnerEnforced` | Persistent; no standalone hourly service fee, but account for all dependent storage, requests and tax costs |
 | `aws_s3_bucket_versioning.evidence` | Object versioning | Persistent (versioned storage cost) |
 | `aws_s3_bucket_object_lock_configuration.evidence` | `GOVERNANCE` mode, 7-day retention | Persistent (prevents ordinary early delete; remains billable) |
-| `aws_s3_bucket_server_side_encryption_configuration.evidence` | SSE-S3 encryption | Persistent (`$0`) |
-| `aws_s3_bucket_public_access_block.evidence` | Block all public access | Persistent (`$0`) |
-| `aws_s3_bucket_lifecycle_configuration.evidence` | 1-day abort incomplete multipart upload | Persistent (`$0`) |
-| `aws_s3_bucket_policy.evidence` | Explicit deny bypass/retention override + VPCE gate | Persistent (`$0`) |
+| `aws_s3_bucket_server_side_encryption_configuration.evidence` | SSE-S3 encryption | Persistent; no standalone hourly service fee, but account for all dependent storage, requests and tax costs |
+| `aws_s3_bucket_public_access_block.evidence` | Block all public access | Persistent; no standalone hourly service fee, but account for all dependent storage, requests and tax costs |
+| `aws_s3_bucket_lifecycle_configuration.evidence` | 1-day abort incomplete multipart upload | Persistent; no standalone hourly service fee, but account for all dependent storage, requests and tax costs |
+| `aws_s3_bucket_policy.evidence` | Explicit deny bypass/retention override + VPCE gate | Persistent; no standalone hourly service fee, but account for all dependent storage, requests and tax costs |
 
 ---
 
@@ -54,19 +54,21 @@
 | Logs & Alarms | `aws_cloudwatch_log_group.{orchestrator,reaper,sfn}` (7-day retention), `aws_cloudwatch_metric_alarm.{sfn_executions_failed,orchestrator_errors,reaper_errors}` | Price actual ingestion, stored bytes, alarm/metric usage and retention; do not assume shared free allowances. |
 | Orchestration | `aws_iam_role.orchestrator`, `aws_iam_role_policy.orchestrator_policy`, `aws_lambda_function.orchestrator`, `aws_iam_role.sfn`, `aws_iam_role_policy.sfn_invoke`, `aws_sfn_state_machine.drill` | Price Lambda runtime, Step Functions transitions, logs and retries; do not assume shared free allowances. |
 | 6-Hour Orphan Reaper | `aws_iam_role.reaper`, `aws_iam_role_policy.reaper_policy`, `aws_lambda_function.reaper`, `aws_cloudwatch_event_rule.reaper_6h`, `aws_cloudwatch_event_target.reaper_6h`, `aws_lambda_permission.allow_eventbridge_reaper` | Price Lambda runtime, schedule invocations, logs and retries using the actual drill window. |
-| Cost Guardrail | `aws_budgets_budget.monthly_guardrail` (**$5 notification-only — NOT a hard cap**) | `$0` |
+| Cost Guardrail | `aws_budgets_budget.monthly_guardrail` (notification-only; NOT a hard cap) | Alert only; cannot stop charges. |
 
 ---
 
 ## 4. Future Authorized Deployment & Teardown Procedure (DO NOT RUN NOW)
 
-1. Complete Phases 2, 3, and 4 ([BLOCKER-002](../blockers/BLOCKER-002-phase2-aws-ami-read-auth.md), [BLOCKER-003](../blockers/BLOCKER-003-scorecard-a-independent-reviews.md), [BLOCKER-004](../blockers/BLOCKER-004-zero-budget-live-aws-gate.md)).
-2. Obtain explicit owner approval of `terraform plan` output for **each** root in order: `bootstrap-oidc` → `evidence` → `cleanroom`.
-3. Immediately after the bounded drill window, destroy `infra/cleanroom` first (eliminating hourly SSM interface endpoint charges), verify with:
-   ```powershell
-   python scripts/teardown_audit.py --live --include-untagged --region ap-south-1 --project RestoreProof
-   ```
-4. Before deployment, capture a complete full-scope baseline with the read-only command in `docs/runbook-teardown.md`; keep it securely for post-drill comparison.
-5. After the drill, compare with `--include-untagged --baseline-json <baseline.json>`. New IDs are **not** proof of RestoreProof ownership; manually classify each ID using tags, exact names, creation timestamps, dependencies and the approved change record. The auditor never deletes resources.
-6. For cleanroom teardown, create and review a saved destroy plan, obtain approval for its exact hash/resource list, and apply only that saved plan. Do not use `-auto-approve`. AMI deregistration and backing-snapshot deletion are separate destructive approvals.
-7. Preserve `infra/bootstrap-oidc` and `infra/evidence` (account for retained S3/Object Lock storage cost).
+**This is not an authorization.** The current additional AWS spend limit is ₹0; this deployment procedure must not be executed until the owner completes Phases 2–4, verifies a fully covered funding source, signs the cost worksheet and separately authorizes each exact stage.
+
+1. Complete Phases 2, 3 and 4 ([BLOCKER-002](../blockers/BLOCKER-002-phase2-aws-ami-read-auth.md), [BLOCKER-003](../blockers/BLOCKER-003-scorecard-a-independent-reviews.md), [BLOCKER-004](../blockers/BLOCKER-004-zero-budget-live-aws-gate.md)).
+2. Capture the account/region full-scope read-only teardown baseline **before deployment**, using the documented approved baseline procedure in [`runbook-teardown.md`](../runbook-teardown.md). The baseline includes untagged resources and may include unrelated account resources; store it securely.
+3. Obtain separate owner approval of each Terraform plan in order: `bootstrap-oidc` → `evidence` → `cleanroom`. Review exact resources and dependencies. Do not use `-auto-approve`.
+4. Only after separate Terraform apply authorization, apply the exact approved plan. Any source commit, state or plan change requires fresh review and authorization.
+5. After the bounded drill window, produce and review a saved destroy plan for `infra/cleanroom`. Obtain separate owner approval for its exact hash/resource list and only then apply that saved plan.
+6. Run a full-scope teardown inventory comparison with the saved pre-deployment baseline. The auditor never deletes resources. **Every new resource ID requires manual ownership verification**; new IDs may be unrelated resources created by another operator or service during the drill window.
+7. AMI deregistration and deletion of associated backing snapshots are separate destructive actions requiring separate written approval for the exact AMI/snapshot IDs and dependency review.
+8. Preserve `infra/bootstrap-oidc` and `infra/evidence` unless the owner separately authorizes changes to those persistent roots. Include their ongoing versioned-state and Object Lock storage costs in the estimate.
+
+The old v1.1 endpoint/monthly and drill-price figures are withdrawn. Use only a current dated AWS Pricing Calculator estimate and verified eligible funding/credit coverage. A budget alert is not a spending cap.
