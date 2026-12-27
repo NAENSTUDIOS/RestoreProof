@@ -6,8 +6,9 @@
 **Baseline artifact/version:** `v6.2-Hardening-RC4`; **Baseline `main` commit:** `df70af4744467b41bbfa8054568a005202bfb8b2` (unchanged)  
 **Engineering branch:** `chatgpt/rc5-engineering`  
 **Source-code candidate (17 tracked defect closures):** `833aa4317ee247a6ef2fa310952c06f18f9be362`  
-**Current runner implementation:** `0f5d2e659a478784376e7ffd707df934b735d23a`  
-**Latest exact runner-head hosted CI:** [Run 52010843980](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52010843980) — SUCCESS; both jobs passed  
+**Current branch head:** `88dba31a306e0d3bc333f89a3e5d70ae7d47be5a`  
+**Latest exact branch-head hosted CI:** [Run 52011326453](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52011326453) — SUCCESS; both jobs passed  
+**Runner implementation revision:** `0f5d2e659a478784376e7ffd707df934b735d23a`; [Run 52010843980](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52010843980) — SUCCESS  
 **Offline test suite:** 170 tests, 0 failures, 0 errors, 0 skips  
 **PR:** [#2 — Draft RC5](https://github.com/NAENSTUDIOS/RestoreProof/pull/2), open/draft/unmerged.
 
@@ -84,7 +85,7 @@ The CI runner used separate Docker volumes for PGDATA and PGWAL. The mount contr
 | C — Packer | PASS (static): Packer 1.16.3 plugin init, format and validate. | Real current source AMI ID and AWS CLI ZIP digest must be supplied/pinned for operator-side validation. The CI AMI ID is synthetic and was not looked up in AWS. |
 | D — Static security and linters | PASS: ShellCheck, TFLint, Checkov. | Designated Windows workstation repeat not executed. |
 | E — Docker PG17 | PASS on hosted Ubuntu runner: graceful and SIGKILL recovery, row stream, `pg_amcheck`, `pg_checksums`, teardown. | The user's Windows Docker Desktop run has not been executed by this session. |
-| F — GitHub CI | PASS: exact runner-head Run #170 on `0f5d2e659a478784376e7ffd707df934b735d23a`; both hosted jobs completed successfully. | Complete on hosted runner. |
+| F — GitHub CI | PASS: latest exact branch-head Run #172 on `88dba31a306e0d3bc333f89a3e5d70ae7d47be5a`; both hosted jobs completed successfully. Runner code was also verified in Run #170. | Complete on hosted runner. |
 | G — six-role review | Not approved. | Six independent signed reviews and owner approval remain outstanding; no scores are fabricated. |
 
 ## Scorecards — independent grading remains pending
