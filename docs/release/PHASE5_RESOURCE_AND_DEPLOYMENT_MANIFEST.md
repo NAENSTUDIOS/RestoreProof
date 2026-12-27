@@ -4,7 +4,7 @@
 **Region:** `ap-south-1` (Mumbai, single AZ default)  
 **Terraform version:** `1.10.5` (provider locks committed; validated offline in isolated Linux container with zero AWS calls)  
 **Engineering branch:** `chatgpt/rc5-engineering`  
-**Last fully verified documentation/code snapshot:** `3a52c151d1292b0d5f7c36ccf68cbfac7522f594` ([Run #272](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52133091803), all three jobs passed). The later AI-review/tracker/master/build-status refresh commits require the next exact-head workflow before the final PR head is considered fully checked.
+**Last fully verified documentation/code snapshot:** `f6adbb8d5568814dbf23c53581e94ca24791a007` ([Run #279](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52133637186), all three jobs passed). The later AI-review/tracker/master/build-status refresh commits require the next exact-head workflow before the final PR head is considered fully checked.
 
 ---
 
