@@ -39,6 +39,19 @@ No administrator installation of Terraform, Packer, ShellCheck, TFLint or Checko
 | Bash | Git for Windows Bash | Located without global PATH edits; tracked shell paths normalized for Git Bash. |
 | Docker Compose | v2 | Docker Desktop local daemon; Linux-container mode. |
 
+### Exact Windows archive pins
+
+The runner downloads the named release archive and compares its SHA-256 with the committed value before extraction. The TFLint release checksums manifest is itself hash-pinned, then its Windows AMD64 archive entry is compared with the separately pinned value.
+
+| Archive | SHA-256 | Release source |
+|---|---|---|
+| `terraform_1.10.5_windows_amd64.zip` | `4e2c6b7232aa30026baf9fe575f1bf4006c2a0cbbcdcbd244573dc188b439239` | [HashiCorp Terraform 1.10.5 checksum list](https://releases.hashicorp.com/terraform/1.10.5/terraform_1.10.5_SHA256SUMS) |
+| `packer_1.16.3_windows_amd64.zip` | `257bb1af9ff9771aaa5542ee764c439d0983b6e28d6ae2f6e0e3b586489bc108` | [HashiCorp Packer 1.16.3 release](https://releases.hashicorp.com/packer/1.16.3/) and its SHA256SUMS file |
+| `shellcheck-v0.10.0.zip` | `eb6cd53a54ea97a56540e9d296ce7e2fa68715aa507ff23574646c1e12b2e143` | [ShellCheck v0.10.0 GitHub release](https://github.com/koalaman/shellcheck/releases/tag/v0.10.0) |
+| `tflint_windows_amd64.zip` | `e3acd1d89c735ce6e09108c9277f26076ebeb385c1f77a73c1cbf1826ed626a7` | [TFLint v0.66.0 checksums.txt](https://github.com/terraform-linters/tflint/releases/download/v0.66.0/checksums.txt); manifest SHA-256 `d69beed409567ffb05b76bb62c9bdea57b8bc97dd46d02378bbf017c54846e40` |
+
+The separate Packer input archive is the AWS CLI v2.44.5 Linux ARM64 ZIP; its SHA-256 is `6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b`. The runner downloads it only to verify the Packer template pin and never executes it on Windows.
+
 Tool archives are cached under ignored `.tools/cache/`. Each run rechecks cached archive SHA-256 and re-extracts its executable under ignored `.tools/bin/`; an altered cache is refused. Python environments live in ignored `.venv/` and `.tools/checkov-venv/`.
 
 ## Gates performed
