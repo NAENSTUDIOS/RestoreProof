@@ -161,7 +161,16 @@ data "aws_iam_policy_document" "ssm_vpce_policy" {
   statement {
     sid       = "AllowValidatorSSMAccessOnly"
     effect    = "Allow"
-    actions   = ["ssm:*", "ssmmessages:*"]
+    actions = [
+      "ssm:UpdateInstanceInformation",
+      "ssm:GetDocument",
+      "ssm:ListInstanceAssociations",
+      "ssm:UpdateInstanceAssociationStatus",
+      "ssmmessages:CreateControlChannel",
+      "ssmmessages:CreateDataChannel",
+      "ssmmessages:OpenControlChannel",
+      "ssmmessages:OpenDataChannel"
+    ]
     resources = ["*"]
     principals {
       type        = "AWS"
