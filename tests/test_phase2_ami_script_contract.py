@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import unittest
 from pathlib import Path
 
@@ -50,6 +51,24 @@ class Phase2AmiReadOnlyScriptContractTests(unittest.TestCase):
         self.assertIn("caller_arn_recorded = $false", self.script)
         self.assertIn("packer_build_performed = $false", self.script)
         self.assertIn("live_restore_performed = $false", self.script)
+
+    def test_administrator_policy_is_exact_and_read_only(self) -> None:
+        policy_path = REPO_ROOT / "docs" / "phase2" / "phase2-read-only-iam-policy.json"
+        policy = json.loads(policy_path.read_text(encoding="utf-8"))
+        statements = policy["Statement"]
+        self.assertEqual(len(statements), 2)
+        self.assertEqual(statements[0]["Action"], "ssm:GetParameter")
+        self.assertEqual(
+            statements[0]["Resource"],
+            "arn:aws:ssm:ap-south-1::parameter/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64",
+        )
+        self.assertEqual(statements[1]["Action"], "ec2:DescribeImages")
+        self.assertEqual(statements[1]["Resource"], "*")
+        self.assertEqual(
+            statements[1]["Condition"]["StringEquals"]["ec2:Region"],
+            "ap-south-1",
+        )
+        self.assertFalse(any("Effect" not in statement for statement in statements))
 
     def test_script_has_no_mutating_aws_command_tokens(self) -> None:
         forbidden = (
