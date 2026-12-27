@@ -1,26 +1,47 @@
-# RestoreProof (`v6.2-Hardening-RC5` engineering candidate)
+# RestoreProof — RC5 engineering candidate
 
-**RC4 baseline preserved:** `v6.2-Hardening-RC4`. **PostgreSQL 17 crash-consistent multi-volume EBS backup and private cleanroom restore assurance** for AWS `ap-south-1` (Mumbai). RC4 remains the preserved baseline; RC5 is maintained on the separate `chatgpt/rc5-engineering` branch.
+**Purpose:** PostgreSQL 17 crash-consistent, multi-volume EBS backup and private cleanroom restore assurance for AWS `ap-south-1` (Mumbai).
 
- > **Release status:** The RC5 source candidate closes 17 tracked RC4/RC5 findings. The Windows runner implementation revision is `f3e29a00f85e80a1c123b8708c29727d744d0281`; exact-code [Run #181](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063392345) passed both jobs. The latest completed exact-head baseline before the expanded owner execution pack was `af48763e669f9464f5dd9ef2eb7c1789783f7722`; [Run #186](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064842083) passed both jobs. The new afternoon pack and companion worksheets require the current exact-head check.  The offline suite passed **173 tests with zero failures/errors/skips**; all 3 Terraform roots validated; strict lockfiles report `all_present: true` and `all_valid: true`; Checkov reported 219 passed / 0 failed / 27 documented skips; TFLint 0.66.0; ShellCheck covered all 4 tracked shell scripts; Packer 1.16.3 static init/fmt/validate passed; the pinned AWS CLI 2.44.5 ARM64 archive digest matched; hosted PostgreSQL 17 graceful and forced-crash recovery passed. The one-command Windows runner also passed hosted PowerShell parsing and its runner safety-contract tests. **Windows workstation Gates A–E have not been run**, and Phase 1 remains open. Real Mumbai AMI verification, independent Scorecard A reviews, Design Freeze and live AWS readiness remain pending. No AWS APIs, credentials, live snapshots, Terraform apply/destroy, Packer build or AWS spend were used. Target completion: **January 30, 2027**.
+RestoreProof is designed to prove recoverability—not merely that a snapshot exists. It validates separate PGDATA/PGWAL volume roles, WAL crash recovery, row-stream continuity and hashes, PostgreSQL integrity checks, immutable evidence, and cleanup controls.
 
-RestoreProof tests recoverability, not just backup existence. It verifies separated `PGDATA`/`PGWAL` storage boundaries, Nitro NVMe device resolution, contiguous row sequences and canonical SHA-256 payload integrity, online `pg_amcheck`, `pg_is_in_recovery()`, offline `pg_checksums --check`, strict Stage 1 and Stage 2 evidence schemas, Object Lock retention, immutable S3 evidence versions, durable S3 leases, two-factor orphan cleanup, and paginated regional/global teardown inventory.
+**Repository workflow:** RC5 work is on `chatgpt/rc5-engineering`; PR #2 targets `integration/rc5` and remains open, draft and unmerged. The authoritative phase/approval record is [`docs/PROJECT_MASTER_STATUS.md`](docs/PROJECT_MASTER_STATUS.md).
 
-## Verified hosted gate summary
+**Owner boundary:** Additional AWS spend remains **₹0**. Phase 2 is blocked on a narrowly scoped read permission arranged by the owner with an AWS administrator. Design Freeze is deferred; Phase 4 cost authorization is not approved; Phases 5–7 are not authorized. Local engineering and offline validation may continue.
 
-| Gate | Hosted result | Boundary |
+**CI evidence boundary:** The last successful exact-head hosted run before the current review remediations is [Run #226](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52109386930) on `5e12c12bb23bffc98c469048064f23cb5e37f13a`. The current review patch has not yet had a verified exact-head Actions result. Do not describe the patch as CI-passing until that run exists.
+
+## What the project proves offline
+
+- PostgreSQL 17 graceful and forced-crash / WAL recovery in the local harness.
+- Separate data and WAL volume identity checks in the validator.
+- Contiguous row sequence and canonical SHA-256 payload verification.
+- Online `pg_amcheck` and offline `pg_checksums --check`.
+- Strict evidence schemas, canonical digest verification, and tamper detection.
+- Durable S3 lease/journal logic and fail-closed orphan-reaper behavior in tests.
+- Terraform/Packer static configuration checks on previously verified commits.
+
+**Not yet proven in AWS:** real Mumbai AMI provenance, actual EC2 multi-volume snapshots, Nitro NVMe device mapping, live SSM connectivity, Object Lock behavior against a live bucket, measured AWS RTO/RPO, zero-orphan teardown, or production billing.
+
+## Phase and approval status
+
+| Phase | Current disposition | Gate |
 |---|---|---|
-| A — Lockfiles | PASS | `requirements.lock` and all 3 Terraform provider lockfiles committed; strict checker reports `all_present: true`, `all_valid: true`, including `packer_artifact_pins: true`. Packer uses exact `required_plugins` + `packer init`, not `.packer.lock.hcl`. |
-| B — Terraform | PASS | All three roots pass `terraform fmt -check`, `init -backend=false`, and `validate`. No remote backend access. |
-| C — Packer | PASS (static) | Packer 1.16.3, Amazon plugin 1.3.3, `packer init`, `fmt -check`, `validate`. Hosted validate used a syntax-valid synthetic AMI ID; it does not assert that the AMI exists in AWS. No build. |
-| D — Static analysis | PASS | ShellCheck and `bash -n` across all 4 shell files; TFLint 0.66.0; Checkov 219 passed / 0 failed / 27 documented skips. |
-| E — PG17 integration | PASS (hosted Linux) | Graceful and SIGKILL/WAL-recovery scenarios, online `pg_amcheck`, standalone row-stream SHA/sequence verification, offline `pg_checksums` (0 bad checksums), container/network/volume teardown. |
-| F — GitHub CI | PASS at the last completed baseline `af48763e669f9464f5dd9ef2eb7c1789783f7722` in [Run #186](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064842083). The expanded afternoon owner pack and companion worksheets were added afterward and are subject to exact-head CI. |
-| G — Principal Review Board | NOT APPROVED | Six independent reviewers have not submitted signed Scorecard A grades; Scorecard B requires live AWS evidence. |
+| 1 — Workstation/offline verification | **Owner-accepted CLOSED (5/5)** | The latest accepted baseline was Run #226; re-run exact-head CI for the current remediation patch. |
+| 2 — Regional AMI identity | **BLOCKED (0/5)** | SSM public-parameter lookup returned AccessDenied; administrator must arrange minimum read permissions. |
+| 3 — Independent Scorecard A | **BLOCKED (0/10)** | Six genuine human reviews above 9.2/10 and owner Design Freeze required. AI role reviews are internal only. |
+| 4 — Design/cost/security approval | **NOT APPROVED (0/2)** | Cost worksheet is unsigned; additional spend budget is ₹0. |
+| 5 — Infrastructure provisioning | **NOT AUTHORIZED (0/3)** | No approved Terraform plan/apply. |
+| 6 — Packer build and live restore | **NOT AUTHORIZED (0/6)** | No AMI build, deployment or EBS restore. |
+| 7 — Immutable evidence, teardown and release | **DEFERRED (0/4)** | Requires separate approvals and live evidence. |
 
-Hosted runner results are not represented as execution on the user's Windows workstation. No live AWS operational claim (RTO, RPO, or zero orphans) is made.
+The current weighted owner-accepted project baseline remains **70/100**. The review remediation does not award phase points or change approval gates.
+
+## Six-role AI review
+
+The six-role internal engineering review and its findings are recorded in [`docs/phase3-ai-specialist-review-2026-12-27.md`](docs/phase3-ai-specialist-review-2026-12-27.md). It identified two Medium and two Low findings, added code/regression-test remediations, and remains explicitly separate from the six human Scorecard A submissions.
 
 ## Owner execution and approval pack
+
 
 - [Afternoon execution pack — Phases 1–7](docs/afternoon-execution-pack.md)
 - [Phase 1 Windows owner handoff](docs/final-owner-handoff.md)
@@ -81,12 +102,12 @@ The script executes the local checks in order, saves a JSON report and transcrip
 
 The PostgreSQL 17 exercise proves local Docker-volume graceful and forced-crash/WAL recovery. It does **not** simulate or prove AWS EBS multi-volume snapshot recovery, Nitro NVMe mapping, AWS Object Lock retention, or live teardown.
 
-## Remaining human gates
+## Remaining human and owner gates
 
-1. Run the one-command Windows Phase 1 procedure above at the final implementation handoff. Gates A–E remain NOT RUN on the workstation until the generated report is reviewed; hosted Linux CI is not a substitute.
-2. Resolve and pin a real AL2023 ARM64 source AMI ID for `ap-south-1` only after explicit approval for the required AWS Systems Manager/EC2 reads. Hosted Packer validation uses a synthetic AMI ID and does not verify regional AMI existence.
-3. Obtain six independent signed Scorecard A reviews; each actual reviewer must score above 9.2/10. Scorecard B remains separate and requires a separately authorized live AWS drill.
-4. Do not deploy, build an AMI, call AWS control-plane APIs or run a live EBS drill until Design Freeze, cost/security review and separate explicit owner authorization.
+1. Arrange the minimum read-only `ssm:GetParameter` and `ec2:DescribeImages` permissions with an AWS administrator, then resume the already-defined Phase 2 AMI identity check. This review did not edit IAM or call AWS.
+2. Obtain six genuine independent signed Scorecard A submissions, each strictly above 9.2/10, and resolve their findings. The six internal AI role perspectives do not satisfy this requirement.
+3. Review and sign the cost/security worksheet only after the full cost model and funding source are verified. The current additional AWS spend limit remains ₹0.
+4. Separately authorize each future stage before Terraform plan/apply, Packer build, live EBS restore, destructive teardown or release. No such authorization is active.
 
 ## Documentation
 
