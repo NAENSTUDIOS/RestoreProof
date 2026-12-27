@@ -1,0 +1,112 @@
+# RestoreProof — Six-Role AI Specialist Review
+
+**Review date:** 27 December 2026  
+**Repository:** `NAENSTUDIOS/RestoreProof`  
+**Branch:** `chatgpt/rc5-engineering` → PR #2 → `integration/rc5`  
+**Review type:** Internal AI role-based engineering review; not a human Scorecard A submission.  
+**AWS boundary:** No AWS API calls, credential access, IAM changes, deployment, Packer build, resource mutation, live restore, or AWS spend were performed.
+
+> **Governance notice:** This is one AI-assisted review using six specialist role lenses. It is not six autonomous independent agents, not six independent human reviewers, does not satisfy the six-person Scorecard A gate, awards no Phase 3 points, and does not authorize Design Freeze or any live AWS operation.
+
+## Executive disposition
+
+The review inspected the project architecture, orchestration, snapshot parsing, SSM endpoint and instance-role policies, Step Functions flow, orphan reaper, Terraform roots, Packer template, offline test fixtures, policy-as-code checks, cost model, release manifest, README and project governance records.
+
+The code review identified two Medium-severity defense-in-depth/correctness findings and two Low-severity quality/documentation findings. Remediation has been committed to the engineering branch:
+
+| ID | Severity | Finding | Remediation |
+|---|---|---|---|
+| RP-AI-REV-01 | Medium | Snapshot-set parser did not require a common `StartTime`, unique non-empty source `VolumeId` values, or unique `SnapshotId` values. | Parser now validates the coordinated two-volume snapshot set and known AWS states; regression tests cover malformed and inconsistent sets. |
+| RP-AI-REV-02 | Medium | The shared SSM VPC endpoint policy granted wildcard `ssm:*` and `ssmmessages:*` actions despite the validator role using a much narrower action set. | Endpoint policy now allows only the eight SSM Agent and session-channel actions required by the validator role. |
+| RP-AI-REV-03 | Low | Packer comment incorrectly described `force_delete_snapshot` as failed-build cleanup. | Set to `false` and corrected the comment to describe the option's AMI deregistration relationship. |
+| RP-AI-REV-04 | Low | README and PR description contained stale phase/CI claims and no longer matched the project master status. | README and internal status records reconciled; PR description remains to be refreshed with the final review commit and CI disposition. |
+
+**Remediation code commit:** `1d6a1aa116c6d8942efd280b5c2e50bba4845a46`  
+**Last successful exact-head hosted CI before these changes:** Run #226 (`52109386930`) on `5e12c12bb23bffc98c469048064f23cb5e37f13a`.  
+**Post-remediation exact-head CI:** Not yet observed. The review code changes must pass the repository's exact-head CI before being treated as verified. Do not infer a pass from the prior run.
+
+## Role 1 — Senior AWS Cloud Engineer / Infrastructure
+
+**Assessment:** The deployment topology is sensibly divided into a persistent bootstrap/state plane, protected evidence plane, and ephemeral private cleanroom plane. The cleanroom design uses a private subnet, no NAT Gateway, no Internet Gateway, S3 Gateway Endpoint for evidence/log transfer, and SSM interface endpoints for private management. EC2 validator requests enforce no public IP, IMDSv2, encrypted gp3 volumes and standard CPU credits.
+
+**Finding RP-AI-REV-02 (Medium, fixed):** The endpoint policy was broader than the validator's actual SSM identity policy. The endpoint policy now limits the allowed action names to:
+- `ssm:UpdateInstanceInformation`
+- `ssm:GetDocument`
+- `ssm:ListInstanceAssociations`
+- `ssm:UpdateInstanceAssociationStatus`
+- `ssmmessages:CreateControlChannel`
+- `ssmmessages:CreateDataChannel`
+- `ssmmessages:OpenControlChannel`
+- `ssmmessages:OpenDataChannel`
+
+The existing validator principal restriction remains in place. This is least-privilege defense in depth; endpoint policy does not itself grant a role permissions that its identity policy does not allow.
+
+**Residual verification:** Terraform validation and policy scans were successful on the previous accepted baseline. The remediation revision still needs exact-head CI. Actual endpoint connectivity, private DNS resolution and agent registration in Mumbai have not been demonstrated in AWS.
+
+## Role 2 — Senior Solutions Architect
+
+**Assessment:** The three-plane layout has a coherent separation of trust and lifecycle. The architecture explicitly implements **crash-consistent** EBS snapshots for the PostgreSQL data and WAL volumes. The code rejects `QUIESCED` because application freeze/thaw hooks have not been implemented. This scope is honest and preferable to advertising quiesced consistency that the implementation cannot prove.
+
+**Finding RP-AI-REV-01 (Medium, fixed):** EC2 documents that snapshots created by the same multi-volume `CreateSnapshots` request share the same `StartTime`. The previous parser did not verify this, and it accepted missing or repeated source volume IDs by substituting an `unreported` key. The parser now requires:
+1. Exactly two records: one `pgdata`, one `pgwal`.
+2. Distinct non-empty snapshot IDs.
+3. Distinct non-empty source volume IDs.
+4. Valid timezone-aware `StartTime` values that normalize to the same instant.
+5. A known snapshot state; `error` is rejected.
+6. No duplicate volume role and no root-volume role.
+
+Regression tests cover the valid pair and mismatched/missing timestamp, missing/duplicate volume ID, duplicate snapshot ID, unknown state, error state and incorrect cardinality.
+
+**Residual decision:** Do not expand the design statement to “application-consistent” or “quiesced” without freeze/thaw implementation and its own recovery tests. Live restore must later verify the real `StartTime`, source-volume mapping and restored device mapping from AWS responses.
+
+## Role 3 — Senior DevOps Engineer / Platform
+
+**Assessment:** The repository has pinned GitHub Actions, lockfile enforcement, separate OIDC plan/apply identities, static Terraform validation, policy checks, and a documented workstation runner. Local/hosted checks are separated from AWS operations.
+
+**Finding RP-AI-REV-03 (Low, fixed):** The Packer template described `force_delete_snapshot = true` as automatically cleaning failed-build snapshots. HashiCorp documents this option in relation to snapshots associated with AMIs forcibly deregistered by Packer; the prior comment overstated its scope. It is now set to `false`, consistent with the project's retained-AMI lifecycle, and the comment is corrected.
+
+**Residual verification:** Packer has only been statically validated using a synthetic AMI input. That is not proof that the real Amazon Linux 2023 ARM64 AMI exists in `ap-south-1`, and it is not a build. Phase 2 AMI resolution remains blocked by the previously recorded `ssm:GetParameter` denial. No Packer build is authorized.
+
+## Role 4 — Senior SRE / PostgreSQL Recovery
+
+**Assessment:** The orchestrator uses a durable S3 snapshot-operation journal to avoid blind duplicate `CreateSnapshots` calls after an ambiguous response. The orphan reaper requires durable lease evidence, expiry, and conclusive non-running Step Functions execution status; uncertainty fails closed. The state machine contains separate success/failure cleanup paths and verification loops.
+
+**Finding RP-AI-REV-01 (Medium, fixed):** A snapshot pair with the right role tags but an inconsistent creation timestamp or mis-bound source volumes could have passed parsing. The new validation and regression cases close that static contract gap.
+
+**Residual verification:** The previously successful PostgreSQL 17 local/hosted recovery tests establish local graceful and forced-crash WAL recovery, not EBS snapshot crash consistency. There is no live RTO/RPO measurement, AWS NVMe proof, end-to-end SSM proof, or live orphan-reaper proof yet. Report only those outcomes after a separately approved live drill.
+
+## Role 5 — Chief Cloud Security Lead
+
+**Assessment:** The design uses private networking, no inbound SSH, IMDSv2, encrypted volumes, a dedicated validator role, restricted S3 prefixes, Object Lock governance retention, explicit retention/bypass denies, and separate orchestrator/reaper roles. The documented Checkov baseline reported 219 passed, zero failed, and 27 skips; that result belongs to the prior checked revision.
+
+**Finding RP-AI-REV-02 (Medium, fixed):** The endpoint policy wildcard was unnecessarily broad relative to the validator role. It is now narrowed to the eight required action names while retaining the principal ARN condition. The identity policy's two resource-less SSM channel operations remain explicitly scoped by available source-instance conditions where supported.
+
+**Residual verification:** No live IAM Access Analyzer findings, VPC endpoint policy evaluation, role simulation, CloudTrail trace, or live SSM session was run in this review. Static least-privilege review is not a substitute for those proofs. No IAM change to the owner's account is requested or performed by this review.
+
+## Role 6 — Technical Hiring Manager / Portfolio Quality
+
+**Assessment:** RestoreProof has a strong, specific engineering narrative: prove restorability, not merely snapshot existence; enforce separated PostgreSQL data/WAL volumes; demonstrate recovery, integrity checks, durable evidence and cleanup. This is a more credible portfolio story than claiming a production-ready AWS deployment that has not happened.
+
+**Finding RP-AI-REV-04 (Low, fixed in docs):** README language still referred to an earlier Phase 1 state and older CI baseline, while `docs/PROJECT_MASTER_STATUS.md` recorded the owner-accepted Phase 1 closure and newer Run #226. The README and internal status docs are being synchronized around one rule: clearly distinguish offline/local proof, hosted CI proof, static AWS configuration validation and actual live AWS proof.
+
+**Portfolio recommendation:** The demo should visibly label evidence provenance (local synthetic / hosted CI / AWS live). The README and architecture should never describe mock or local recovery as a successful AWS EBS restore. Add a real live drill only after the owner has approved funding, design, IAM, infrastructure and operations.
+
+## Cross-cutting cost and lifecycle review
+
+The reviewed cost model estimates two single-AZ SSM interface endpoints at approximately `$16.06/month` pre-tax or `₹1,759.21/month` using its assumed 18% GST conversion if left running continuously. This is an estimate to revalidate against live regional pricing and actual billing, not a guaranteed bill. The model also calls the `$5` AWS Budget a notification, not a spending cap. Object Lock evidence, versioned state/evidence objects and a retained AMI can continue to incur storage costs after compute teardown.
+
+Given the explicit **₹0 additional AWS spend** constraint, no plan/apply/build/restore/teardown operation is approved by this review. Continue with offline engineering only.
+
+## Evidence boundaries and remaining gates
+
+| Area | Current disposition |
+|---|---|
+| Phase 1 | Owner-accepted CLOSED, 5/5 at the previous accepted baseline. Re-run exact-head CI after these code changes before release. |
+| Phase 2 | BLOCKED: IAM administrator must resolve the minimal read-only SSM/EC2 permission issue; no IAM edit by this review. |
+| Phase 3 | BLOCKED: six actual independent human Scorecard A submissions (strictly above 9.2/10) and owner Design Freeze remain required. |
+| Phase 4 | NOT APPROVED: no signed cost worksheet; funding remains unverified; additional AWS budget remains ₹0. |
+| Phase 5 | NOT AUTHORIZED: no infrastructure plan approval or apply. |
+| Phase 6 | NOT AUTHORIZED: no Packer build, deployment or live EBS restore. |
+| Phase 7 | DEFERRED / NOT AUTHORIZED: no destructive teardown or final release. |
+
+**Final internal disposition:** The identified code and documentation issues have been remediated on the engineering branch, but exact-head CI is not yet verified. Keep PR #2 open, draft and unmerged. This report is not a human approval, not Design Freeze, and not authorization to incur AWS charges.
