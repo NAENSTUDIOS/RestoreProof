@@ -67,8 +67,15 @@ function Invoke-NativeCaptured {
 
     Write-Host ""
     Write-Host ("> " + $Label) -ForegroundColor Cyan
-    $output = & $Executable @Arguments 2>&1
-    $exitCode = $LASTEXITCODE
+    $previousErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $output = & $Executable @Arguments 2>&1
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+    }
     $text = ($output | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine
     if (-not [string]::IsNullOrWhiteSpace($text)) {
         Write-Host $text
