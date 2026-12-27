@@ -5,16 +5,16 @@
 **Engineering branch:** `chatgpt/rc5-engineering` (PR #2 → `integration/rc5`, open, draft, unmerged)  
 **Target AWS region:** `ap-south-1` (Mumbai)  
 **Last updated:** 27 December 2026  
-**AWS authorization status:** Phase 2 read-only `ap-south-1` STS/SSM/EC2 lookup **AUTHORIZED** by owner on 27 December 2026 (no mutations, no Packer build, no Terraform apply, no snapshots, no spend). Blocked on IAM `AccessDeniedException` for `ssm:GetParameter` ([BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md)).  
+**AWS authorization status:** **Controlled Zero-Spend Completion Route** (owner decision, 27 Dec 2026). Phase 2 read-only `ap-south-1` STS/SSM/EC2 lookup remains authorized once IAM is attached ([BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md)). Design Freeze: **DEFERRED**. Phase 4 cost worksheet: **NOT APPROVED**. Phase 5 plan/apply: **NOT AUTHORIZED**. Phase 6 Packer build/live restore: **NOT AUTHORIZED**. Phase 7 teardown/release: **NOT AUTHORIZED**.  
 **Additional AWS spending budget:** **₹0** (the Terraform $5 AWS Budget is notification-only, not a spending cap)
 
 ---
 
 ## 1. Latest Verified Git & CI State
 
-- **Code/doc baseline commit:** `5c0118c45aa82340098f3656326c99b1a23567f1` (reconciled Scorecard A docs, Run #224, Phase 5 manifest)
-- **Last verified exact-head CI:** [Run #224](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52101131913) (`52101131913`) on `0a11eeb2afcac0b0cc8d1b614158f1a0c02e1464` — **SUCCESS** (Run #225 on `5c0118c` cannot be queried locally because `gh` CLI is not installed; verify directly on GitHub Actions)
-- **Prior verified exact-head CI:** [Run #223](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52096440351) (`52096440351`) on `69613f9e857cd41ff71ca40c320a13d118b74084` — **SUCCESS**
+- **Code/doc baseline commit:** `5e12c12bb23bffc98c469048064f23cb5e37f13a` (manifest count fix, Phase 3 internal pre-review)
+- **Last verified exact-head CI:** [Run #226](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52109386930) (`52109386930`) on `5e12c12bb23bffc98c469048064f23cb5e37f13a` — **SUCCESS** (all three jobs passed)
+- **Prior verified exact-head CI:** [Run #224](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52101131913) (`52101131913`) on `0a11eeb2afcac0b0cc8d1b614158f1a0c02e1464` — **SUCCESS**
 - **Weighted project baseline:** **70 / 100 points** (Phase 1 CLOSED 5/5; 30 remaining across Phases 2–7)
 
 ---
@@ -64,7 +64,7 @@ No `TODO`, `FIXME`, `HACK`, `XXX`, or `NotImplementedError` stubs exist in `lamb
 | **C** | **PASS** | Packer `1.16.3`, `amazon v1.3.3`, AWS CLI `2.44.5` ARM64 ZIP SHA-256 verified |
 | **D** | **PASS via accepted isolated Linux container** | Checkov `3.2.389` (`219 passed, 0 failed, 27 skipped`); native Windows remains **PARTIAL/BLOCKED** by Smart App Control |
 | **E** | **PASS** | Docker Desktop PG17 graceful & forced-crash `200/200`, `INTEGRITY_OK`, `pg_amcheck=PASS`, `pg_checksums: Bad checksums: 0`, cleanup PASS |
-| **F** | **PASS on `0a11eeb` (Run #224 / `52101131913`)** | Verify exact-head run on any subsequent docs commit |
+| **F** | **PASS on `5e12c12` (Run #226 / `52109386930`)** | Verify exact-head run on any subsequent docs commit |
 
 ---
 
