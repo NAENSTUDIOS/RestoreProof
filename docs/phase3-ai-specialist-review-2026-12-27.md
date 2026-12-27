@@ -109,3 +109,24 @@ Given the explicit **₹0 additional AWS spend** constraint, no plan/apply/build
 | Phase 7 | DEFERRED / NOT AUTHORIZED: no destructive teardown or final release. |
 
 **Final internal disposition:** The original four review findings were remediated and the reviewed candidate passed Run #243 (all three hosted jobs) on `8a2b8866f6b5bc728dc5aebbcf886d3d21f61156`. Subsequent Phase 2 and teardown readiness hardening adds an opt-in read-only AMI verifier, least-privilege IAM policy template, and baseline-aware untagged inventory diff; these later additions require their own exact-head CI before acceptance. No AWS read helper has been executed and no policy has been attached. The test suite proves local/hosted PostgreSQL recovery, not AWS EBS restore. Keep PR #2 open, draft and unmerged until the current code passes CI and the real human/owner gates are completed. This report is not a human approval, not Design Freeze, and not authorization to incur AWS charges.
+
+
+## Follow-on readiness hardening (outside the six-role finding set)
+
+The following changes were added after the six specialist role review to close the remaining repository-operational/documentation gaps. They are **not** additional independent human reviews and do not change the six-role Scorecard A gate.
+
+| Area | Change | Safety/evidence boundary |
+|---|---|---|
+| Phase 2 AMI identity | Added `scripts/verify_phase2_ami.ps1` and a contract test. The script is opt-in and invokes only STS GetCallerIdentity, SSM GetParameter for the exact public AL2023 ARM64 parameter and EC2 DescribeImages constrained to owner 137112412989 / Mumbai. | Not executed against AWS; fails closed and does not record account ID/caller ARN. |
+| IAM administrator handoff | Added `docs/phase2/phase2-read-only-iam-policy.json`, scoped to one SSM parameter and regional EC2 DescribeImages. | Not attached by this work. The AWS administrator and owner must perform/confirm the external step. |
+| Teardown inventory | Added a baseline-diff mode for the full 29-class untagged region/account inventory. Baseline and current inventory must both contain every class; duplicates and missing/extra classes fail closed; baseline save refuses overwrite. | Read-only inventory only. Delta IDs are not proof of RestoreProof ownership; manual ownership review required. Auditor never deletes. |
+| Teardown operator process | Replaced automatic destroy wording with saved destroy plan, exact hash/resource review, separate owner approval, and application of only that approved plan. AMI deregistration/backing snapshot deletion has its own approval. | No Terraform plan/destroy or deletion performed. |
+| Funding/cost evidence | Withdrew v1.1 illustrative rates/totals/FX/GST amounts from approval guidance. A dated current AWS Pricing Calculator estimate and verified funding coverage are now required. | No live estimate or billing access performed; out-of-pocket budget remains ₹0. |
+
+### Exact-head CI boundary for follow-on work
+
+- Prior full code-and-documentation baseline: [Run #243](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52129793535), commit `8a2b8866f6b5bc728dc5aebbcf886d3d21f61156`, all three jobs passed.
+- The expanded 182-test suite and new Phase 2/teardown test contracts passed the offline, policy, lockfile, evidence and Windows PowerShell gates in Run #265 (`52132619249`) on code commit `5214f6d7c4273115d6a3ae3f372d0c27a21f91f1`; at the time of this report update, Packer/Terraform/Checkov and PostgreSQL job conclusions were still being checked.
+- Documentation edits made after that code commit (README, manifest, funding/options text and this report) require their own final exact-head workflow. Do not state the final branch tip is CI-passing until that workflow is green.
+
+The actual human reviewer tracker remains Pending for all six roles. Phase 3 remains 0/10; Design Freeze remains deferred; Phases 4–7 remain not approved/not authorized; no AWS resource mutation or additional AWS spend is authorized.
