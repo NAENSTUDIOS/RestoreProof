@@ -3,8 +3,8 @@
 **Status:** **NOT DEPLOYED / NOT AUTHORIZED** (additional AWS budget: **₹0**)  
 **Region:** `ap-south-1` (Mumbai, single AZ default)  
 **Terraform version:** `1.10.5` (provider locks committed; validated offline in isolated Linux container with zero AWS calls)  
-**Engineering branch:** `chatgpt/rc5-engineering` (current code changes are still subject to exact-head CI)  
-**Last successful code-validation commit:** `5214f6d7c4273115d6a3ae3f372d0c27a21f91f1` ([Run #265](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52132619249), all three jobs passed). Phase 2 helper, IAM policy contract and baseline-aware teardown code/tests passed; later documentation synchronization requires its own exact-head CI run.
+**Engineering branch:** `chatgpt/rc5-engineering`  
+**Last fully verified documentation/code snapshot:** `3a52c151d1292b0d5f7c36ccf68cbfac7522f594` ([Run #272](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52133091803), all three jobs passed). The later AI-review/tracker/master/build-status refresh commits require the next exact-head workflow before the final PR head is considered fully checked.
 
 ---
 
