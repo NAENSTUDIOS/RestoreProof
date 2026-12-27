@@ -126,6 +126,25 @@ function Invoke-Gate {
     }
 }
 
+function Preserve-IncompatibleEnvironment {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][string]$Reason
+    )
+
+    if (-not (Test-Path -LiteralPath $Path)) {
+        return
+    }
+
+    $preservedRoot = Join-Path $repoRoot ".tools/preserved-environments"
+    New-Item -ItemType Directory -Path $preservedRoot -Force | Out-Null
+    $leaf = Split-Path -Path $Path -Leaf
+    $stamp = [DateTime]::UtcNow.ToString("yyyyMMddTHHmmssfffZ")
+    $preservedPath = Join-Path $preservedRoot ($leaf + ".preserved-" + $stamp + "-" + $PID)
+    Move-Item -LiteralPath $Path -Destination $preservedPath
+    Write-Host ("Preserved incompatible environment (" + $Reason + ") at " + $preservedPath) -ForegroundColor Yellow
+}
+
 function Install-VerifiedZipTool {
     param(
         [Parameter(Mandatory = $true)][string]$Name,
@@ -290,7 +309,7 @@ try {
         $script:PythonExe = Join-Path $venvPath "Scripts/python.exe"
         if (-not (Test-Path -LiteralPath $script:PythonExe -PathType Leaf)) {
             if (Test-Path -LiteralPath $venvPath) {
-                throw "A .venv directory exists but its Windows Python executable is missing. Preserve it and resolve that environment before retrying; this script will not delete it."
+                Preserve-IncompatibleEnvironment -Path $venvPath -Reason "missing Windows Python executable"
             }
             Invoke-Native -Label "Create isolated repository Python environment" -Executable "py" -Arguments @("-3.12", "-m", "venv", ".venv")
         }
@@ -299,7 +318,15 @@ try {
         $env:PATH = $venvScripts + ";" + $env:PATH
         $pyNumeric = Invoke-NativeCaptured -Label "Isolated Python numeric version" -Executable $script:PythonExe -Arguments @("-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))")
         $pythonVersion = [version]$pyNumeric.Output.Trim()
-        if ($pythonVersion.Major -ne 3 -or $pythonVersion.Minor -ne 12) { throw "The repository .venv must use Python 3.12 to match hosted CI." }
+        if ($pythonVersion.Major -ne 3 -or $pythonVersion.Minor -ne 12) {
+            Preserve-IncompatibleEnvironment -Path $venvPath -Reason ("Python " + $pythonVersion.ToString() + "; expected 3.12")
+            Invoke-Native -Label "Recreate isolated repository Python 3.12 environment" -Executable "py" -Arguments @("-3.12", "-m", "venv", ".venv")
+            $pyNumeric = Invoke-NativeCaptured -Label "Recreated isolated Python numeric version" -Executable $script:PythonExe -Arguments @("-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))")
+            $pythonVersion = [version]$pyNumeric.Output.Trim()
+            if ($pythonVersion.Major -ne 3 -or $pythonVersion.Minor -ne 12) {
+                throw "The Python Launcher did not create the required Python 3.12 environment."
+            }
+        }
         $script:ToolVersions.python = "Python " + $pythonVersion.ToString()
         $script:ToolVersions.python_executable = $script:PythonExe
 
@@ -313,7 +340,7 @@ try {
         New-Item -ItemType Directory -Path $toolsRoot -Force | Out-Null
         if (-not (Test-Path -LiteralPath $checkovPython -PathType Leaf)) {
             if (Test-Path -LiteralPath $checkovVenvPath) {
-                throw "The isolated .tools/checkov-venv directory exists but is incomplete. Preserve it and resolve it before retrying; this script will not delete it."
+                Preserve-IncompatibleEnvironment -Path $checkovVenvPath -Reason "incomplete Checkov virtual environment"
             }
             Invoke-Native -Label "Create isolated Checkov tool environment" -Executable "py" -Arguments @("-3.12", "-m", "venv", $checkovVenvPath)
         }

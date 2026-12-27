@@ -45,6 +45,15 @@ class WindowsPhase1RunnerContractTests(unittest.TestCase):
         self.assertLess(executable_assignment, venv_creation)
         self.assertLess(venv_creation, venv_python_use)
 
+    def test_incompatible_virtual_environments_are_preserved_before_recreation(self) -> None:
+        self.assertIn("function Preserve-IncompatibleEnvironment", self.source)
+        self.assertIn('$preservedRoot = Join-Path $repoRoot ".tools/preserved-environments"', self.source)
+        self.assertIn("Move-Item -LiteralPath $Path -Destination $preservedPath", self.source)
+        self.assertIn('Preserve-IncompatibleEnvironment -Path $venvPath -Reason "missing Windows Python executable"', self.source)
+        self.assertIn('Preserve-IncompatibleEnvironment -Path $checkovVenvPath -Reason "incomplete Checkov virtual environment"', self.source)
+        self.assertIn("Recreate isolated repository Python 3.12 environment", self.source)
+        self.assertIn("expected 3.12", self.source)
+
     def test_checkov_uses_separate_venv_and_does_not_mutate_project_test_environment(self) -> None:
         self.assertIn('$script:CheckovExe = Join-Path $checkovVenvPath "Scripts/checkov.exe"', self.source)
         self.assertIn('Install CI-pinned Checkov into isolated .tools/checkov-venv', self.source)
