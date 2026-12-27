@@ -12,7 +12,7 @@
 
 ## Executive status
 
-The latest successful code-validation run for the Phase 2 and teardown hardening is [Run #265](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52132619249) on commit 5214f6d7c4273115d6a3ae3f372d0c27a21f91f1. It passed all three jobs:
+The latest successful exact-head code-and-documentation workflow is [Run #272](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52133091803) on commit 3a52c151d1292b0d5f7c36ccf68cbfac7522f594. It passed all three jobs:
 
 - 182 offline Python tests.
 - Policy-as-code 24/24 and structural graph audit.
@@ -23,7 +23,7 @@ The latest successful code-validation run for the Phase 2 and teardown hardening
 - Windows PowerShell 5.1 parsing of both the Phase 1 runner and Phase 2 AMI helper.
 - PostgreSQL 17 graceful and forced-crash/WAL-recovery tests, 200 rows in each scenario, integrity PASS, pg_amcheck PASS, zero row hash mismatches and zero bad page checksums.
 
-Run #265 validates the explicit-opt-in Phase 2 AMI helper contracts, the standalone least-privilege policy document, baseline-aware full-scope teardown comparison, and strict baseline completeness/overwrite safeguards. The helper was parsed/tested only; it was not executed against AWS, and the policy was not attached. Documentation commits after code commit 5214f6d still require a final exact-head CI run; do not reuse Run #265 as proof for later commits.
+Run #272 validates the explicit-opt-in Phase 2 AMI helper contracts, the standalone least-privilege policy document, baseline-aware full-scope teardown comparison, strict 29-class completeness/duplicate checks, baseline overwrite refusal and full untagged-scope capture requirement. The helper was parsed/tested only; it was not executed against AWS, and the policy was not attached. The master-status refresh after commit 3a52 is newer than Run #272 and requires its own exact-head run.
 
 ## Findings fixed in the six-role internal AI review
 
@@ -44,14 +44,14 @@ The review was one AI assessment through six specialist role lenses. It is not s
 - tests/test_aws_control_plane.py: tests complete baseline schema, duplicate-ID rejection, and new-resource delta behavior.
 - docs/runbook-teardown.md: replaces terraform destroy -auto-approve with a saved destroy plan, owner review, and explicit apply of the exact approved plan.
 
-**Current documentation-head status:** The code additions passed Run #265; subsequent README, Phase 3, funding, manifest and master-status synchronization commits require a final exact-head workflow before the final PR head is considered fully validated.
+**Current documentation-head status:** Run #272 passed the synchronized README, Phase 3 review/tracker, funding, manifest, reviewer brief and related documentation on commit 3a52. The master-status refresh commit after Run #272 requires the next exact-head workflow before the final PR head is considered fully validated.
 
 ## Verification evidence boundaries
 
 | Area | Proven | Not proven |
 |---|---|---|
 | PostgreSQL | Local Docker PG17 graceful and forced-crash WAL recovery; 200/200 rows per scenario; checksums and pg_amcheck | AWS EBS multi-volume restore |
-| Terraform | Offline format/init/validate of all three roots at Run #243 baseline | Deployed infrastructure or successful live plan/apply |
+| Terraform | Offline format/init/validate of all three roots at Run #272 baseline | Deployed infrastructure or successful live plan/apply |
 | Packer | Packer 1.16.3 static validation using synthetic AMI input | Real Mumbai AMI provenance or AMI build |
 | IAM / SSM | Static policy review and narrowed endpoint policy | Live IAM policy evaluation, SSM endpoint connectivity or a live session |
 | EBS / Nitro | Snapshot request and device-validation code/tests | Real snapshot pair, real Nitro NVMe mapping or live restored-volume identity |
