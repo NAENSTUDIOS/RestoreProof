@@ -12,9 +12,9 @@
 
 ## 1. Latest Verified Git & CI State
 
-- **Code/doc baseline commit:** `69613f9e857cd41ff71ca40c320a13d118b74084` (Run #222 recorded)
-- **Last verified exact-head CI:** [Run #223](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52096440351) (`52096440351`) on `69613f9e857cd41ff71ca40c320a13d118b74084` — **SUCCESS** (all three jobs passed)
-- **Prior verified exact-head CI:** [Run #222](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52093506629) (`52093506629`) on `d311d47c60fd62e7e8d837f6443bf283bf16ccf6` — **SUCCESS**
+- **Code/doc baseline commit:** `0a11eeb2afcac0b0cc8d1b614158f1a0c02e1464` (Run #223, IAM troubleshooting checklist, zero-spend funding plan)
+- **Last verified exact-head CI:** [Run #224](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52101131913) (`52101131913`) on `0a11eeb2afcac0b0cc8d1b614158f1a0c02e1464` — **SUCCESS** (all three jobs passed)
+- **Prior verified exact-head CI:** [Run #223](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52096440351) (`52096440351`) on `69613f9e857cd41ff71ca40c320a13d118b74084` — **SUCCESS**
 - **Weighted project baseline:** **70 / 100 points** (Phase 1 CLOSED 5/5; 30 remaining across Phases 2–7)
 
 ---
@@ -64,7 +64,7 @@ No `TODO`, `FIXME`, `HACK`, `XXX`, or `NotImplementedError` stubs exist in `lamb
 | **C** | **PASS** | Packer `1.16.3`, `amazon v1.3.3`, AWS CLI `2.44.5` ARM64 ZIP SHA-256 verified |
 | **D** | **PASS via accepted isolated Linux container** | Checkov `3.2.389` (`219 passed, 0 failed, 27 skipped`); native Windows remains **PARTIAL/BLOCKED** by Smart App Control |
 | **E** | **PASS** | Docker Desktop PG17 graceful & forced-crash `200/200`, `INTEGRITY_OK`, `pg_amcheck=PASS`, `pg_checksums: Bad checksums: 0`, cleanup PASS |
-| **F** | **PASS on `69613f9` (Run #223 / `52096440351`)** | Verify exact-head run on any subsequent docs commit |
+| **F** | **PASS on `0a11eeb` (Run #224 / `52101131913`)** | Verify exact-head run on any subsequent docs commit |
 
 ---
 
@@ -80,4 +80,7 @@ Closed: **[BLOCKER-001](blockers/BLOCKER-001-windows-symlink-skips.md)** (Phase 
 
 ## 6. Next Actionable Task
 
-Phase 1 is **CLOSED (5/5)**. Grant the minimal read-only IAM policy documented in [BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md) and resume Phase 2 AMI verification. Keep PR #2 open, draft, and unmerged.
+- Phase 5 deployment manifest: [PHASE5_RESOURCE_AND_DEPLOYMENT_MANIFEST.md](release/PHASE5_RESOURCE_AND_DEPLOYMENT_MANIFEST.md)
+- Phase 4 funding plan: [FUNDING_OPTIONS_AND_ZERO_SPEND_PLAN.md](funding/FUNDING_OPTIONS_AND_ZERO_SPEND_PLAN.md)
+
+No further authorized local code defect remains open. Phase 1 is **CLOSED (5/5)**. Grant the minimal read-only IAM policy documented in [BLOCKER-002](blockers/BLOCKER-002-phase2-aws-ami-read-auth.md) and resume Phase 2 AMI verification. Keep PR #2 open, draft, and unmerged.

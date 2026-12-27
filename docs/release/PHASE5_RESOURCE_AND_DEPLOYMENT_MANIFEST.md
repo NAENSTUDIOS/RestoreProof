@@ -1,0 +1,66 @@
+# RestoreProof — Phase 5 Resource & Deployment Manifest
+
+**Status:** **NOT DEPLOYED / NOT AUTHORIZED** (additional AWS budget: **₹0**)  
+**Region:** `ap-south-1` (Mumbai, single AZ default)  
+**Terraform version:** `1.10.5` (provider locks committed; validated offline in isolated Linux container with zero AWS calls)  
+**Source commit basis:** `0a11eeb2afcac0b0cc8d1b614158f1a0c02e1464`
+
+---
+
+## 1. Root 1 — `infra/bootstrap-oidc` (Persistent Foundation, 11 managed resources)
+
+| Terraform Resource | Purpose | Lifetime / Billing |
+|---|---|---|
+| `aws_s3_bucket.tf_state` | Remote Terraform state storage | Persistent (low S3 storage cost) |
+| `aws_s3_bucket_public_access_block.tf_state` | Block all public access | Persistent (`$0`) |
+| `aws_s3_bucket_versioning.tf_state` | State version history | Persistent (versioned storage cost) |
+| `aws_s3_bucket_server_side_encryption_configuration.tf_state` | SSE-S3 encryption | Persistent (`$0`) |
+| `aws_s3_bucket_lifecycle_configuration.tf_state` | Lifecycle/abort incomplete multipart | Persistent (`$0`) |
+| `aws_iam_openid_connect_provider.github` | GitHub Actions OIDC trust | Persistent (`$0`) |
+| `aws_iam_policy.restoreproof_permissions_boundary` | Hard IAM ceiling for project roles | Persistent (`$0`) |
+| `aws_iam_role.terraform_plan` + `aws_iam_role_policy_attachment.plan_readonly` + `aws_iam_role_policy.plan_state_lock` | Read-only plan role + state lock | Persistent (`$0`) |
+| `aws_iam_role.terraform_apply` + `aws_iam_role_policy.apply_scoped` | Scoped apply role (human approval gate) | Persistent (`$0`) |
+
+---
+
+## 2. Root 2 — `infra/evidence` (Persistent Evidence Vault, 8 managed resources)
+
+| Terraform Resource | Purpose | Lifetime / Billing |
+|---|---|---|
+| `aws_s3_bucket.evidence` | Immutable restore-evidence vault | Persistent (storage cost continues post-drill) |
+| `aws_s3_bucket_ownership_controls.evidence` | `BucketOwnerEnforced` | Persistent (`$0`) |
+| `aws_s3_bucket_versioning.evidence` | Object versioning | Persistent (versioned storage cost) |
+| `aws_s3_bucket_object_lock_configuration.evidence` | `GOVERNANCE` mode, 7-day retention | Persistent (prevents ordinary early delete; remains billable) |
+| `aws_s3_bucket_server_side_encryption_configuration.evidence` | SSE-S3 encryption | Persistent (`$0`) |
+| `aws_s3_bucket_public_access_block.evidence` | Block all public access | Persistent (`$0`) |
+| `aws_s3_bucket_lifecycle_configuration.evidence` | 1-day abort incomplete multipart upload | Persistent (`$0`) |
+| `aws_s3_bucket_policy.evidence` | Explicit deny bypass/retention override + VPCE gate | Persistent (`$0`) |
+
+---
+
+## 3. Root 3 — `infra/cleanroom` (Ephemeral Drill Environment, 33 managed resources)
+
+**Network isolation:** Private VPC + private subnet. **Zero NAT Gateways. Zero Internet Gateways.**
+
+| Category | Terraform Resources | Cost / Teardown |
+|---|---|---|
+| Private VPC & Routing | `aws_vpc.cleanroom`, `aws_default_security_group.cleanroom`, `aws_subnet.cleanroom_private`, `aws_route_table.cleanroom_private`, `aws_route_table_association.cleanroom_private` | `$0` (destroy post-drill) |
+| Security Groups & Rules | `aws_security_group.vpce`, `aws_security_group.validator`, `aws_vpc_security_group_ingress_rule.vpce_from_validator`, `aws_vpc_security_group_egress_rule.validator_to_vpce`, `aws_vpc_security_group_egress_rule.validator_to_s3` | `$0` (destroy post-drill) |
+| VPC Endpoints | `aws_vpc_endpoint.s3_gateway` (free gateway EP), `aws_vpc_endpoint.ssm`, `aws_vpc_endpoint.ssmmessages` (**billed hourly per AZ until deleted!**) | **PRIMARY LEAK RISK** (`~$16.06/mo` pre-tax / `₹1,759.21/mo` incl. 18% GST if left running 24×7 in 1 AZ) |
+| Validator IAM | `aws_iam_role.validator`, `aws_iam_role_policy.validator_minimal`, `aws_iam_instance_profile.validator` | `$0` |
+| Logs & Alarms | `aws_cloudwatch_log_group.{orchestrator,reaper,sfn}` (7-day retention), `aws_cloudwatch_metric_alarm.{sfn_executions_failed,orchestrator_errors,reaper_errors}` | Minimal/free allowance |
+| Orchestration | `aws_iam_role.orchestrator`, `aws_iam_role_policy.orchestrator_policy`, `aws_lambda_function.orchestrator`, `aws_iam_role.sfn`, `aws_iam_role_policy.sfn_invoke`, `aws_sfn_state_machine.drill` | Minimal/free allowance |
+| 6-Hour Orphan Reaper | `aws_iam_role.reaper`, `aws_iam_role_policy.reaper_policy`, `aws_lambda_function.reaper`, `aws_cloudwatch_event_rule.reaper_6h`, `aws_cloudwatch_event_target.reaper_6h`, `aws_lambda_permission.allow_eventbridge_reaper` | Minimal/free allowance |
+| Cost Guardrail | `aws_budgets_budget.monthly_guardrail` (**$5 notification-only — NOT a hard cap**) | `$0` |
+
+---
+
+## 4. Future Authorized Deployment & Teardown Procedure (DO NOT RUN NOW)
+
+1. Complete Phases 2, 3, and 4 ([BLOCKER-002](../blockers/BLOCKER-002-phase2-aws-ami-read-auth.md), [BLOCKER-003](../blockers/BLOCKER-003-scorecard-a-independent-reviews.md), [BLOCKER-004](../blockers/BLOCKER-004-zero-budget-live-aws-gate.md)).
+2. Obtain explicit owner approval of `terraform plan` output for **each** root in order: `bootstrap-oidc` → `evidence` → `cleanroom`.
+3. Immediately after the bounded drill window, destroy `infra/cleanroom` first (eliminating hourly SSM interface endpoint charges), verify with:
+   ```powershell
+   python scripts/teardown_audit.py --live --include-untagged --region ap-south-1 --project RestoreProof
+   ```
+4. Preserve `infra/bootstrap-oidc` and `infra/evidence` (account for retained S3/Object Lock storage cost).

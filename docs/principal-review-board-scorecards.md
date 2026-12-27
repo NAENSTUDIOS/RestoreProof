@@ -24,10 +24,11 @@
 - Afternoon owner execution sequence: [`afternoon-execution-pack.md`](afternoon-execution-pack.md).
 - Phase 4 cost/funding/change approval worksheet: [`phase4-cost-authorization-worksheet.md`](phase4-cost-authorization-worksheet.md).
 
-- Tested source-code candidate: `833aa4317ee247a6ef2fa310952c06f18f9be362`; 17 tracked RC4/RC5 source findings closed with regression coverage.
-- Tested runner revision: `f3e29a00f85e80a1c123b8708c29727d744d0281`; exact-head two-job hosted verification [Run #181](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063392345) passed both jobs and all 173 offline tests.
-- Latest completed exact-head CI before the expanded afternoon owner package: `af48763e669f9464f5dd9ef2eb7c1789783f7722`; [Run #186](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064842083) passed both jobs.
-- Windows Phase 1 workstation Gates A–E remain NOT RUN; hosted Linux success is not substituted for workstation evidence.
+- **Current verified engineering baseline:** `0a11eeb2afcac0b0cc8d1b614158f1a0c02e1464`; exact-head [Run #224](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52101131913) (`52101131913`) passed all three jobs (PostgreSQL 17 graceful/forced-crash recovery, Windows PowerShell 5.1 parsing, offline verification).
+- **Phase 1 status:** **CLOSED (5/5)** — Gates A, C, and E passed natively on Windows (2 `WinError 1314` symlink skips explicitly accepted by owner, backed by Linux CI); Gates B and D passed via owner-accepted isolated Linux container (`terraform 1.10.5`, `checkov 3.2.389` `219/0/27`); native Windows Smart App Control blocks (`{0283ac0f-fff1-49ae-ada1-8a933130cad6}`) remain preserved and documented in [`phase-1-workstation-execution-record.md`](phase-1-workstation-execution-record.md).
+- **Phase 2–7 status:** Phase 2 **BLOCKED** on IAM `ssm:GetParameter` (`BLOCKER-002`); Phase 3 **BLOCKED** on six real independent human reviews (`BLOCKER-003`); Phases 4–7 **BLOCKED** on ₹0 budget / change authorization (`BLOCKER-004`).
+- **Historical candidate references:** source-code candidate `833aa4317ee247a6ef2fa310952c06f18f9be362` (17 tracked RC4/RC5 defects closed); runner revision `f3e29a00f85e80a1c123b8708c29727d744d0281` ([Run #181](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52063392345)); pre-owner-pack baseline `af48763e669f9464f5dd9ef2eb7c1789783f7722` ([Run #186](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52064842083)).
+- Master status tracker: [`PROJECT_MASTER_STATUS.md`](PROJECT_MASTER_STATUS.md); Phase 5 manifest: [`release/PHASE5_RESOURCE_AND_DEPLOYMENT_MANIFEST.md`](release/PHASE5_RESOURCE_AND_DEPLOYMENT_MANIFEST.md); funding plan: [`funding/FUNDING_OPTIONS_AND_ZERO_SPEND_PLAN.md`](funding/FUNDING_OPTIONS_AND_ZERO_SPEND_PLAN.md).
 - Source defect ledger with current file:line references: [`docs/rc5-defect-ledger.md`](rc5-defect-ledger.md).
 - Full offline/build verification and gate boundaries: [`BUILD_REPORT.md`](../BUILD_REPORT.md).
 - Workstation checks and gated operator execution plan: [`docs/jan20-execution-playbook.md`](jan20-execution-playbook.md).
