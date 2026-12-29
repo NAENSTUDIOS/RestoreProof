@@ -1,0 +1,40 @@
+{
+    "schema_version":  "restoreproof.phase2.ami_identity.v1",
+    "status":  "PASS",
+    "region":  "ap-south-1",
+    "parameter_name":  "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64",
+    "caller_identity_verified":  true,
+    "account_id_recorded":  false,
+    "caller_arn_recorded":  false,
+    "ami":  {
+                "image_id":  "ami-07cfc74a73ccd946d",
+                "owner_id":  "137112412989",
+                "name":  "al2023-ami-2023.12.20261219.0-kernel-6.18-arm64",
+                "architecture":  "arm64",
+                "state":  "available",
+                "creation_date":  "2026-12-19T06:03:48.000Z",
+                "virtualization_type":  "hvm",
+                "root_device_type":  "ebs",
+                "public":  true
+            },
+    "checks":  {
+                   "image_id_matches_parameter":  true,
+                   "owner_is_official":  true,
+                   "architecture_is_arm64":  true,
+                   "state_is_available":  true,
+                   "image_is_public":  true,
+                   "image_type_is_machine":  true,
+                   "virtualization_is_hvm":  true,
+                   "root_device_is_ebs":  true,
+                   "name_matches_al2023_arm64":  true
+               },
+    "aws_read_only_actions":  [
+                                  "sts:GetCallerIdentity",
+                                  "ssm:GetParameter",
+                                  "ec2:DescribeImages"
+                              ],
+    "no_mutating_actions_performed":  true,
+    "packer_build_performed":  false,
+    "live_restore_performed":  false,
+    "generated_at_utc":  "2026-12-29T13:37:25.7014780Z"
+}
