@@ -37,10 +37,19 @@ data "aws_prefix_list" "s3" {
 
 # --- 1. private, internet-isolated cleanroom VPC (0 IGW, 0 NAT, 0 Route to Source VPC) ---
 resource "aws_vpc" "cleanroom" {
+  #checkov:skip=CKV2_AWS_11:VPC Flow Logs require an always-on delivery/storage path and create recurring spend; the cleanroom is ephemeral, isolated, and has no NAT/IGW. AWS control-plane audit evidence is retained separately.
   cidr_block           = "10.99.0.0/24"
   enable_dns_support   = true
   enable_dns_hostnames = true
   tags                 = { Name = "restoreproof-cleanroom-vpc" }
+}
+
+# Explicitly remove the AWS-created default allow-all security group rules.
+resource "aws_default_security_group" "cleanroom" {
+  vpc_id  = aws_vpc.cleanroom.id
+  ingress = []
+  egress  = []
+  tags    = { Name = "restoreproof-cleanroom-default-deny" }
 }
 
 resource "aws_subnet" "cleanroom_private" {
@@ -75,6 +84,7 @@ resource "aws_security_group" "validator" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "vpce_from_validator" {
+  description                  = "Allow validator HTTPS ingress to the private SSM interface endpoints"
   security_group_id            = aws_security_group.vpce.id
   referenced_security_group_id = aws_security_group.validator.id
   from_port                    = 443
@@ -83,6 +93,7 @@ resource "aws_vpc_security_group_ingress_rule" "vpce_from_validator" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "validator_to_vpce" {
+  description                  = "Allow validator HTTPS egress only to approved private VPC interface endpoints"
   security_group_id            = aws_security_group.validator.id
   referenced_security_group_id = aws_security_group.vpce.id
   from_port                    = 443
@@ -91,6 +102,7 @@ resource "aws_vpc_security_group_egress_rule" "validator_to_vpce" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "validator_to_s3" {
+  description       = "Allow validator HTTPS egress only to the regional S3 managed prefix list"
   security_group_id = aws_security_group.validator.id
   prefix_list_id    = data.aws_prefix_list.s3.id
   from_port         = 443
@@ -147,9 +159,18 @@ resource "aws_vpc_endpoint" "s3_gateway" {
 
 data "aws_iam_policy_document" "ssm_vpce_policy" {
   statement {
-    sid       = "AllowValidatorSSMAccessOnly"
-    effect    = "Allow"
-    actions   = ["ssm:*", "ssmmessages:*"]
+    sid    = "AllowValidatorSSMAccessOnly"
+    effect = "Allow"
+    actions = [
+      "ssm:UpdateInstanceInformation",
+      "ssm:GetDocument",
+      "ssm:ListInstanceAssociations",
+      "ssm:UpdateInstanceAssociationStatus",
+      "ssmmessages:CreateControlChannel",
+      "ssmmessages:CreateDataChannel",
+      "ssmmessages:OpenControlChannel",
+      "ssmmessages:OpenDataChannel",
+    ]
     resources = ["*"]
     principals {
       type        = "AWS"
@@ -202,6 +223,8 @@ resource "aws_iam_role" "validator" {
   assume_role_policy = data.aws_iam_policy_document.ec2_assume.json
 }
 
+#checkov:skip=CKV_AWS_290:Two SSM Agent channel operations have no resource type or condition key in the AWS authorization reference; all other validator SSM operations are resource-scoped below.
+#checkov:skip=CKV_AWS_355:CreateDataChannel and OpenControlChannel do not support resource-level permissions; only those required protocol actions retain Resource="*".
 resource "aws_iam_role_policy" "validator_minimal" {
   name = "restoreproof-validator-minimal"
   role = aws_iam_role.validator.id
@@ -209,25 +232,50 @@ resource "aws_iam_role_policy" "validator_minimal" {
     Version = "2012-10-17"
     Statement = [
       {
-        # NEW-ARCH-01 Action-by-Action EC2 SSM Matrix (SSM Agent >= 3.3.40.0, ssm + ssmmessages only):
-        # - ssm:UpdateInstanceInformation: Agent registration/heartbeat with Systems Manager
-        # - ssm:GetDocument: Fetch AWS-RunShellScript document payload
-        # - ssm:ListInstanceAssociations / ssm:UpdateInstanceAssociationStatus: Agent startup handshake
-        # - ssmmessages:Create/OpenControlChannel & Create/OpenDataChannel: Command transport (no ec2messages)
-        # - Hybrid activation registration action intentionally omitted (unused on EC2 instances).
-        Sid    = "SSMMessagesMinimal"
+        # SSM Agent heartbeat, approved AWS-RunShellScript document, and instance association handshake.
+        Sid    = "SSMAgentInstanceAndDocumentScoped"
         Effect = "Allow"
         Action = [
           "ssm:UpdateInstanceInformation",
           "ssm:GetDocument",
           "ssm:ListInstanceAssociations",
-          "ssm:UpdateInstanceAssociationStatus",
-          "ssmmessages:CreateControlChannel",
-          "ssmmessages:CreateDataChannel",
-          "ssmmessages:OpenControlChannel",
-          "ssmmessages:OpenDataChannel"
+          "ssm:UpdateInstanceAssociationStatus"
         ]
+        Resource = [
+          "arn:aws:ec2:${var.aws_region}:${data.aws_caller_identity.current.account_id}:instance/*",
+          "arn:aws:ssm:${var.aws_region}::document/AWS-RunShellScript",
+          "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:association/*"
+        ]
+        Condition = {
+          StringEquals = {
+            "aws:RequestedRegion" = var.aws_region
+          }
+        }
+      },
+      {
+        # CreateControlChannel is resource-less but supports ec2:SourceInstanceARN.
+        Sid      = "SSMCreateControlChannelFromThisAccountInstances"
+        Effect   = "Allow"
+        Action   = ["ssmmessages:CreateControlChannel"]
         Resource = "*"
+        Condition = {
+          ArnLike = {
+            "ec2:SourceInstanceARN" = "arn:aws:ec2:${var.aws_region}:${data.aws_caller_identity.current.account_id}:instance/*"
+          }
+        }
+      },
+      {
+        # AWS service authorization reference defines no resource type/condition for these two channel operations.
+        Sid      = "SSMMessageOperationsWithoutResourceSupport"
+        Effect   = "Allow"
+        Action   = ["ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel"]
+        Resource = "*"
+      },
+      {
+        Sid      = "SSMOpenDataChannelToSessions"
+        Effect   = "Allow"
+        Action   = ["ssmmessages:OpenDataChannel"]
+        Resource = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:session/*"
       },
       {
         # Validator is strictly a routine diagnostic-log writer (ssm-logs/* only).
@@ -267,16 +315,22 @@ data "aws_iam_policy_document" "lambda_assume" {
 }
 
 resource "aws_cloudwatch_log_group" "orchestrator" {
+  #checkov:skip=CKV_AWS_158:Customer-managed KMS keys create recurring charges; log groups use AWS-managed encryption at rest and contain no recovery payloads.
+  #checkov:skip=CKV_AWS_338:Seven-day retention is a deliberate development cost guardrail; immutable run evidence is retained separately in the Object Lock evidence bucket.
   name              = "/aws/lambda/restoreproof-orchestrator-${var.environment}"
   retention_in_days = 7
 }
 
 resource "aws_cloudwatch_log_group" "reaper" {
+  #checkov:skip=CKV_AWS_158:Customer-managed KMS keys create recurring charges; log groups use AWS-managed encryption at rest and contain no recovery payloads.
+  #checkov:skip=CKV_AWS_338:Seven-day retention is a deliberate development cost guardrail; immutable run evidence is retained separately in the Object Lock evidence bucket.
   name              = "/aws/lambda/restoreproof-reaper-${var.environment}"
   retention_in_days = 7
 }
 
 resource "aws_cloudwatch_log_group" "sfn" {
+  #checkov:skip=CKV_AWS_158:Customer-managed KMS keys create recurring charges; log groups use AWS-managed encryption at rest and contain no recovery payloads.
+  #checkov:skip=CKV_AWS_338:Seven-day retention is a deliberate development cost guardrail; immutable run evidence is retained separately in the Object Lock evidence bucket.
   name              = "/aws/vendedlogs/states/restoreproof-drill-${var.environment}"
   retention_in_days = 7
 }
@@ -318,9 +372,9 @@ resource "aws_iam_role_policy" "orchestrator_policy" {
         }
       },
       {
-        Sid    = "EC2TagOnCreateOnly"
-        Effect = "Allow"
-        Action = ["ec2:CreateTags"]
+        Sid      = "EC2TagOnCreateOnly"
+        Effect   = "Allow"
+        Action   = ["ec2:CreateTags"]
         Resource = "*"
         Condition = {
           StringEquals = {
@@ -371,9 +425,9 @@ resource "aws_iam_role_policy" "orchestrator_policy" {
         }
       },
       {
-        Sid      = "WriteManifestAndControlPlaneState"
-        Effect   = "Allow"
-        Action   = ["s3:PutObject"]
+        Sid    = "WriteManifestAndControlPlaneState"
+        Effect = "Allow"
+        Action = ["s3:PutObject"]
         Resource = [
           "${var.evidence_bucket_arn}/runs/*",
           "${var.evidence_bucket_arn}/ssm-logs/*",
@@ -382,9 +436,9 @@ resource "aws_iam_role_policy" "orchestrator_policy" {
         ]
       },
       {
-        Sid      = "VerifyDiagnosticLogs"
-        Effect   = "Allow"
-        Action   = ["s3:GetObject"]
+        Sid    = "VerifyDiagnosticLogs"
+        Effect = "Allow"
+        Action = ["s3:GetObject"]
         Resource = [
           "${var.evidence_bucket_arn}/ssm-logs/*",
           "${var.evidence_bucket_arn}/leases/*",
@@ -494,15 +548,21 @@ data "archive_file" "reaper_zip" {
 }
 
 resource "aws_lambda_function" "orchestrator" {
-  function_name    = "restoreproof-orchestrator-${var.environment}"
-  role             = aws_iam_role.orchestrator.arn
-  handler          = "orchestrator.lambda_handler"
-  runtime          = "python3.12"
-  architectures    = ["arm64"]
-  timeout          = 60
-  memory_size      = 256
-  filename         = data.archive_file.orchestrator_zip.output_path
-  source_code_hash = data.archive_file.orchestrator_zip.output_base64sha256
+  #checkov:skip=CKV_AWS_116:Step Functions invokes this Lambda synchronously; retries and Catch states plus durable S3 leases are the recovery mechanism. Lambda DLQs apply to asynchronous invocation.
+  #checkov:skip=CKV_AWS_117:This is a control-plane Lambda, not the isolated validator; VPC attachment would require additional endpoint/egress infrastructure and ongoing cost. It does not accept inbound network traffic.
+  #checkov:skip=CKV_AWS_272:Lambda code signing requires an AWS Signer profile and signing workflow not available under the current zero-additional-spend constraint; deployable source is reviewable and pinned by Git commit/source hash.
+  #checkov:skip=CKV_AWS_50:Active X-Ray tracing can create per-trace charges; structured CloudWatch logs and durable S3 evidence are retained instead.
+  #checkov:skip=CKV_AWS_173:Environment variables contain resource identifiers/configuration only, not secrets; Lambda uses AWS-managed encryption at rest. A customer-managed KMS key is intentionally avoided for cost.
+  function_name                  = "restoreproof-orchestrator-${var.environment}"
+  role                           = aws_iam_role.orchestrator.arn
+  handler                        = "orchestrator.lambda_handler"
+  runtime                        = "python3.12"
+  architectures                  = ["arm64"]
+  timeout                        = 60
+  memory_size                    = 256
+  reserved_concurrent_executions = 5
+  filename                       = data.archive_file.orchestrator_zip.output_path
+  source_code_hash               = data.archive_file.orchestrator_zip.output_base64sha256
   environment {
     variables = {
       CLEANROOM_SUBNET_ID     = aws_subnet.cleanroom_private.id
@@ -519,15 +579,21 @@ resource "aws_lambda_function" "orchestrator" {
 }
 
 resource "aws_lambda_function" "reaper" {
-  function_name    = "restoreproof-reaper-${var.environment}"
-  role             = aws_iam_role.reaper.arn
-  handler          = "orphan_reaper.lambda_handler"
-  runtime          = "python3.12"
-  architectures    = ["arm64"]
-  timeout          = 60
-  memory_size      = 128
-  filename         = data.archive_file.reaper_zip.output_path
-  source_code_hash = data.archive_file.reaper_zip.output_base64sha256
+  #checkov:skip=CKV_AWS_116:EventBridge invokes this function asynchronously, but an SQS/SNS DLQ is deliberately omitted to avoid an additional billable queue/topic and storage/requests. The reaper is idempotent, fails closed on uncertain ownership, and the recurring six-hour sweep retries discovery/cleanup on later invocations.
+  #checkov:skip=CKV_AWS_117:Reaper is a control-plane Lambda and must reach EC2/Step Functions/S3 APIs; attaching it to the isolated validator subnet would require endpoints/egress and add cost.
+  #checkov:skip=CKV_AWS_272:Lambda code signing requires an AWS Signer profile and signing workflow not available under the current zero-additional-spend constraint; deployable source is pinned and reviewed.
+  #checkov:skip=CKV_AWS_50:Active X-Ray tracing can create per-trace charges; structured CloudWatch logs and durable S3 reaper evidence are used instead.
+  #checkov:skip=CKV_AWS_173:Environment variables contain resource identifiers/configuration only, not secrets; Lambda uses AWS-managed encryption at rest. A customer-managed KMS key is intentionally avoided for cost.
+  function_name                  = "restoreproof-reaper-${var.environment}"
+  role                           = aws_iam_role.reaper.arn
+  handler                        = "orphan_reaper.lambda_handler"
+  runtime                        = "python3.12"
+  architectures                  = ["arm64"]
+  timeout                        = 60
+  memory_size                    = 128
+  reserved_concurrent_executions = 1
+  filename                       = data.archive_file.reaper_zip.output_path
+  source_code_hash               = data.archive_file.reaper_zip.output_base64sha256
   environment {
     variables = {
       STALE_AGE_MINUTES = "120"
@@ -603,9 +669,11 @@ resource "aws_iam_role_policy" "sfn_invoke" {
 }
 
 resource "aws_sfn_state_machine" "drill" {
+  #checkov:skip=CKV_AWS_284:Active X-Ray tracing can create per-trace charges; the development workflow preserves deterministic structured logs and immutable S3 evidence.
+  #checkov:skip=CKV_AWS_285:Only ERROR-level execution events are logged and execution payloads are excluded to minimize log ingestion, cost, and exposure of operational data; full drill evidence is stored separately.
   depends_on = [aws_iam_role_policy.sfn_invoke, aws_cloudwatch_log_group.sfn]
-  name     = "restoreproof-drill-${var.environment}"
-  role_arn = aws_iam_role.sfn.arn
+  name       = "restoreproof-drill-${var.environment}"
+  role_arn   = aws_iam_role.sfn.arn
   definition = templatefile("${path.module}/../../statemachine/restoreproof_drill.asl.json", {
     orchestrator_lambda_arn = aws_lambda_function.orchestrator.arn
   })

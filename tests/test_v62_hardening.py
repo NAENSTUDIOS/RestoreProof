@@ -46,7 +46,7 @@ def _make_valid_ssm_result(run_id: str = "run-v62-001", expected_wm: int = 25) -
         "checksum_status": "PASS",
         "amcheck_status": "PASS",
         "amcheck_bt_errors": 0,
-        "amcheck_heapam_rows": expected_wm,
+        "amcheck_heapam_rows": 0,
         "cluster_state_post_shutdown": "shut down",
         "log_s3_key": f"ssm-logs/{run_id}/validation.log",
         "log_uploaded": True,
@@ -139,10 +139,11 @@ class TestV62HardeningSuite(unittest.TestCase):
                 raise TimeoutError("Simulated Lambda timeout after AWS accepted CreateSnapshots")
 
             def describe_snapshots(self, **_kwargs: Any) -> dict[str, Any]:
+                start_time = datetime.now(timezone.utc)
                 return {
                     "Snapshots": [
-                        {"SnapshotId": "snap-data-1", "VolumeId": "vol-src-data", "State": "pending", "Tags": [{"Key": "VolumeRole", "Value": "pgdata"}]},
-                        {"SnapshotId": "snap-wal-1", "VolumeId": "vol-src-wal", "State": "pending", "Tags": [{"Key": "VolumeRole", "Value": "pgwal"}]},
+                        {"SnapshotId": "snap-data-1", "VolumeId": "vol-src-data", "State": "pending", "StartTime": start_time, "Tags": [{"Key": "VolumeRole", "Value": "pgdata"}]},
+                        {"SnapshotId": "snap-wal-1", "VolumeId": "vol-src-wal", "State": "pending", "StartTime": start_time, "Tags": [{"Key": "VolumeRole", "Value": "pgwal"}]},
                     ]
                 }
 
@@ -187,6 +188,17 @@ class TestV62HardeningSuite(unittest.TestCase):
         self.assertEqual(create_calls, 1)
 
     # V62-05: PGDATA mount is incorrect (same filesystem as PGWAL) -> fails BEFORE database startup
+    def test_mount_checker_local_docker_mode_is_opt_in_and_does_not_weaken_live_device_check(self) -> None:
+        script = (REPO_ROOT / "scripts" / "check_mounts.sh").read_text(encoding="utf-8")
+        compose = (REPO_ROOT / "compose.yaml").read_text(encoding="utf-8")
+        self.assertIn('local_docker_mode="${RESTOREPROOF_LOCAL_DOCKER_MODE:-0}"', script)
+        self.assertIn('if [[ "$local_docker_mode" == "1" ]]; then', script)
+        self.assertIn('[[ "$data_dev" != "$wal_dev" ]] || fail', script)
+        self.assertIn("mount_identity", script)
+        self.assertIn('"${data_owner%%:*}" == "$expected_uid"', script)
+        self.assertIn('"$data_owner" == "$expected_uid:$expected_gid"', script)
+        self.assertIn('RESTOREPROOF_LOCAL_DOCKER_MODE: "1"', compose)
+        self.assertIn('"distinct_filesystems":%s', script)
     def test_v62_05_pgdata_mount_incorrect_fails_before_pg_start(self) -> None:
         script_txt = (REPO_ROOT / "scripts" / "restoreproof_validate.sh").read_text(encoding="utf-8")
         self.assertLess(
@@ -199,7 +211,12 @@ class TestV62HardeningSuite(unittest.TestCase):
             pgwal = Path(td) / "wal"
             pgdata.mkdir(mode=0o700)
             pgwal.mkdir(mode=0o700)
-            (pgdata / "pg_wal").symlink_to(pgwal)
+            try:
+                (pgdata / "pg_wal").symlink_to(pgwal)
+            except OSError as exc:
+                if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                    self.skipTest("Creating symlinks on Windows requires Developer Mode or Administrator privilege.")
+                raise
             with self.assertRaises(pg_pre.PrestartMountError):
                 pg_pre.validate_prestart_mounts(pgdata, pgwal, require_distinct_dev=True, dev_id_fn=lambda _p: 42)
 
@@ -210,7 +227,12 @@ class TestV62HardeningSuite(unittest.TestCase):
             pgwal = Path(td) / "wal"
             pgdata.mkdir(mode=0o700)
             pgwal.mkdir(mode=0o700)
-            (pgdata / "pg_wal").symlink_to(Path(td) / "nonexistent-wal")
+            try:
+                (pgdata / "pg_wal").symlink_to(Path(td) / "nonexistent-wal")
+            except OSError as exc:
+                if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                    self.skipTest("Creating symlinks on Windows requires Developer Mode or Administrator privilege.")
+                raise
             with self.assertRaises(pg_pre.PrestartMountError):
                 pg_pre.validate_prestart_mounts(pgdata, pgwal, require_distinct_dev=False)
 
@@ -320,7 +342,7 @@ class TestV62HardeningSuite(unittest.TestCase):
             def get_object(self, Bucket: str, Key: str, **_kwargs: Any) -> dict[str, Any]:
                 if Key not in stored:
                     raise KeyError("NoSuchKey")
-                return {"Body": io.BytesIO(stored[Key]), "VersionId": "ver-001"}
+                return {"Body": io.BytesIO(stored[Key]), "VersionId": "ver-001", "ETag": '"fake-etag"'}
 
             def put_object(self, Bucket: str, Key: str, Body: bytes, **kwargs: Any) -> dict[str, Any]:
                 nonlocal put_calls
@@ -338,6 +360,7 @@ class TestV62HardeningSuite(unittest.TestCase):
         event = {
             "action": "write_evidence",
             "run_id": "run-v62-12",
+            "execution_arn": "arn:aws:states:ap-south-1:123456789012:execution:restoreproof:test-execution",
             "expected_watermark": 25,
             "snapshot_result": {"rto_started_at": "2026-12-25T00:00:00Z"},
             "validation_result": {**_make_valid_ssm_result("run-v62-12", 25), "completed_at_utc": "2026-12-25T00:01:00Z"},
@@ -569,11 +592,21 @@ class TestV62HardeningSuite(unittest.TestCase):
         class EmptyLeaseS3:
             def list_objects_v2(self, **_k: Any) -> dict[str, Any]:
                 return {"IsTruncated": False, "Contents": []}
+
+        class EmptySFN:
+            def list_executions(self, **_kwargs: Any) -> dict[str, Any]:
+                return {"executions": []}
+
+            def describe_execution(self, **_kwargs: Any) -> dict[str, Any]:
+                raise AssertionError("No RUNNING executions should be described")
+
         os.environ["LEASE_BUCKET"] = "rp-evidence"
+        os.environ["STATE_MACHINE_ARN"] = "arn:aws:states:ap-south-1:123:stateMachine:rp"
         try:
-            res = orphan_reaper.lambda_handler({}, None, ec2_client=DeniedEC2(), sfn_client=None, s3_client=EmptyLeaseS3())
+            res = orphan_reaper.lambda_handler({}, None, ec2_client=DeniedEC2(), sfn_client=EmptySFN(), s3_client=EmptyLeaseS3())
         finally:
             os.environ.pop("LEASE_BUCKET", None)
+            os.environ.pop("STATE_MACHINE_ARN", None)
         self.assertEqual(res["cleanup_status"], "UNKNOWN")
         self.assertEqual(res["status"], "FAILED")
         self.assertEqual(res["reaped"], [])
@@ -787,7 +820,7 @@ class TestV62RC2ChatGPTAmendments(unittest.TestCase):
             def get_object(self, Bucket: str, Key: str, **_kwargs: Any) -> dict[str, Any]:
                 if Key not in stored:
                     raise KeyError("NoSuchKey")
-                return {"Body": io.BytesIO(stored[Key]), "VersionId": "ver-timeout-1"}
+                return {"Body": io.BytesIO(stored[Key]), "VersionId": "ver-timeout-1", "ETag": '"fake-etag"'}
 
             def put_object(self, Bucket: str, Key: str, Body: bytes, **kwargs: Any) -> dict[str, Any]:
                 nonlocal put_attempts
@@ -809,6 +842,7 @@ class TestV62RC2ChatGPTAmendments(unittest.TestCase):
         event = {
             "action": "write_evidence",
             "run_id": "run-rc2-timeout",
+            "execution_arn": "arn:aws:states:ap-south-1:123456789012:execution:restoreproof:test-execution",
             "expected_watermark": 25,
             "snapshot_result": {"rto_started_at": "2026-12-25T00:00:00Z"},
             "validation_result": {**_make_valid_ssm_result("run-rc2-timeout", 25), "completed_at_utc": "2026-12-25T00:01:00Z"},
@@ -833,7 +867,7 @@ class TestV62RC2ChatGPTAmendments(unittest.TestCase):
             def get_object(self, Bucket: str, Key: str, **_kwargs: Any) -> dict[str, Any]:
                 if Key not in stored:
                     raise KeyError("NoSuchKey")
-                return {"Body": io.BytesIO(stored[Key]), "VersionId": "ver-match-1"}
+                return {"Body": io.BytesIO(stored[Key]), "VersionId": "ver-match-1", "ETag": '"fake-etag"'}
 
             def put_object(self, Bucket: str, Key: str, Body: bytes, **kwargs: Any) -> dict[str, Any]:
                 nonlocal put_calls
@@ -851,6 +885,7 @@ class TestV62RC2ChatGPTAmendments(unittest.TestCase):
         event = {
             "action": "write_evidence",
             "run_id": "run-rc2-match",
+            "execution_arn": "arn:aws:states:ap-south-1:123456789012:execution:restoreproof:test-execution",
             "expected_watermark": 25,
             "snapshot_result": {"rto_started_at": "2026-12-25T00:00:00Z"},
             "validation_result": {**_make_valid_ssm_result("run-rc2-match", 25), "completed_at_utc": "2026-12-25T00:02:00Z"},
@@ -878,6 +913,7 @@ class TestV62RC2ChatGPTAmendments(unittest.TestCase):
         event = {
             "action": "write_evidence",
             "run_id": "run-rc2-mismatch",
+            "execution_arn": "arn:aws:states:ap-south-1:123456789012:execution:restoreproof:test-execution",
             "expected_watermark": 25,
             "snapshot_result": {"rto_started_at": "2026-12-25T00:00:00Z"},
             "validation_result": _make_valid_ssm_result("run-rc2-mismatch", 25),
@@ -907,15 +943,31 @@ class TestV62RC2ChatGPTAmendments(unittest.TestCase):
         )
 
     # Section 7 (RP6-16 + Q3): Durable S3 Run Lease Registry & fail-closed pagination
-    def test_rc2_durable_lease_protects_active_and_cleanup_in_progress_even_when_stale(self) -> None:
+    def test_rc2_durable_lease_requires_expiry_and_terminal_sfn_even_when_reaper_eligible(self) -> None:
         now = datetime.now(timezone.utc)
-        old = now - timedelta(hours=5)  # Much older than 120-minute stale window
-
+        old = now - timedelta(hours=5)
+        arn_active = "arn:aws:states:ap-south-1:123456789012:execution:rp:active-old"
+        arn_cleanup = "arn:aws:states:ap-south-1:123456789012:execution:rp:cleanup-ip"
+        arn_terminal = "arn:aws:states:ap-south-1:123456789012:execution:rp:terminal"
         leases = {
-            "leases/run-active-old.json": json.dumps(orphan_reaper.build_run_lease_record("run-active-old", "ACTIVE")).encode(),
-            "leases/run-cleanup-ip.json": json.dumps(orphan_reaper.build_run_lease_record("run-cleanup-ip", "CLEANUP_IN_PROGRESS")).encode(),
+            "leases/run-active-old.json": json.dumps(
+                orphan_reaper.build_run_lease_record(
+                    "run-active-old", "ACTIVE", execution_arn=arn_active, lease_ttl_seconds=60, now_utc=old
+                )
+            ).encode(),
+            "leases/run-cleanup-ip.json": json.dumps(
+                orphan_reaper.build_run_lease_record(
+                    "run-cleanup-ip", "CLEANUP_IN_PROGRESS", execution_arn=arn_cleanup,
+                    lease_ttl_seconds=60, now_utc=old
+                )
+            ).encode(),
             "leases/run-corrupt.json": b"{not-valid-json",
-            "leases/run-terminal.json": json.dumps(orphan_reaper.build_run_lease_record("run-terminal", "TERMINAL_FAILURE")).encode(),
+            "leases/run-terminal.json": json.dumps(
+                orphan_reaper.build_run_lease_record(
+                    "run-terminal", "TERMINAL_FAILURE", execution_arn=arn_terminal,
+                    lease_ttl_seconds=60, now_utc=old
+                )
+            ).encode(),
         }
 
         class FakeLeaseS3:
@@ -955,21 +1007,65 @@ class TestV62RC2ChatGPTAmendments(unittest.TestCase):
             def terminate_instances(self, InstanceIds: list[str]) -> None:
                 terminated.extend(InstanceIds)
 
+        class FakeSFN:
+            def list_executions(self, **_kwargs: Any) -> dict[str, Any]:
+                return {"executions": [
+                    {"executionArn": arn_active, "name": "active-old"},
+                    {"executionArn": arn_cleanup, "name": "cleanup-ip"},
+                ]}
+
+            def describe_execution(self, executionArn: str) -> dict[str, Any]:
+                status = "FAILED" if executionArn == arn_terminal else "RUNNING"
+                run_id = {
+                    arn_active: "run-active-old",
+                    arn_cleanup: "run-cleanup-ip",
+                    arn_terminal: "run-terminal",
+                }[executionArn]
+                return {"executionArn": executionArn, "status": status, "input": json.dumps({"run_id": run_id})}
+
         os.environ["LEASE_BUCKET"] = "rp-evidence"
+        os.environ["STATE_MACHINE_ARN"] = "arn:aws:states:ap-south-1:123456789012:stateMachine:rp"
         try:
             res = orphan_reaper.lambda_handler(
                 {"stale_threshold_minutes": 60},
                 None,
                 ec2_client=FakeEC2(),
-                sfn_client=None,
+                sfn_client=FakeSFN(),
                 s3_client=FakeLeaseS3(),
             )
         finally:
             os.environ.pop("LEASE_BUCKET", None)
-        # Only TERMINAL_FAILURE (reaper_eligible=True) is reaped; ACTIVE, CLEANUP_IN_PROGRESS, and corrupt/OWNERSHIP_UNKNOWN are protected!
+            os.environ.pop("STATE_MACHINE_ARN", None)
+
+        # Expired ACTIVE/CLEANUP leases with RUNNING executions remain protected.
+        # OWNERSHIP_UNKNOWN remains protected. Only expired + terminal SFN is reapable.
         self.assertEqual(terminated, ["i-run-terminal"])
         self.assertEqual(res["reaped"], ["i-run-terminal"])
         self.assertEqual(res["skipped_count"], 3)
+
+    def test_rc2_reaper_fails_closed_when_state_machine_arn_missing(self) -> None:
+        class NoopS3:
+            def list_objects_v2(self, **_kwargs: Any) -> dict[str, Any]:
+                raise AssertionError("S3 lease listing must not begin without State Machine ARN")
+
+        class NoopEC2:
+            def describe_instances(self, **_kwargs: Any) -> dict[str, Any]:
+                raise AssertionError("EC2 inventory must not begin without State Machine ARN")
+
+        os.environ["LEASE_BUCKET"] = "rp-evidence"
+        os.environ.pop("STATE_MACHINE_ARN", None)
+        try:
+            result = orphan_reaper.lambda_handler(
+                {}, None, ec2_client=NoopEC2(), sfn_client=None, s3_client=NoopS3()
+            )
+        finally:
+            os.environ.pop("LEASE_BUCKET", None)
+            os.environ.pop("STATE_MACHINE_ARN", None)
+        self.assertEqual(result["status"], "FAILED")
+        self.assertEqual(result["cleanup_status"], "UNKNOWN")
+        self.assertEqual(result["reason"], "STATE_MACHINE_ARN_NOT_CONFIGURED")
+        self.assertEqual(result["reaped"], [])
+
 
     def test_rc2_reaper_aborts_on_incomplete_sfn_pagination_or_describe_error(self) -> None:
         class TruncatedSFN:
@@ -1054,6 +1150,93 @@ class TestV62RC3ProductionIntegration(unittest.TestCase):
         self.assertFalse(eligible)
         self.assertEqual(reason, "missing_durable_lease_fail_closed")
 
+    def test_rc3_10_reaper_rejects_lease_key_payload_run_id_mismatch(self) -> None:
+        now = datetime.now(timezone.utc)
+        old = now - timedelta(hours=5)
+        execution_arn = "arn:aws:states:ap-south-1:123456789012:execution:restoreproof:run-payload"
+
+        lease = orphan_reaper.build_run_lease_record(
+            "run-payload",
+            "TERMINAL_FAILURE",
+            execution_arn=execution_arn,
+            lease_ttl_seconds=60,
+            now_utc=old,
+        )
+        lease_bytes = json.dumps(lease).encode("utf-8")
+
+        class MismatchedLeaseS3:
+            def list_objects_v2(self, **_kwargs: Any) -> dict[str, Any]:
+                return {"IsTruncated": False, "Contents": [{"Key": "leases/run-key.json"}]}
+
+            def get_object(self, Bucket: str, Key: str) -> dict[str, Any]:
+                return {"Body": io.BytesIO(lease_bytes)}
+
+        class TerminalSFN:
+            def describe_execution(self, executionArn: str) -> dict[str, Any]:
+                return {"executionArn": executionArn, "status": "FAILED"}
+
+        leases = orphan_reaper.discover_run_leases(MismatchedLeaseS3(), "rp-evidence")
+        terminal_arns = orphan_reaper.discover_terminal_execution_arns(TerminalSFN(), leases, now_utc=now)
+        candidate = {
+            "id": "i-run-payload",
+            "resource_type": "cleanroom_validator_instance",
+            "tags": {
+                "Project": "RestoreProof",
+                "OwnerLayer": "RestoreProofWorkflow",
+                "RunId": "run-payload",
+            },
+            "age_minutes": 999.0,
+        }
+
+        eligible, reason = orphan_reaper.is_reapable_candidate(
+            candidate,
+            stale_threshold_minutes=60.0,
+            run_leases=leases,
+            now_utc=now,
+            verified_non_running_execution_arns=terminal_arns,
+        )
+        self.assertFalse(eligible, f"Mismatched lease key must not authorize deletion: {reason}")
+
+    def test_rc3_11_reaper_rejects_unsupported_lease_schema(self) -> None:
+        now = datetime.now(timezone.utc)
+        old = now - timedelta(hours=5)
+        lease = orphan_reaper.build_run_lease_record(
+            "run-schema",
+            "TERMINAL_FAILURE",
+            execution_arn="arn:aws:states:ap-south-1:123456789012:execution:restoreproof:run-schema",
+            lease_ttl_seconds=60,
+            now_utc=old,
+        )
+        lease["schema_version"] = "restoreproof.run_lease.v0"
+        lease_bytes = json.dumps(lease).encode("utf-8")
+
+        class UnsupportedSchemaS3:
+            def list_objects_v2(self, **_kwargs: Any) -> dict[str, Any]:
+                return {"IsTruncated": False, "Contents": [{"Key": "leases/run-schema.json"}]}
+
+            def get_object(self, Bucket: str, Key: str) -> dict[str, Any]:
+                return {"Body": io.BytesIO(lease_bytes)}
+
+        leases = orphan_reaper.discover_run_leases(UnsupportedSchemaS3(), "rp-evidence")
+        self.assertEqual(leases["run-schema"]["state"], "OWNERSHIP_UNKNOWN")
+        eligible, reason = orphan_reaper.is_reapable_candidate(
+            {
+                "id": "i-run-schema",
+                "resource_type": "cleanroom_validator_instance",
+                "tags": {
+                    "Project": "RestoreProof",
+                    "OwnerLayer": "RestoreProofWorkflow",
+                    "RunId": "run-schema",
+                },
+                "age_minutes": 999.0,
+            },
+            stale_threshold_minutes=60.0,
+            run_leases=leases,
+            now_utc=now,
+            verified_non_running_execution_arns={"arn:aws:states:ap-south-1:123456789012:execution:restoreproof:run-schema"},
+        )
+        self.assertFalse(eligible, f"Unsupported lease schema must remain protected: {reason}")
+
     # RC2-02: Production dispatch_action("create_snapshots") uses durable S3 journal and prevents duplicates across timeout
     def test_rc3_02_production_dispatch_create_snapshots_uses_durable_s3_journal_across_timeout(self) -> None:
         s3_store: dict[str, bytes] = {}
@@ -1063,7 +1246,7 @@ class TestV62RC3ProductionIntegration(unittest.TestCase):
             def get_object(self, Bucket: str, Key: str) -> dict[str, Any]:
                 if Key not in s3_store:
                     raise KeyError("NoSuchKey")
-                return {"Body": io.BytesIO(s3_store[Key])}
+                return {"Body": io.BytesIO(s3_store[Key]), "ETag": '"fake-etag"'}
 
             def put_object(self, Bucket: str, Key: str, Body: bytes, **kwargs: Any) -> dict[str, Any]:
                 if kwargs.get("IfNoneMatch") == "*" and Key in s3_store:
@@ -1083,17 +1266,18 @@ class TestV62RC3ProductionIntegration(unittest.TestCase):
             def describe_snapshots(self, **_kwargs: Any) -> dict[str, Any]:
                 if not self.visible:
                     return {"Snapshots": []}
+                start_time = datetime.now(timezone.utc)
                 return {
                     "Snapshots": [
-                        {"SnapshotId": "snap-d-rc3", "VolumeId": "vol-d", "State": "pending", "Tags": [{"Key": "VolumeRole", "Value": "pgdata"}]},
-                        {"SnapshotId": "snap-w-rc3", "VolumeId": "vol-w", "State": "pending", "Tags": [{"Key": "VolumeRole", "Value": "pgwal"}]},
+                        {"SnapshotId": "snap-d-rc3", "VolumeId": "vol-d", "State": "pending", "StartTime": start_time, "Tags": [{"Key": "VolumeRole", "Value": "pgdata"}]},
+                        {"SnapshotId": "snap-w-rc3", "VolumeId": "vol-w", "State": "pending", "StartTime": start_time, "Tags": [{"Key": "VolumeRole", "Value": "pgwal"}]},
                     ]
                 }
 
         s3 = DurableJournalS3()
         ec2 = TimeoutThenVisibleEC2()
         env = {"EVIDENCE_BUCKET": "rp-ev", "LEASE_BUCKET": "rp-ev"}
-        ev = {"action": "create_snapshots", "run_id": "run-rc3-snap", "source_instance_id": "i-src", "snapshot_mode": "CRASH_CONSISTENT"}
+        ev = {"action": "create_snapshots", "run_id": "run-rc3-snap", "execution_arn": "arn:aws:states:ap-south-1:123456789012:execution:restoreproof:test-execution", "source_instance_id": "i-src", "snapshot_mode": "CRASH_CONSISTENT"}
 
         # First invocation: claims journal atomically, CreateSnapshots times out, snapshots not yet visible -> SnapshotSubmissionUnknownError
         with self.assertRaises(orchestrator.SnapshotSubmissionUnknownError):
@@ -1135,6 +1319,7 @@ class TestV62RC3ProductionIntegration(unittest.TestCase):
         ev = {
             "action": "write_evidence",
             "run_id": "run-rc3-s3",
+            "execution_arn": "arn:aws:states:ap-south-1:123456789012:execution:restoreproof:test-execution",
             "expected_watermark": 25,
             "snapshot_result": {"rto_started_at": "2026-12-25T00:00:00Z"},
             "validation_result": {**_make_valid_ssm_result("run-rc3-s3", 25), "completed_at_utc": "2026-12-25T00:01:00Z"},
@@ -1191,6 +1376,7 @@ class TestV62RC3ProductionIntegration(unittest.TestCase):
         ev = {
             "action": "write_evidence",
             "run_id": "run-rc3-time",
+            "execution_arn": "arn:aws:states:ap-south-1:123456789012:execution:restoreproof:test-execution",
             "expected_watermark": 25,
             "snapshot_result": {"rto_started_at": "2026-12-25T00:00:00Z", "snapshot_completion_seconds": 30.0},
             "validation_result": {
@@ -1274,26 +1460,34 @@ class TestV62RC4AuditClosures(unittest.TestCase):
             # 2) Gap in sequence (1, 3) -> contiguous_rows_verified False
             f_gap = Path(td) / "gap.tsv"
             f_gap.write_text(f"1\t{json.dumps(p1)}\t{h1}\n3\t{json.dumps(p3)}\t{h3}\n", encoding="utf-8")
-            res_gap = json.loads(subprocess.check_output(["python3", str(verifier), "--input", str(f_gap), "3"], text=True))
+            proc_gap = subprocess.run(["python3", str(verifier), "--input", str(f_gap), "3"], text=True, capture_output=True)
+            self.assertEqual(proc_gap.returncode, 2)
+            res_gap = json.loads(proc_gap.stdout)
             self.assertFalse(res_gap["contiguous_rows_verified"])
 
             # 3) Duplicate / out-of-order sequence -> contiguous_rows_verified False
             f_dup = Path(td) / "dup.tsv"
             f_dup.write_text(f"1\t{json.dumps(p1)}\t{h1}\n1\t{json.dumps(p1)}\t{h1}\n", encoding="utf-8")
-            res_dup = json.loads(subprocess.check_output(["python3", str(verifier), "--input", str(f_dup), "2"], text=True))
+            proc_dup = subprocess.run(["python3", str(verifier), "--input", str(f_dup), "2"], text=True, capture_output=True)
+            self.assertEqual(proc_dup.returncode, 2)
+            res_dup = json.loads(proc_dup.stdout)
             self.assertFalse(res_dup["contiguous_rows_verified"])
 
             # 4) Malformed JSON -> payload_hashes_verified False, mismatch >= 1
             f_badjson = Path(td) / "badjson.tsv"
             f_badjson.write_text(f"1\t{{not-json\t{h1}\n", encoding="utf-8")
-            res_bj = json.loads(subprocess.check_output(["python3", str(verifier), "--input", str(f_badjson), "1"], text=True))
+            proc_bj = subprocess.run(["python3", str(verifier), "--input", str(f_badjson), "1"], text=True, capture_output=True)
+            self.assertEqual(proc_bj.returncode, 2)
+            res_bj = json.loads(proc_bj.stdout)
             self.assertFalse(res_bj["payload_hashes_verified"])
             self.assertEqual(res_bj["payload_hash_mismatch_count"], 1)
 
             # 5) Empty input when expected > 0 -> contiguous False
             f_empty = Path(td) / "empty.tsv"
             f_empty.write_text("", encoding="utf-8")
-            res_empty = json.loads(subprocess.check_output(["python3", str(verifier), "--input", str(f_empty), "2"], text=True))
+            proc_empty = subprocess.run(["python3", str(verifier), "--input", str(f_empty), "2"], text=True, capture_output=True)
+            self.assertEqual(proc_empty.returncode, 2)
+            res_empty = json.loads(proc_empty.stdout)
             self.assertEqual(res_empty["recovered_row_count"], 0)
             self.assertFalse(res_empty["contiguous_rows_verified"])
 
@@ -1435,6 +1629,7 @@ class TestV62RC4AuditClosures(unittest.TestCase):
         ev = {
             "action": "write_evidence",
             "run_id": "run-nover",
+            "execution_arn": "arn:aws:states:ap-south-1:123456789012:execution:restoreproof:test-execution",
             "expected_watermark": 25,
             "snapshot_result": {"rto_started_at": "2026-12-26T00:00:00Z"},
             "validation_result": {**_make_valid_ssm_result("run-nover", 25), "completed_at_utc": "2026-12-26T00:01:00Z"},
@@ -1506,7 +1701,8 @@ class TestV62RC4AuditClosures(unittest.TestCase):
             def describe_execution(self, executionArn: str) -> dict[str, Any]:
                 raise RuntimeError("ThrottlingException")
 
-        self.assertEqual(orphan_reaper.discover_terminal_execution_arns(ErrorSFN(), lease_expired, now_utc=now), set())
+        with self.assertRaisesRegex(orphan_reaper.ReaperOwnershipUncertaintyError, "Unable to verify terminal Step Functions status"):
+            orphan_reaper.discover_terminal_execution_arns(ErrorSFN(), lease_expired, now_utc=now)
 
         # 5) Malformed lease_expires_utc -> stays fail-closed
         lease_malformed = {
@@ -1523,57 +1719,50 @@ class TestV62RC4AuditClosures(unittest.TestCase):
         )
         self.assertFalse(ok5)
 
-    # RP-RC3-005: Missing validation timings leave recovery_validation_duration_seconds=None (never RTO) and reject bool/NaN/negative
+    # RP-RC3-005: Stage 1 timings are mandatory finite non-negative numbers at runtime.
     def test_rp_rc3_005_no_rto_fallback_and_strict_timing_validation(self) -> None:
-        s3_store: dict[str, bytes] = {}
+        valid = _make_valid_ssm_result("run-time-required", 25)
+        valid["amcheck_heapam_rows"] = 0
+        self.assertEqual(
+            orchestrator.parse_ssm_compact_result(json.dumps(valid), "", expected_run_id="run-time-required")["pg_crash_recovery_seconds"],
+            3,
+        )
 
-        class GoodS3:
-            def head_object(self, **_k: Any) -> dict[str, Any]:
-                return {"ContentLength": 100}
+        # Missing, null, bool, negative, NaN and Infinity are all rejected at the actual parser boundary.
+        invalid_values = (None, True, -1.0, float("nan"), float("inf"))
+        for field in ("pg_crash_recovery_seconds", "validation_scan_seconds"):
+            missing = {**valid}
+            missing.pop(field)
+            with self.subTest(field=field, case="missing"), self.assertRaises(ValueError):
+                orchestrator.parse_ssm_compact_result(json.dumps(missing), "")
+            for bad_value in invalid_values:
+                with self.subTest(field=field, bad_value=bad_value), self.assertRaises(ValueError):
+                    orchestrator.parse_ssm_compact_result(json.dumps({**valid, field: bad_value}), "")
 
-            def get_object(self, Bucket: str, Key: str, **_k: Any) -> dict[str, Any]:
-                return {"Body": io.BytesIO(s3_store[Key]), "VersionId": "v-t1"}
-
-            def put_object(self, Bucket: str, Key: str, Body: bytes, **_k: Any) -> dict[str, Any]:
-                s3_store[Key] = Body
-                return {"VersionId": "v-t1"}
-
-            def get_object_retention(self, **_k: Any) -> dict[str, Any]:
-                return {"Retention": {"Mode": "GOVERNANCE", "RetainUntilDate": "2099-01-01T00:00:00Z"}}
-
-        val_no_timing = {**_make_valid_ssm_result("run-notiming", 25), "completed_at_utc": "2026-12-26T00:05:00Z"}
-        val_no_timing.pop("pg_crash_recovery_seconds", None)
-        val_no_timing.pop("validation_scan_seconds", None)
-        ev_missing = {
+        # write_evidence independently requires both measured durations; it cannot fall back to RTO.
+        val_missing = {**valid, "completed_at_utc": "2026-12-26T00:05:00Z"}
+        val_missing.pop("pg_crash_recovery_seconds")
+        event = {
             "action": "write_evidence",
-            "run_id": "run-notiming",
+            "run_id": "run-time-required",
+            "execution_arn": "arn:aws:states:ap-south-1:123456789012:execution:restoreproof:test-execution",
             "expected_watermark": 25,
             "snapshot_result": {"rto_started_at": "2026-12-26T00:00:00Z"},
-            "validation_result": val_no_timing,
+            "validation_result": val_missing,
             "cleanup_verification": {"verified_zero_orphans": True, "remaining_resources": []},
         }
-        orchestrator.dispatch_action(ev_missing, object(), object(), GoodS3(), {"EVIDENCE_BUCKET": "bkt"})
-        manifest = json.loads(s3_store["runs/run-notiming/evidence_manifest.json"].decode("utf-8"))
-        self.assertIsNone(manifest["phase_timings"]["recovery_validation_duration_seconds"])
-        self.assertIsNone(manifest["restore_validation_duration_seconds"])
-        self.assertEqual(manifest["rto_seconds"], 300)
-        # Must still validate cleanly against strict Stage 2 schema
-        s2_schema = json.loads((REPO_ROOT / "schemas" / "evidence.v1.schema.json").read_text(encoding="utf-8"))
-        jsonschema.validate(manifest, s2_schema)
+        with self.assertRaisesRegex(ValueError, "missing required validation_result fields"):
+            orchestrator.dispatch_action(event, object(), object(), object(), {"EVIDENCE_BUCKET": "bkt"})
 
-        # Bool / negative / NaN timings MUST raise ValueError
-        for bad_val in (True, -1.5, float("nan"), float("inf")):
-            ev_bad = {
-                **ev_missing,
-                "validation_result": {
-                    **_make_valid_ssm_result("run-notiming", 25),
-                    "completed_at_utc": "2026-12-26T00:05:00Z",
-                    "pg_crash_recovery_seconds": bad_val,
-                    "validation_scan_seconds": 2.0,
-                },
-            }
-            with self.assertRaises(ValueError):
-                orchestrator.dispatch_action(ev_bad, object(), object(), GoodS3(), {"EVIDENCE_BUCKET": "bkt"})
+        schema = json.loads((REPO_ROOT / "schemas" / "ssm_result.v1.schema.json").read_text(encoding="utf-8"))
+        jsonschema.validate(valid, schema)
+        # JSON Schema validates JSON-number types and minimums. Non-finite values
+        # are not valid JSON tokens; the strict runtime parser above rejects NaN/Infinity.
+        for field in ("pg_crash_recovery_seconds", "validation_scan_seconds"):
+            for bad_value in (None, True, -1.0):
+                candidate = {**valid, field: bad_value}
+                with self.subTest(schema_field=field, schema_value=bad_value), self.assertRaises(jsonschema.ValidationError):
+                    jsonschema.validate(candidate, schema)
 
     # RP-RC3-006: Strict Stage 2 schema sets root additionalProperties:false and rejects unsupported schema_version "1.0"
     def test_rp_rc3_006_strict_stage2_schema_rejects_unknown_root_keys_and_v10(self) -> None:
@@ -1614,46 +1803,68 @@ class TestV62RC4AuditClosures(unittest.TestCase):
         with self.assertRaises(jsonschema.ValidationError):
             jsonschema.validate({**valid_stage2, "schema_version": "1.0"}, s2_schema)
 
-    # RP-RC3-007: Lockfile audit verifies hash/provider content and explicit Packer plugin lock
-    def test_rp_rc3_007_lockfile_content_and_packer_lock_verification(self) -> None:
+    # RP-RC3-007: Validate actual Python/Terraform lock content and Packer required_plugins pin.
+    def test_rp_rc3_007_lockfile_content_and_packer_requirement_verification(self) -> None:
+        import base64
         from scripts import generate_lockfiles
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            (root / "infra" / "bootstrap-oidc").mkdir(parents=True)
-            (root / "infra" / "evidence").mkdir(parents=True)
-            (root / "infra" / "cleanroom").mkdir(parents=True)
+            for sub in ("bootstrap-oidc", "evidence", "cleanroom"):
+                (root / "infra" / sub).mkdir(parents=True)
             (root / "packer").mkdir(parents=True)
-            (root / "packer" / "validator-ami.pkr.hcl").write_text("# pkr", encoding="utf-8")
-
-            # Empty/dummy files MUST fail content validation
+            pkr = root / "packer" / "validator-ami.pkr.hcl"
+            pkr.write_text(
+                "packer {\n  required_plugins {\n    amazon = {\n      source = \"github.com/hashicorp/amazon\"\n      version = \"= 1.3.3\"\n    }\n  }\n}\nvariable \"aws_cli_version\" {\n  default = \"2.44.5\"\n}\nvariable \"aws_cli_zip_sha256\" {\n  default = \"6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b\"\n}\nvariable \"postgres_image\" {\n  default = \"postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85\"\n}\nbuild {\n  sources = [\"source.amazon-ebs.validator\"]\n  provisioner \"shell\" {\n    inline = [\n      \"echo ${var.aws_cli_zip_sha256} | sha256sum -c -\",\n      \"aws ${var.aws_cli_version}\",\n      \"docker pull ${var.postgres_image}\"\n    ]\n  }\n}\n",
+                encoding="utf-8",
+            )
             (root / "requirements.lock").write_text("# empty\n", encoding="utf-8")
             for sub in ("bootstrap-oidc", "evidence", "cleanroom"):
                 (root / "infra" / sub / ".terraform.lock.hcl").write_text("# empty\n", encoding="utf-8")
-            (root / "packer" / ".packer.lock.hcl").write_text("# empty\n", encoding="utf-8")
-
             bad = generate_lockfiles.check_lockfiles(repo_root=root)
             self.assertFalse(bad["requirements_lock"])
             self.assertFalse(bad["terraform_cleanroom_lock"])
-            self.assertFalse(bad["packer_plugin_lock"])
-            self.assertFalse(bad["all_present"])
+            self.assertFalse(bad["all_valid"])
 
-            # Valid hash/provider content passes
+            valid_h1 = base64.b64encode(b"x" * 32).decode("ascii")
+            valid_zh = "b" * 64
             (root / "requirements.lock").write_text(
-                "fastapi==0.115.0 \\\n    --hash=sha256:" + "a" * 64 + "\n", encoding="utf-8"
+                "fastapi==0.115.0 --hash=sha256:" + "a" * 64 + "\n", encoding="utf-8"
             )
-            tf_lock = 'provider "registry.terraform.io/hashicorp/aws" {\n  hashes = [\n    "h1:abc",\n  ]\n}\n'
+            tf_lock = (
+                'provider "registry.terraform.io/hashicorp/aws" {\n'
+                '  version = "6.3.0"\n'
+                '  constraints = "~> 6.3.0"\n'
+                '  hashes = [\n'
+                f'    "h1:{valid_h1}",\n'
+                f'    "zh:{valid_zh}",\n'
+                '  ]\n}\n'
+            )
             for sub in ("bootstrap-oidc", "evidence", "cleanroom"):
                 (root / "infra" / sub / ".terraform.lock.hcl").write_text(tf_lock, encoding="utf-8")
-            (root / "packer" / ".packer.lock.hcl").write_text('plugin "github.com/hashicorp/amazon" {}\n', encoding="utf-8")
             good = generate_lockfiles.check_lockfiles(repo_root=root)
             self.assertTrue(good["requirements_lock"])
             self.assertTrue(good["terraform_bootstrap_oidc_lock"])
             self.assertTrue(good["terraform_evidence_lock"])
             self.assertTrue(good["terraform_cleanroom_lock"])
-            self.assertTrue(good["packer_plugin_lock"])
+            self.assertTrue(good["packer_plugin_requirement"])
+            self.assertFalse(good["packer_plugin_lock_required"])
             self.assertTrue(good["all_present"])
             self.assertTrue(good["all_valid"])
+
+            # Malformed provider block, fake digest and a non-exact Packer range must fail.
+            (root / "infra" / "cleanroom" / ".terraform.lock.hcl").write_text(
+                'provider "registry.terraform.io/hashicorp/aws" { hashes = ["h1:abc"] }\n', encoding="utf-8"
+            )
+            self.assertFalse(generate_lockfiles.check_lockfiles(repo_root=root)["terraform_cleanroom_lock"])
+            (root / "infra" / "cleanroom" / ".terraform.lock.hcl").write_text(tf_lock, encoding="utf-8")
+            (root / "requirements.lock").write_text("fastapi==0.115.0 --hash=sha256:abc\n", encoding="utf-8")
+            self.assertFalse(generate_lockfiles.check_lockfiles(repo_root=root)["requirements_lock"])
+            (root / "requirements.lock").write_text(
+                "fastapi==0.115.0 --hash=sha256:" + "a" * 64 + "\n", encoding="utf-8"
+            )
+            pkr.write_text(pkr.read_text(encoding="utf-8").replace("= 1.3.3", "~> 1.3.3"), encoding="utf-8")
+            self.assertFalse(generate_lockfiles.check_lockfiles(repo_root=root)["packer_plugin_requirement"])
 
     # RP-RC3-008: Packer source_ami_filter binds BOTH image-id and source_ami_owner with most_recent=false
     def test_rp_rc3_008_packer_source_ami_filter_enforces_owner(self) -> None:

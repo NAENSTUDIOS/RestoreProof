@@ -24,7 +24,26 @@ jobs:
         run: pip install --quiet -r requirements-dev.txt
 
       - name: Compile Python sources
-        run: python3 -m compileall -q app lambdas scripts tests
+        run: python3 -m compileall -q app scripts lambdas tests
+
+      - name: Parse Windows Phase 1 and Phase 2 PowerShell scripts
+        shell: pwsh
+        run: |
+          foreach ($relativePath in @('scripts/run_phase1_windows.ps1', 'scripts/verify_phase2_ami.ps1')) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $relativePath),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              Write-Host "PowerShell parse failed: $relativePath"
+              $errors | Format-List *
+              exit 1
+            }
+            Write-Host "PowerShell syntax parse passed: $relativePath"
+          }
 
       - name: Run full offline unit, control-plane, structural, policy, verifier & UI parity tests
         run: python3 -m unittest discover -s tests -p "test_*.py" -v
@@ -35,7 +54,7 @@ jobs:
           python3 scripts/iac_policy_audit.py
 
       - name: Check supply-chain lockfile inventory (strict gate enforced before live AWS deploy)
-        run: python3 scripts/generate_lockfiles.py
+        run: python3 scripts/generate_lockfiles.py --strict
 
       - name: Verify synthetic chaos evidence chain & tamper detection
         run: |
@@ -49,9 +68,49 @@ jobs:
           set -e
           test "$rc" -eq 3
 
-      - name: ShellCheck static analysis
-        run: shellcheck -S warning scripts/check_mounts.sh scripts/restoreproof_validate.sh db/init/010_roles_and_schema.sh
+      - name: Bash syntax and ShellCheck all repository shell scripts
+        run: |
+          mapfile -d '' shell_files < <(find . -type f -name '*.sh' -not -path './.git/*' -print0)
+          test "${#shell_files[@]}" -gt 0
+          for script in "${shell_files[@]}"; do
+            bash -n "$script"
+          done
+          shellcheck -S warning "${shell_files[@]}"
 
+      - name: Install Packer 1.16.3 from signed HashiCorp APT repository
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl gnupg
+          curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
+          CODENAME="$(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")"
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com ${CODENAME} main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
+          sudo apt-get update
+          sudo apt-get install -y packer=1.16.3-1
+          packer version | grep -F '1.16.3'
+          packer init packer/validator-ami.pkr.hcl
+          packer fmt -check packer/validator-ami.pkr.hcl
+          AWS_CLI_VERSION="$(grep -A5 '^variable "aws_cli_version"' packer/validator-ami.pkr.hcl | sed -n 's/^[[:space:]]*default[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+          test -n "$AWS_CLI_VERSION"
+          curl --fail --silent --show-error --location \
+            "https://awscli.amazonaws.com/awscli-exe-linux-aarch64-${AWS_CLI_VERSION}.zip" \
+            --output "$RUNNER_TEMP/awscli-exe-linux-aarch64.zip"
+          AWS_CLI_ZIP_SHA256="$(sha256sum "$RUNNER_TEMP/awscli-exe-linux-aarch64.zip" | awk '{print $1}')"
+          [[ "$AWS_CLI_ZIP_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          PACKER_AWS_CLI_SHA256="$(grep -A6 '^variable "aws_cli_zip_sha256"' packer/validator-ami.pkr.hcl | sed -n 's/^[[:space:]]*default[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+          test "$AWS_CLI_ZIP_SHA256" = "$PACKER_AWS_CLI_SHA256"
+          echo "Pinned AWS CLI v${AWS_CLI_VERSION} ARM64 archive SHA-256 matches Packer default: ${AWS_CLI_ZIP_SHA256}"
+          POSTGRES_IMAGE="postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85"
+          PACKER_POSTGRES_IMAGE="$(grep -A6 '^variable "postgres_image"' packer/validator-ami.pkr.hcl | sed -n 's/^[[:space:]]*default[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+          test "$POSTGRES_IMAGE" = "$PACKER_POSTGRES_IMAGE"
+          # Static HCL/plugin/variable validation only. Synthetic AMI ID is never used to build or deploy.
+          packer validate \
+            -var="source_ami_id=ami-0123456789abcdef0" \
+            -var="source_ami_owner=137112412989" \
+            -var="aws_cli_version=${AWS_CLI_VERSION}" \
+            -var="aws_cli_zip_sha256=${AWS_CLI_ZIP_SHA256}" \
+            -var="postgres_image=${POSTGRES_IMAGE}" \
+            -var="git_commit=static-ci-validation" \
+            packer/validator-ami.pkr.hcl
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4 (Node 24)
         with:
@@ -60,7 +119,7 @@ jobs:
 
       - name: Terraform Format & Offline Validation (All Three Roots)
         run: |
-          terraform fmt -check -recursive infra/
+          terraform fmt -diff -check -recursive infra/
           terraform -chdir=infra/bootstrap-oidc init -backend=false -input=false
           terraform -chdir=infra/bootstrap-oidc validate
           terraform -chdir=infra/evidence init -backend=false -input=false
@@ -72,7 +131,109 @@ jobs:
         run: |
           pip install --quiet checkov==3.2.389
           checkov -d infra/ --framework terraform --compact --quiet --soft-fail-on LOW
-          curl -s https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/tflint_linux_amd64.zip" https://github.com/terraform-linters/tflint/releases/download/v0.66.0/tflint_linux_amd64.zip
+          echo "22be11cadc25cd02401e94c0ccc91aa63467debb8485c2a755d98f4c0a9d1e2e  $RUNNER_TEMP/tflint_linux_amd64.zip" | sha256sum --check -
+          mkdir -p "$RUNNER_TEMP/tflint"
+          unzip -q "$RUNNER_TEMP/tflint_linux_amd64.zip" -d "$RUNNER_TEMP/tflint"
+          sudo install -m 0755 "$RUNNER_TEMP/tflint/tflint" /usr/local/bin/tflint
+          tflint --version
           tflint --chdir=infra/bootstrap-oidc
           tflint --chdir=infra/evidence
           tflint --chdir=infra/cleanroom
+
+  windows-powershell-51-parse:
+    name: Windows PowerShell 5.1 script parsing gate
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (Node 24)
+
+      - name: Parse Phase 1 and Phase 2 scripts with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          if ($PSVersionTable.PSVersion.Major -ne 5) {
+            throw "This compatibility job must run under Windows PowerShell 5.1; found $($PSVersionTable.PSVersion)."
+          }
+          foreach ($relativePath in @('scripts/run_phase1_windows.ps1', 'scripts/verify_phase2_ami.ps1')) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $relativePath),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              Write-Host "PowerShell parse failed: $relativePath"
+              foreach ($parseError in $errors) {
+                Write-Host ("Parse error at line {0}, column {1}: {2}" -f $parseError.Extent.StartLineNumber, $parseError.Extent.StartColumnNumber, $parseError.Message)
+                Write-Host ("Token: " + $parseError.Extent.Text)
+              }
+              exit 1
+            }
+            Write-Host "PowerShell 5.1 parse passed: $relativePath"
+          }
+
+  postgres-17-local-recovery:
+    name: PostgreSQL 17 Graceful + Forced-Crash Recovery (Zero AWS)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      COMPOSE_PROJECT_NAME: restoreproof-ci
+      POSTGRES_IMAGE: postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85
+      POSTGRES_SUPERUSER_PASSWORD: RestoreProof-CI-Only-Password-Change-Me
+      APP_DB_PASSWORD: RestoreProof-CI-App-Only-Password-Change-Me
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (Node 24)
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7 (Node 24)
+        with:
+          python-version: "3.12"
+
+      - name: Install application and local integration dependencies
+        run: python3 -m pip install --disable-pip-version-check -r requirements.txt -r requirements-dev.txt
+
+      - name: Verify Docker engine and immutable PostgreSQL image reference
+        run: |
+          docker version
+          docker compose version
+          python3 - <<'PY'
+          import os, re
+          ref = os.environ["POSTGRES_IMAGE"]
+          assert re.fullmatch(r"postgres:17-bookworm@sha256:[0-9a-f]{64}", ref), ref
+          print("PostgreSQL image reference is digest-pinned.")
+          PY
+
+      - name: Run graceful PostgreSQL 17 restore scenario
+        run: python3 scripts/run_scenario.py graceful
+
+      - name: Run forced-crash PostgreSQL 17 WAL-recovery scenario
+        run: python3 scripts/run_scenario.py crash --crash-after-seconds 3
+
+      - name: Verify restored PostgreSQL data-page checksums offline
+        run: python3 scripts/pg_checksums.py restored-db
+
+      - name: Dump PostgreSQL and API diagnostics on failure
+        if: failure()
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color --tail=400 db api restored-db restored-api || true
+          for container in $(docker compose ps -aq); do
+            docker inspect "$container" --format '{{.Name}} {{json .State}}' || true
+          done
+
+      - name: Preserve concise integration evidence in job summary
+        if: always()
+        run: |
+          for f in artifacts/graceful-scenario-result.json artifacts/crash-scenario-result.json; do
+            if [ -f "$f" ]; then
+              echo "### $f" >> "$GITHUB_STEP_SUMMARY"
+              python3 -m json.tool "$f" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+      - name: Always remove local containers, networks, and volumes
+        if: always()
+        run: docker compose --profile restore --profile tools down -v --remove-orphans

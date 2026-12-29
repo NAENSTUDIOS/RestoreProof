@@ -1,92 +1,132 @@
-# RestoreProof (`v6.2-Hardening-RC4`)
+# RestoreProof — RC5 engineering candidate
 
-**PostgreSQL 17 crash-consistent multi-volume EBS backup & private, internet-isolated cleanroom restore verification** for AWS `ap-south-1` (Mumbai), hardened through the Principal Engineering Review Board (`v6.1-RC1` → `v6.2-Hardening-RC4`, including all 9 RC3 independent audit closures `RP-RC3-001`..`RP-RC3-009`).
+**Purpose:** PostgreSQL 17 crash-consistent, multi-volume EBS backup and private cleanroom restore assurance for AWS `ap-south-1` (Mumbai).  
+**Lineage:** RC5 engineering candidate; the preserved RC4 baseline identifier is `v6.2-Hardening-RC4`.  
+**Target milestone:** January 30, 2027 (planning target, subject to external gates and owner authorization).
 
-> **Release status:** Offline design and implementation verification passes (`128/128` unit/regression tests, `29/29` ASL states reachable, `24/24` static IaC policy checks). **Design Freeze and AWS deployment are NOT yet approved** until Connected Workstation Gates A–G (real lockfiles, Terraform/Packer/TFLint/Checkov/ShellCheck, Docker Compose PostgreSQL 17 integration, and GitHub Actions CI) pass on a connected workstation. Target completion date: **January 30, 2027**.
+RestoreProof is designed to prove recoverability—not merely that a snapshot exists. It validates separate PGDATA/PGWAL volume roles, WAL crash recovery, row-stream continuity and hashes, PostgreSQL integrity checks, immutable evidence, and cleanup controls.
 
-RestoreProof proves recoverability—not just backup existence—by verifying separate `PGDATA`/`PGWAL` mount boundaries, Nitro NVMe EBS device resolution, contiguous row counts and canonical 64-hex `payload_sha256` integrity (`scripts/verify_row_stream.py`) across graceful and forced-crash recovery, online `pg_amcheck`, `pg_is_in_recovery()` completion, offline `pg_checksums --check`, strict two-stage schemas (`restoreproof.ssm_result.v1` and `restoreproof.evidence.v1` with `additionalProperties: false`), S3 Object Lock (`GOVERNANCE`) with future `RetainUntilDate` verification, durable S3 run leases with two-factor expired-lease orphan recovery, and paginated direct-API teardown audits including ENIs and `--include-untagged`.
+**Repository workflow:** RC5 work is on `chatgpt/rc5-engineering`; PR #2 targets `integration/rc5` and remains open, draft and unmerged. The authoritative phase/approval record is [`docs/PROJECT_MASTER_STATUS.md`](docs/PROJECT_MASTER_STATUS.md).
 
-## Repository Layout
+**Owner boundary:** Additional AWS spend remains **₹0**. Phase 2 is blocked on a narrowly scoped read permission arranged by the owner with an AWS administrator. Design Freeze is deferred; Phase 4 cost authorization is not approved; Phases 5–7 are not authorized. Local engineering and offline validation may continue.
+
+**Last successful exact-head hosted CI:** [Run #279](https://github.com/NAENSTUDIOS/RestoreProof/actions/runs/52133637186) passed all three jobs on branch head `f6adbb8d5568814dbf23c53581e94ca24791a007`: 182 offline tests, policy-as-code 24/24, strict lockfiles, Packer 1.16.3 static validation, Terraform format/backend-free validation of all three roots, Checkov 219 passed / 0 failed / 27 skipped, TFLint, Windows PowerShell 5.1 parsing of both scripts, and PostgreSQL 17 graceful/forced-crash recovery. Later status/PR description synchronization changes require their own exact-head run; do not claim the resulting branch tip is green until it passes. No result here is a live AWS EBS restore.
+
+## What the project proves offline
+
+- PostgreSQL 17 graceful and forced-crash / WAL recovery in the local harness.
+- Separate data and WAL volume identity checks in the validator.
+- Contiguous row sequence and canonical SHA-256 payload verification.
+- Online `pg_amcheck` and offline `pg_checksums --check`.
+- Strict evidence schemas, canonical digest verification, and tamper detection.
+- Durable S3 lease/journal logic and fail-closed orphan-reaper behavior in tests.
+- Terraform/Packer static configuration checks on previously verified commits.
+
+**New zero-spend hardening:** `scripts/verify_phase2_ami.ps1` is an explicit-opt-in read-only STS/SSM/EC2 verifier; the minimum policy template is `docs/phase2/phase2-read-only-iam-policy.json`. `scripts/teardown_audit.py` supports full-scope baseline comparison for untagged inventory; new IDs require manual ownership verification, and the auditor never deletes resources. Run #272 passed the implementation and synchronized documentation on the then-current branch head. Current master-status/PR synchronization is being checked in the next exact-head run.
+
+**Cost basis:** historical v1.1 numeric estimates have been withdrawn; use only a current dated AWS Pricing Calculator estimate and verified funding evidence. Additional AWS spend remains ₹0.
+
+**Not yet proven in AWS:** real Mumbai AMI provenance, actual EC2 multi-volume snapshots, Nitro NVMe device mapping, live SSM connectivity, Object Lock behavior against a live bucket, measured AWS RTO/RPO, zero-orphan teardown, or production billing.
+
+## Phase and approval status
+
+| Phase | Current disposition | Gate |
+|---|---|---|
+| 1 — Workstation/offline verification | **Owner-accepted CLOSED (5/5)** | The owner-accepted alternate Linux-container path and two Windows WinError 1314 symlink skips remain disclosed; Run #272 passed the hosted Windows PowerShell 5.1 parsing gate. |
+| 2 — Regional AMI identity | **BLOCKED (0/5)** | SSM public-parameter lookup returned AccessDenied; administrator must arrange minimum read permissions. |
+| 3 — Independent Scorecard A | **BLOCKED (0/10)** | Six genuine human reviews above 9.2/10 and owner Design Freeze required. AI role reviews are internal only. |
+| 4 — Design/cost/security approval | **NOT APPROVED (0/2)** | Cost worksheet is unsigned; additional spend budget is ₹0. |
+| 5 — Infrastructure provisioning | **NOT AUTHORIZED (0/3)** | No approved Terraform plan/apply. |
+| 6 — Packer build and live restore | **NOT AUTHORIZED (0/6)** | No AMI build, deployment or EBS restore. |
+| 7 — Immutable evidence, teardown and release | **DEFERRED (0/4)** | Requires separate approvals and live evidence. |
+
+The current weighted owner-accepted project baseline remains **70/100**. The review and additional readiness hardening do not award phase points or change approval gates.
+
+## Six-role AI review
+
+The six-role internal engineering review and its findings are recorded in [`docs/phase3-ai-specialist-review-2026-12-27.md`](docs/phase3-ai-specialist-review-2026-12-27.md). It identified two Medium and two Low findings, added code/regression-test remediations, and remains explicitly separate from the six human Scorecard A submissions.
+
+## Owner execution and approval pack
+
+
+- [Afternoon execution pack — Phases 1–7](docs/afternoon-execution-pack.md)
+- [Phase 1 Windows owner handoff](docs/final-owner-handoff.md)
+- [Six-role independent reviewer brief](docs/scorecard-a-reviewer-brief.md)
+- [Phase 4 cost, funding and change authorization worksheet](docs/phase4-cost-authorization-worksheet.md)
+- [Phased execution plan](docs/phased-execution-plan.md)
+- [Principal Engineering Review Board scorecards](docs/principal-review-board-scorecards.md)
+
+## Repository layout
 
 ```text
 RestoreProof/
-├── app/                         # FastAPI workload & deterministic watermark service
-├── db/init/                     # PostgreSQL 17 role/schema bootstrap
-├── schemas/                     # Strict Stage 1 (ssm_result.v1) & Stage 2 (evidence.v1) JSON Schemas
-├── scripts/                     # Local harness, restoreproof_validate.sh, verify_row_stream.py, verify_evidence.py, iac_policy_audit.py (24 rules), structural_audit.py, generate_lockfiles.py, resolve_ebs_device.py, pg_checksums.py, teardown_audit.py
-├── fixtures/synthetic_scenarios/# Deterministic offline chaos fixtures (strictly tagged synthetic_fixture)
+├── app/                         # FastAPI workload and deterministic watermark API
+├── db/init/                     # PostgreSQL 17 roles and schema
+├── schemas/                     # Strict SSM Stage 1 and orchestration-evidence Stage 2 schemas
+├── scripts/                     # Harness, baseline-aware teardown auditor, Phase 2 read-only verifier, Windows runner
+├── fixtures/synthetic_scenarios/# Offline valid, honest-failure, and tampered evidence fixtures
 ├── infra/
-│   ├── bootstrap-oidc/          # One-time GitHub OIDC provider + separated Plan/Apply IAM roles + remote state bucket
-│   ├── evidence/                # Isolated long-lived Terraform state: S3 Object Lock (GOVERNANCE), mandatory VPCE PrincipalArn precondition, separated lifecycle & break-glass principals
-│   └── cleanroom/               # Ephemeral Terraform state: private, internet-isolated VPC (0 NAT, 0 IGW), SSM + ssmmessages + S3 Gateway EPs, SFN, Budgets, durable-lease Reaper
-├── statemachine/                # Fully async Step Functions Standard ASL (29/29 reachable states, zero blocking Lambda waiters, persistent poll counters)
-├── lambdas/                     # Async Orchestrator (fail-closed durable lease & S3 snapshot journal, Object Lock retention verification) & two-factor Orphan Reaper
-├── packer/                      # AL2023 arm64 PG17 Validator AMI (source_ami_filter binding image-id + owner with most_recent=false, pinned AWS CLI v2 SHA-256, SSM >= 3.3.40.0)
-├── .github/workflows/           # Node 24 SHA-pinned CI + dual-role OIDC ephemeral-ops (separate plan/apply roles + S3 use_lockfile=true)
-├── web/index.html               # Static Evidence Console (Web Crypto SHA-256 + Ed25519 signature verification + duplicate-key rejection + interactive pipeline)
-├── docs/                        # architecture.md, threat-model.md, cost-model.md, compliance-and-benchmark.md, adr/, jan20-execution-playbook.md, runbook-teardown.md
-└── tests/                       # 128 offline unit, control-plane, verifier, policy, RC2/RC3/RC4 hardening, and Node-vs-Python parity tests
+│   ├── bootstrap-oidc/          # GitHub OIDC provider, split Plan/Apply roles, S3 remote state
+│   ├── evidence/                # Long-lived S3 Object Lock evidence vault
+│   └── cleanroom/               # Ephemeral isolated VPC, endpoints, Step Functions, Lambdas, reaper
+├── statemachine/                # Async Step Functions Standard workflows
+├── lambdas/                     # Durable-lease orchestrator and orphan reaper
+├── packer/                      # AL2023 ARM64 validator AMI template
+├── .github/workflows/           # SHA-pinned CI and explicitly gated AWS operations workflow
+├── web/index.html               # Offline evidence console with schema, SHA-256 and Ed25519 checks
+├── docs/                        # Architecture, threat model, ADRs, release ledger and runbooks
+└── tests/                       # 182 tests in Run #265 code-validation baseline
 ```
 
-## 1. Run Offline Verification First (₹0, Zero AWS Credentials)
+## Run offline checks
 
 ```powershell
 py -m compileall -q app scripts lambdas tests
 py scripts/structural_audit.py
 py scripts/iac_policy_audit.py
 py -m unittest discover -s tests -p "test_*.py" -v
+py scripts/verify_evidence.py fixtures/synthetic_scenarios/01_synthetic_pass.json fixtures/synthetic_scenarios/02_synthetic_watermark_regression.json fixtures/synthetic_scenarios/03_synthetic_checksum_corruption.json
 ```
 
-### Offline Tamper & Forged-Verdict Detection CLI
+The tampered forged-PASS fixture is expected to exit `3` with `HASH_MISMATCH`:
 
 ```powershell
-# Valid 3-link synthetic hash chain (exits 0)
-py scripts/verify_evidence.py fixtures/synthetic_scenarios/01_synthetic_pass.json fixtures/synthetic_scenarios/02_synthetic_watermark_regression.json fixtures/synthetic_scenarios/03_synthetic_checksum_corruption.json
-
-# 1-byte tampered fixture attempting to hide corruption as PASS (exits 3: HASH_MISMATCH)
 py scripts/verify_evidence.py fixtures/synthetic_scenarios/04_synthetic_tampered_forged_pass.json
 ```
 
-### Open the Static Evidence Console
+## Phase 1 — one-command Windows workstation verification
+
+The hosted Linux workflow (Run #241) passed. The designated Windows workstation has **not** yet run the complete native Gates A–E via this one-command route; Phase 1 was owner-accepted CLOSED using the documented alternate Linux-container path and recorded Windows symlink skips. At a later workstation handoff, use the consolidated runner from the repository root:
 
 ```powershell
-py -m http.server 8080 --directory web
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_phase1_windows.ps1
 ```
 
-Then open `http://127.0.0.1:8080`.
+Machine prerequisites: Git for Windows (including Bash), Python Launcher with Python 3.12, Docker Desktop using Linux containers, and network access to download the pinned packages and container image. The runner provisions Terraform 1.10.5, Packer 1.16.3, ShellCheck 0.10.0, TFLint 0.66.0 and Checkov 3.2.389 into ignored repository-local environments; it does not install global tools or call AWS.
 
-### Local Docker Compose Crash-Recovery Harness (Connected Workstation Gate)
+The script executes the local checks in order, saves a JSON report and transcript beneath `artifacts/phase-1-windows/run-<UTC timestamp>/`, and stops at the first failure. It uses a unique local Compose project and only cleans that project after proving its containers, volumes, networks and unique API-image tag were absent before start. It never runs the AWS CLI; the AWS CLI installer archive is downloaded only to verify its SHA-256.
 
-```powershell
-py scripts/preflight.py
-docker compose up -d --build --wait db api
-docker compose exec -T db /usr/local/bin/check_restoreproof_mounts.sh
-py scripts/run_scenario.py graceful
-py scripts/run_scenario.py crash --crash-after-seconds 3
-py scripts/pg_checksums.py db
-docker compose --profile restore --profile tools down -v
-```
+The PostgreSQL 17 exercise proves local Docker-volume graceful and forced-crash/WAL recovery. It does **not** simulate or prove AWS EBS multi-volume snapshot recovery, Nitro NVMe mapping, AWS Object Lock retention, or live teardown.
 
-## 2. Connected Workstation Gates & Gated AWS Deployment (`ap-south-1`)
+## Remaining human and owner gates
 
-> **Safety default:** Nothing in this repository deploys to AWS automatically. All AWS operations require explicit manual invocation or GitHub Environment approval (`aws-ephemeral-plan` / `aws-ephemeral-drill`).
-
-1. **Generate & Verify Supply-Chain Lockfiles (Connected Workstation Gate A):**
-   - `py scripts/generate_lockfiles.py --apply`
-   - `py scripts/generate_lockfiles.py --strict` (verifies non-empty `--hash=sha256:` in `requirements.lock`, AWS provider hashes in all 3 `.terraform.lock.hcl` files, and `packer/.packer.lock.hcl`)
-2. **Run Real Tooling Gates (Gates B–G):** `terraform validate` (all 3 roots), `packer validate`, `tflint`, `checkov`, `shellcheck`, Docker Compose PostgreSQL 17 integration, and GitHub Actions CI.
-3. **Gated AWS Execution (Only After Design Freeze & Explicit Authorization):**
-   - Provision `infra/bootstrap-oidc/` and `infra/evidence/` (S3 remote state with `use_lockfile=true`).
-   - Build Validator AMI (`packer/validator-ami.pkr.hcl`) with pinned `source_ami_id`, `source_ami_owner`, `aws_cli_zip_sha256`, and `postgres:17-bookworm@sha256:<64-hex>`.
-   - Run ephemeral cleanroom drill (`infra/cleanroom/`), verify evidence, destroy ephemeral stack, and prove zero leftovers:
-     ```powershell
-     py scripts/teardown_audit.py --live --include-untagged --region ap-south-1 --project RestoreProof
-     ```
+1. Arrange the minimum read-only `ssm:GetParameter` and `ec2:DescribeImages` permissions with an AWS administrator, then resume the already-defined Phase 2 AMI identity check. This review did not edit IAM or call AWS.
+2. Obtain six genuine independent signed Scorecard A submissions, each strictly above 9.2/10, and resolve their findings. The six internal AI role perspectives do not satisfy this requirement.
+3. Review and sign the cost/security worksheet only after the full cost model and funding source are verified. The current additional AWS spend limit remains ₹0.
+4. Separately authorize each future stage before Terraform plan/apply, Packer build, live EBS restore, destructive teardown or release. No such authorization is active.
 
 ## Documentation
 
-- [`BUILD_REPORT.md`](BUILD_REPORT.md) — `v6.2-Hardening-RC4` offline verification report, RC3 audit closure matrix (`RP-RC3-001`..`RP-RC3-009`), and pending Connected Workstation Gates
-- [`docs/jan20-execution-playbook.md`](docs/jan20-execution-playbook.md) — Connected workstation validation, GitHub CI, and gated AWS drill runbook (target completion: January 30, 2027)
-- [`docs/compliance-and-benchmark.md`](docs/compliance-and-benchmark.md) — AWS Backup comparison, SOC 2 / ISO 27001 / NIST CSF 2.0 / MITRE T1490 / RBI mapping, and Nitro/PG17 traps
-- [`docs/adr/`](docs/adr/) — Four numbered Architecture Decision Records (`ADR-001` through `ADR-004`)
-- [`docs/architecture.md`](docs/architecture.md), [`docs/threat-model.md`](docs/threat-model.md), [`docs/cost-model.md`](docs/cost-model.md), [`docs/console-guide.md`](docs/console-guide.md), [`docs/runbook-teardown.md`](docs/runbook-teardown.md)
+- [`docs/phased-execution-plan.md`](docs/phased-execution-plan.md) — authoritative phase sequence, acceptance criteria, weighted completion and safety gates
+- [`docs/windows-phase1-toolchain.md`](docs/windows-phase1-toolchain.md) — one-command Windows runner, pinned toolchain and local safety contract
+- [`docs/final-owner-handoff.md`](docs/final-owner-handoff.md) — final clean-clone procedure, workstation prerequisites, single run command and required outputs
+
+- [`BUILD_REPORT.md`](BUILD_REPORT.md) — latest exact-head checks, gate status and safety boundary
+- [`docs/rc5-defect-ledger.md`](docs/rc5-defect-ledger.md) — RC4/RC5 findings, fixes and regression tests
+- [`docs/jan20-execution-playbook.md`](docs/jan20-execution-playbook.md) — connected workstation checks and gated operator runbook
+- [`docs/principal-review-board-scorecards.md`](docs/principal-review-board-scorecards.md) — independent six-role Scorecard A and Scorecard B template
+- [`docs/phase2/phase2-read-only-iam-policy.json`](docs/phase2/phase2-read-only-iam-policy.json) — exact Phase 2 least-privilege policy for an AWS administrator
+- [`scripts/verify_phase2_ami.ps1`](scripts/verify_phase2_ami.ps1) — opt-in read-only AMI identity verifier (do not execute until IAM/admin and owner confirmation)
+- [`docs/runbook-teardown.md`](docs/runbook-teardown.md) — baseline-diff and separately approved teardown procedure
+- [`docs/architecture.md`](docs/architecture.md), [`docs/threat-model.md`](docs/threat-model.md), [`docs/cost-model.md`](docs/cost-model.md)
+- [`docs/console-guide.md`](docs/console-guide.md), [`docs/runbook-teardown.md`](docs/runbook-teardown.md), and [`docs/adr/`](docs/adr/)

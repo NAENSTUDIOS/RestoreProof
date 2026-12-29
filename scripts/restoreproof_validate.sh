@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# RestoreProof Cleanroom Validator Script (v6.2-Hardening-RC1)
+# RestoreProof Cleanroom Validator Script (v6.2-Hardening-RC5 candidate)
 # Invoked via SSM Run Command inside the private, internet-isolated cleanroom validator EC2 instance
 # (with restricted ssm, ssmmessages, and S3 Gateway VPC endpoints; no Internet Gateway or NAT Gateway).
 # Verifies:
@@ -24,6 +24,7 @@ EVIDENCE_BUCKET=""
 LOG_S3_KEY=""
 AWS_REGION="${AWS_REGION:-ap-south-1}"
 PG_SUPERUSER="${PG_SUPERUSER:-restoreproof_bootstrap}"
+ROWS_TMP_FILE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -78,6 +79,7 @@ PAYLOAD_SUMMARY_FILE="$(mktemp)"
 cleanup_resources() {
   docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
   rm -f "$DIAG_LOG_FILE" "$CHECKSUM_ERR_FILE" "$PAYLOAD_SUMMARY_FILE" >/dev/null 2>&1 || true
+  if [[ -n "$ROWS_TMP_FILE" ]]; then rm -f "$ROWS_TMP_FILE" >/dev/null 2>&1 || true; fi
   if mountpoint -q /pgdata-volume 2>/dev/null; then umount /pgdata-volume || true; fi
   if mountpoint -q /pgwal-volume 2>/dev/null; then umount /pgwal-volume || true; fi
 }
@@ -187,11 +189,11 @@ SCAN_START_EPOCH="$(date +%s)"
 # Writes SQL output to a 0600 temp file and invokes standalone verify_row_stream.py (zero pipe/heredoc stdin collision).
 ROWS_TMP_FILE="$(mktemp)"
 chmod 0600 "$ROWS_TMP_FILE"
-trap 'rm -f "$ROWS_TMP_FILE"' EXIT
-docker exec "$CONTAINER_NAME" psql -U "$PG_SUPERUSER" -d restoreproof \
-  -v run_id="$RUN_ID" -v ON_ERROR_STOP=1 -At -F $'\t' -c \
-  "SELECT sequence, payload::text, payload_sha256 FROM restoreproof.committed_writes WHERE run_id = :'run_id' ORDER BY sequence ASC;" \
-  >"$ROWS_TMP_FILE"
+DUMP_ROWS_SCRIPT="/usr/local/bin/dump_recovered_rows.sh"
+if [[ ! -f "$DUMP_ROWS_SCRIPT" ]]; then
+  DUMP_ROWS_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/dump_recovered_rows.sh"
+fi
+bash "$DUMP_ROWS_SCRIPT" "$CONTAINER_NAME" "$PG_SUPERUSER" "$RUN_ID" "$ROWS_TMP_FILE"
 VERIFY_ROW_SCRIPT="/usr/local/bin/verify_row_stream.py"
 if [[ ! -f "$VERIFY_ROW_SCRIPT" ]]; then
   VERIFY_ROW_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/verify_row_stream.py"

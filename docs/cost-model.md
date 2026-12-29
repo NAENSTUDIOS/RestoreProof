@@ -1,34 +1,58 @@
-# RestoreProof Cost Model (`ap-south-1` Mumbai — v1.1 Audited)
+# RestoreProof Cost Model — Pricing Basis and Cost Drivers
 
-This cost model documents the exact billing assumptions, India AISPL GST math, orphan-leak risk, and cost-control guardrails for running RestoreProof on a paid AWS account.
+**Region:** `ap-south-1` (Mumbai)  
+**Status:** **NOT A CURRENT PRICE QUOTE / NOT APPROVED FOR SPENDING**  
+**Additional out-of-pocket AWS budget:** **₹0**
 
-- **Exchange Rate Assumption (Illustrative, Dec 2026):** `1 USD = ₹92.83 INR` (pre-tax)
-- **India AISPL GST (18%):** `₹92.83 × 1.18 = ₹109.54 INR per USD` (tax-inclusive cash outflow; GST-registered businesses may reclaim 18% as Input Tax Credit)
-- **Local Harness Mode (Docker Compose / Python unit tests):** **₹0.00** (zero AWS calls, zero cloud resources)
+## 1. Critical cost boundary
 
-## 1. Per-Drill Ephemeral Cost (1-Hour Live Window, `ap-south-1`)
+The previously circulated v1.1 numeric table used illustrative unit prices, FX and tax assumptions. Those figures are withdrawn as a basis for approval and must not be treated as a current AWS estimate, guaranteed bill, minimum drill cost, or spending cap.
 
-| Service / Resource | Usage in 1-Hour Drill | Unit Rate (USD, Pre-Tax) | Pre-Tax USD | Net Pre-GST INR (`₹92.83`) | Cash Outflow Incl. 18% GST (`₹109.54`) |
-| :--- | :--- | :--- | ---: | ---: | ---: |
-| 2× EC2 `t4g.small` (Source + Validator, `cpu_credits = "standard"`) | 2 instance-hours | `$0.0112 / hr` | `$0.0224` | `₹2.08` | `₹2.45` |
-| 1× Public IPv4 (Source only; Cleanroom EC2 has `AssociatePublicIpAddress = False`) | 1 IP-hour | `$0.0050 / hr` | `$0.0050` | `₹0.46` | `₹0.55` |
-| 2× VPC Interface Endpoints (`ssm`, `ssmmessages`, 1 AZ — no `ec2messages` needed on SSM Agent `>= 3.3.40.0`) | 2 endpoint-hours | `$0.0110 / hr` (verify regional rate) | `$0.0220` | `₹2.04` | `₹2.41` |
-| EBS `gp3` volumes (~48 GB total across source + restored volumes) | 48 GB for 1 hr (`48 / 730` GB-mo) | `$0.096 / GB-mo` | `$0.0063` | `₹0.59` | `₹0.69` |
-| Temporary EBS snapshots (deleted post-drill) | ~2–4 GB for 1 hr | `$0.050 / GB-mo` | `< $0.0003` | `< ₹0.03` | `< ₹0.03` |
-| S3 Evidence Bucket (`< 10 MB` logs & manifests, 7-day dev retention) | `< 0.01 GB-mo` | `$0.025 / GB-mo` | `< $0.0001` | `< ₹0.01` | `< ₹0.01` |
-| Account Free-Allowance Services (SFN Standard, Lambda, SSM Run Command, S3 Gateway EP, CloudWatch 7-day, EventBridge, AWS-managed SSE-S3) | Within shared account monthly free allowances | `$0.00` | `$0.0000` | `₹0.00` | `₹0.00` |
-| **Total per 1-Hour Live Drill** | **All 16 services** | — | **`~$0.0560`** | **`~₹5.20`** | **`~₹6.14`** |
+The current project has no approved numeric live-drill estimate. The Phase 4 worksheet is deliberately marked PENDING until the exact resource dimensions and current regional prices are priced through the AWS Pricing Calculator and matched against verified funding/credit eligibility. Do not infer that a small one-hour estimate or Free Tier allowance makes the drill free.
 
-## 2. Optional Retained Asset vs. 24×7 Orphan Leak Risk (`RP-LOC-05`)
+The Terraform `$5` AWS Budget is an alert only. It is not a hard cap, does not stop resources, and does not prevent charges.
 
-| Scenario | Resource State | Pre-Tax USD / mo | Net Pre-GST INR / mo | Incl. 18% GST INR / mo |
-| :--- | :--- | ---: | ---: | ---: |
-| **Intentional AMI Retention** | 8 GB Validator AMI backing snapshot kept between drills (`$0.05/GB-mo`) | `$0.40` | `₹37.13` | `₹43.82` |
-| **24×7 Orphan Leak (2 SSM EPs, 1 AZ)** | Cleanroom `ssm` + `ssmmessages` endpoints forgotten running all month (730 hrs) | `$16.06` | `₹1,490.85` | `₹1,759.21` |
-| **24×7 Orphan Leak (2 SSM EPs, 2 AZs)** | Same leak across 2 AZs (1,460 endpoint-hours) | `$32.12` | `₹2,981.70` | `₹3,518.42` |
+## 2. Local-only engineering cost
 
-> **Why teardown discipline matters:** A single forgotten cleanroom VPC endpoint costs ~**285× more** over a month than a 1-hour drill. Always run `terraform destroy` + `python3 scripts/teardown_audit.py --live --region ap-south-1 --project RestoreProof` immediately after every session.
+The local Docker Compose harness, Python tests, static Packer validation using synthetic input, and Terraform validation with `init -backend=false` make no AWS resource calls. Their AWS resource charge is ₹0. This does not account for a user's existing PC electricity, ISP/data plan, or any separately paid software/services.
 
-## 3. `t4g.small` Performance Trade-Off (`RP-LOC-06`)
+## 3. Billable cost drivers to include in a future estimate
 
-Setting `CreditSpecification: {CpuCredits: "standard"}` eliminates `$0.04/vCPU-hr` Unlimited surplus charges, but caps sustained CPU at **20% baseline** (24 credits/hr) once burst credits are exhausted, and `t4g.small` EBS baseline throughput is **21.75 MB/s** (260.6 MB/s burst). For datasets larger than ~10–20 GB, expect longer `pg_checksums --check` RTO or bump the validator instance size during the drill.
+| Resource / driver | Why it must be priced |
+|---|---|
+| EC2 source and validator instances | Instance family/size, architecture, duration, tenancy, OS/software and stop/termination timing. |
+| Public IPv4, if any | Hourly address charge and exact allocation duration. The cleanroom validator must not receive a public IP. |
+| EBS volumes | Provisioned GiB, type, IOPS/throughput where applicable, attachment and deletion timing. |
+| EBS snapshots | Incremental stored blocks, snapshot tier, retained duration, failed attempts and copies. |
+| AMI backing snapshots | Storage can remain billable after the builder/instance exits until explicitly removed. |
+| SSM interface endpoints | Each endpoint in each AZ is hourly billable plus applicable data processing. These are a significant unattended-resource risk. |
+| S3 endpoints and traffic | Price the endpoint type and any related data processing/transfer; do not assume all data movement is free. |
+| S3 state/evidence storage | Versioning, requests, replication if any, retained versions, and Object Lock duration. |
+| CloudWatch | Log ingestion, stored bytes, metrics, alarms and retention. |
+| Step Functions / Lambda / EventBridge | Executions, transitions, invocations, duration, memory, schedules and retries. |
+| KMS | Customer-managed key hours and API requests if customer-managed keys are introduced. |
+| Data transfer | Inter-AZ, internet egress, regional and cross-region transfer; include every path. |
+| Taxes and FX | Applicable AISPL tax treatment, billing currency, actual exchange basis and any tax/FX variation. |
+| Failure/retry allowance | Duplicate/failed attempts, orphan windows, snapshots that remain after errors, and extra logs. |
+
+The design currently has two SSM interface endpoints (`ssm` and `ssmmessages`) in the cleanroom. They continue billing while provisioned, even when the validator is stopped. The S3 evidence bucket and remote Terraform state are persistent resources and can continue incurring storage/request costs after cleanroom teardown. Object Lock can prevent early ordinary deletion of protected object versions.
+
+## 4. Required pricing method before Phase 4
+
+Use the [AWS Pricing Calculator](https://calculator.aws/) for the current region and exact architecture. Complete all PENDING dimensions in [`phase4-cost-authorization-worksheet.md`](phase4-cost-authorization-worksheet.md), including:
+- exact commit and complete resource inventory;
+- source/validator instance types and maximum runtime;
+- PGDATA/PGWAL volume sizes and performance settings;
+- all snapshot counts and retention;
+- interface endpoint count, AZ count and duration;
+- S3 versions/Object Lock retention, logs, workflow transitions, Lambda calls and retries;
+- tax, FX, billing account and eligible credit coverage;
+- a base case and conservative upper bound including failure scenarios.
+
+Save the calculator estimate ID/URL, UTC generation date, all inputs and credit-coverage evidence. Confirm that every component and tax is covered by an owner-verified funding source. The uncovered amount and additional out-of-pocket amount must remain ₹0.
+
+## 5. No automatic teardown and no implied authorization
+
+Do not run Terraform destroy or deregister an AMI merely because a cost model predicts savings. First inspect the exact proposed destroy plan, verify resource ownership and dependencies, then obtain explicit owner authorization for that exact plan. Follow [`runbook-teardown.md`](runbook-teardown.md).
+
+**Current decision:** No live AWS operations, Terraform apply/destroy, Packer build, EBS snapshot/restore, or chargeable resource creation are authorized. Local/offline engineering may continue.

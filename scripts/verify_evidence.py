@@ -12,9 +12,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import sys
+from decimal import Decimal
+from functools import lru_cache
 from pathlib import Path
+
+from jsonschema import Draft202012Validator
 from typing import Any
 
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -24,6 +29,29 @@ CLEAN_STATUSES = {"CLEAN", "CLEANUP_COMPLETE", "CLEANUP_SUCCESS", "VERIFIED_ZERO
 
 class EvidenceFormatError(ValueError):
     """Raised on malformed JSON, duplicate keys, NaN/Infinity, or schema drift."""
+
+
+@lru_cache(maxsize=1)
+def _stage2_schema_validator() -> Draft202012Validator:
+    """Load and validate the normative Stage 2 JSON Schema once per process."""
+    schema_path = Path(__file__).resolve().parents[1] / "schemas" / "evidence.v1.schema.json"
+    try:
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        Draft202012Validator.check_schema(schema)
+    except Exception as exc:  # noqa: BLE001
+        raise EvidenceFormatError(f"Unable to load valid Stage 2 evidence schema at {schema_path}: {exc}") from exc
+    return Draft202012Validator(schema)
+
+
+def validate_stage2_manifest(data: dict[str, Any]) -> None:
+    """Enforce the complete Draft 2020-12 Stage 2 contract before semantic/hash checks."""
+    errors = sorted(_stage2_schema_validator().iter_errors(data), key=lambda e: (list(map(str, e.absolute_path)), e.message))
+    if errors:
+        first = errors[0]
+        location = "$" + "".join(
+            f"[{part}]" if isinstance(part, int) else f".{part}" for part in first.absolute_path
+        )
+        raise EvidenceFormatError(f"Stage 2 schema validation failed at {location}: {first.message}")
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -55,15 +83,53 @@ def parse_strict_json(raw_text: str) -> dict[str, Any]:
     return data
 
 
+def _ecmascript_number_text(value: int | float) -> str:
+    """Render a finite Python number with ECMAScript/JSON.stringify number spelling."""
+    if type(value) is int:
+        return str(value)
+    if not math.isfinite(value):
+        raise ValueError("Canonical JSON does not permit NaN or Infinity.")
+    if value == 0:
+        return "0"
+    absolute = abs(value)
+    text = repr(value).lower()
+    if 1e-6 <= absolute < 1e21:
+        fixed = format(Decimal(text), "f")
+        return fixed.rstrip("0").rstrip(".") if "." in fixed else fixed
+    if "e" not in text:
+        return text
+    mantissa, exponent = text.split("e", 1)
+    exponent_value = int(exponent)
+    return f"{mantissa}e{'+' if exponent_value >= 0 else '-'}{abs(exponent_value)}"
+
+
+def _canonical_json_text(value: Any) -> str:
+    """Serialize the JSON value using sorted UTF-16 keys and ECMAScript number spelling."""
+    if value is None:
+        return "null"
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if type(value) is int or type(value) is float:
+        return _ecmascript_number_text(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    if isinstance(value, list):
+        return "[" + ",".join(_canonical_json_text(item) for item in value) + "]"
+    if isinstance(value, dict):
+        if any(not isinstance(key, str) for key in value):
+            raise TypeError("Canonical JSON object keys must be strings.")
+        keys = sorted(value, key=lambda key: key.encode("utf-16-be", "surrogatepass"))
+        return "{" + ",".join(
+            json.dumps(key, ensure_ascii=False) + ":" + _canonical_json_text(value[key]) for key in keys
+        ) + "}"
+    raise TypeError(f"Unsupported canonical JSON value type: {type(value).__name__}")
+
+
 def canonical_json_bytes(payload: dict[str, Any]) -> bytes:
     """Deterministic canonical JSON serialization (sorted keys, compact separators, UTF-8)."""
-    return json.dumps(
-        payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
+    return _canonical_json_text(payload).encode("utf-8")
 
 
 def compute_evidence_sha256(
@@ -118,6 +184,31 @@ def evaluate_v1_manifest(data: dict[str, Any]) -> tuple[str, list[str]]:
     if "diagnostic_log_s3_verified" in checks and checks.get("diagnostic_log_s3_verified") is not True:
         reasons.append("diagnostic_log_s3_verified must be true")
 
+    expected_layers = {
+        "semantic": "PASSED" if (
+            rec_wm >= exp_wm
+            and checks.get("contiguous_rows_verified") is True
+            and checks.get("payload_hashes_verified") is True
+            and checks.get("payload_hash_mismatch_count") == 0
+        ) else "FAILED",
+        "structural_pg_amcheck": "PASSED" if (
+            checks.get("amcheck_status") == "PASS"
+            and am_bt == 0 and am_heap == 0
+        ) else "FAILED",
+        "physical_pg_checksums": "PASSED" if (
+            checks.get("pg_checksums_exit_code") == 0
+            and checks.get("pg_checksums_bad_checksums") == 0
+        ) else "FAILED",
+    }
+    if data.get("integrity_layers") != expected_layers:
+        reasons.append("integrity_layers does not match the embedded semantic, pg_amcheck, and pg_checksums results")
+    if data.get("drill_status") != data.get("verdict"):
+        reasons.append("drill_status must match the computed evidence verdict")
+    if data.get("cleanup_status") != "VERIFIED_ZERO_ORPHANS":
+        reasons.append(f"cleanup_status is not verified clean: {data.get('cleanup_status')!r}")
+    if data.get("not_a_live_run") is True and data.get("aws_origin_established") is True:
+        reasons.append("synthetic/not_a_live_run evidence cannot claim established AWS origin")
+
     orphans = checks.get("orphan_aws_resources")
     if not isinstance(orphans, list) or len(orphans) > 0:
         reasons.append(f"orphan AWS resources present: {orphans}")
@@ -149,6 +240,9 @@ def evaluate_legacy_manifest(data: dict[str, Any]) -> tuple[str, list[str]]:
 def verify_manifest_dict(data: dict[str, Any]) -> dict[str, Any]:
     schema = str(data.get("schema_version", ""))
     if schema == "restoreproof.evidence.v1":
+        validate_stage2_manifest(data)
+        if data.get("manifest_sha256") != data.get("evidence_sha256"):
+            raise EvidenceFormatError("manifest_sha256 must equal evidence_sha256 for Stage 2 v1 manifests.")
         hash_field = "evidence_sha256"
         expected_verdict, failure_reasons = evaluate_v1_manifest(data)
     elif schema.startswith("restoreproof-evidence/"):

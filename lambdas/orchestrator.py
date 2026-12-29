@@ -1,4 +1,4 @@
-"""RestoreProof AWS Cleanroom Orchestrator Lambda (v6.2-Hardening-RC4).
+"""RestoreProof AWS Cleanroom Orchestrator Lambda (v6.2-Hardening-RC5 candidate).
 
 Fully asynchronous Step Functions control plane:
 - Zero blocking EC2/EBS waiters inside Lambda
@@ -17,13 +17,61 @@ import logging
 import math
 import os
 import shlex
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
 if not _LOGGER.handlers:
     logging.basicConfig(level=logging.INFO)
 
+
+def _ecmascript_number_text(value: int | float) -> str:
+    """Render a finite Python number with ECMAScript/JSON.stringify number spelling."""
+    if type(value) is int:
+        return str(value)
+    if not math.isfinite(value):
+        raise ValueError("Canonical JSON does not permit NaN or Infinity.")
+    if value == 0:
+        return "0"
+    absolute = abs(value)
+    text = repr(value).lower()
+    if 1e-6 <= absolute < 1e21:
+        fixed = format(Decimal(text), "f")
+        return fixed.rstrip("0").rstrip(".") if "." in fixed else fixed
+    if "e" not in text:
+        return text
+    mantissa, exponent = text.split("e", 1)
+    exponent_value = int(exponent)
+    return f"{mantissa}e{'+' if exponent_value >= 0 else '-'}{abs(exponent_value)}"
+
+
+def _canonical_json_text(value: Any) -> str:
+    """Serialize JSON with ECMAScript number spelling and UTF-16 key ordering."""
+    if value is None:
+        return "null"
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if type(value) is int or type(value) is float:
+        return _ecmascript_number_text(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    if isinstance(value, list):
+        return "[" + ",".join(_canonical_json_text(item) for item in value) + "]"
+    if isinstance(value, dict):
+        if any(not isinstance(key, str) for key in value):
+            raise TypeError("Canonical JSON object keys must be strings.")
+        keys = sorted(value, key=lambda key: key.encode("utf-16-be", "surrogatepass"))
+        return "{" + ",".join(
+            json.dumps(key, ensure_ascii=False) + ":" + _canonical_json_text(value[key]) for key in keys
+        ) + "}"
+    raise TypeError(f"Unsupported canonical JSON value type: {type(value).__name__}")
+
+
+def _canonical_json_bytes(value: Any) -> bytes:
+    return _canonical_json_text(value).encode("utf-8")
 
 def _log_json(event_name: str, **fields: Any) -> None:
     """Emit structured JSON log line for CloudWatch Logs Insights."""
@@ -127,7 +175,12 @@ def _persist_run_lease(
     resource_ids: dict[str, Any] | None = None,
     require_durable: bool = True,
 ) -> str | None:
-    """Persist durable run ownership lease to S3 `leases/<run_id>.json` (RC2-01 / RP-RC3-002)."""
+    """Persist a merged lease using S3 conditional writes to prevent lost updates.
+
+    New leases use IfNoneMatch="*"; updates use the exact ETag read from S3 via
+    IfMatch. A bounded compare-and-swap retry re-reads and merges concurrent
+    resource/state changes. The execution ARN remains immutable per run_id.
+    """
     bucket = (cfg.get("LEASE_BUCKET") or cfg.get("EVIDENCE_BUCKET") or "").strip()
     if not s3_client or not bucket or not run_id or not hasattr(s3_client, "put_object"):
         if require_durable:
@@ -136,29 +189,126 @@ def _persist_run_lease(
                 "is unavailable; refusing unleased AWS mutation (RP-RC3-002)."
             )
         return None
-    from datetime import timedelta  # noqa: PLC0415
+    if not hasattr(s3_client, "get_object"):
+        raise RuntimeError(
+            "Durable run lease update failed: S3 get_object is required to preserve execution and resource ownership metadata."
+        )
+    if resource_ids is not None and not isinstance(resource_ids, dict):
+        raise ValueError("resource_ids must be a dictionary when provided")
 
-    now = datetime.now(timezone.utc)
-    expires = now + timedelta(seconds=3600)
-    reaper_eligible = state in {"CLEANUP_VERIFIED", "TERMINAL_SUCCESS", "TERMINAL_FAILURE"}
-    record = {
-        "schema_version": "restoreproof.run_lease.v1",
-        "run_id": run_id,
-        "state": state,
-        "execution_arn": execution_arn,
-        "resource_ids": resource_ids or {},
-        "heartbeat_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "lease_expires_utc": expires.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "reaper_eligible": reaper_eligible,
-    }
     key = f"leases/{run_id}.json"
-    s3_client.put_object(
-        Bucket=bucket,
-        Key=key,
-        Body=json.dumps(record, sort_keys=True).encode("utf-8"),
-        ContentType="application/json",
+    incoming_arn = execution_arn.strip() if isinstance(execution_arn, str) else ""
+    max_cas_attempts = 5
+
+    for attempt in range(1, max_cas_attempts + 1):
+        existing: dict[str, Any] = {}
+        existing_etag: str | None = None
+        object_exists = False
+        try:
+            response = s3_client.get_object(Bucket=bucket, Key=key)
+        except Exception as exc:  # noqa: BLE001
+            if not _is_no_such_key(exc):
+                if not require_durable:
+                    _log_json(
+                        "best_effort_lease_update_skipped",
+                        run_id=run_id,
+                        state=state,
+                        reason="lease_read_failed",
+                        error=str(exc),
+                    )
+                    return None
+                raise RuntimeError(f"Unable to read existing durable run lease s3://{bucket}/{key}: {exc}") from exc
+        else:
+            object_exists = True
+            body = response.get("Body") if isinstance(response, dict) else None
+            if body is None:
+                raise RuntimeError(f"Existing durable run lease s3://{bucket}/{key} has no Body")
+            raw = body.read() if hasattr(body, "read") else body
+            if isinstance(raw, bytes):
+                raw_text = raw.decode("utf-8")
+            elif isinstance(raw, str):
+                raw_text = raw
+            else:
+                raise RuntimeError(f"Existing durable run lease s3://{bucket}/{key} has an unsupported Body type")
+            existing = _strict_json_loads(raw_text)
+            existing_etag = response.get("ETag")
+            if not isinstance(existing_etag, str) or not existing_etag.strip():
+                raise RuntimeError(
+                    f"Existing durable run lease s3://{bucket}/{key} has no ETag; refusing an unsafe unconditional update."
+                )
+            if existing.get("run_id") != run_id:
+                raise RuntimeError(
+                    f"Durable run lease identity mismatch at s3://{bucket}/{key}: "
+                    f"stored run_id={existing.get('run_id')!r}, requested run_id={run_id!r}"
+                )
+            if existing.get("schema_version") != "restoreproof.run_lease.v1":
+                raise RuntimeError(f"Unsupported durable run lease schema at s3://{bucket}/{key}")
+
+        previous_arn = existing.get("execution_arn", "")
+        if previous_arn and incoming_arn and previous_arn != incoming_arn:
+            raise RuntimeError(
+                f"Refusing to change immutable execution_arn for run_id={run_id}: "
+                f"existing={previous_arn!r}, incoming={incoming_arn!r}"
+            )
+        effective_execution_arn = incoming_arn or (previous_arn if isinstance(previous_arn, str) else "")
+        if not effective_execution_arn:
+            if not require_durable:
+                _log_json("best_effort_lease_update_skipped", run_id=run_id, state=state, reason="execution_arn_missing")
+                return None
+            raise RuntimeError(
+                f"Durable run lease for run_id={run_id} has no Step Functions execution ARN; "
+                "refusing to create or update an ownership record that the reaper cannot resolve."
+            )
+
+        previous_resources = existing.get("resource_ids")
+        if previous_resources is not None and not isinstance(previous_resources, dict):
+            raise RuntimeError(f"Durable run lease resource_ids is malformed for run_id={run_id}")
+        merged_resources = dict(previous_resources or {})
+        if resource_ids is not None:
+            merged_resources.update(resource_ids)
+
+        now = datetime.now(timezone.utc)
+        expires = now + timedelta(seconds=3600)
+        reaper_eligible = state in {"CLEANUP_VERIFIED", "TERMINAL_SUCCESS", "TERMINAL_FAILURE"}
+        record = {
+            "schema_version": "restoreproof.run_lease.v1",
+            "run_id": run_id,
+            "state": state,
+            "execution_arn": effective_execution_arn,
+            "resource_ids": merged_resources,
+            "heartbeat_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "lease_expires_utc": expires.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "reaper_eligible": reaper_eligible,
+        }
+        put_args: dict[str, Any] = {
+            "Bucket": bucket,
+            "Key": key,
+            "Body": json.dumps(record, sort_keys=True).encode("utf-8"),
+            "ContentType": "application/json",
+        }
+        if object_exists:
+            put_args["IfMatch"] = existing_etag
+        else:
+            put_args["IfNoneMatch"] = "*"
+        try:
+            s3_client.put_object(**put_args)
+            return key
+        except Exception as exc:  # noqa: BLE001
+            if _is_precondition_failed(exc) or _is_conditional_conflict(exc):
+                _log_json(
+                    "durable_lease_cas_conflict",
+                    run_id=run_id,
+                    state=state,
+                    attempt=attempt,
+                    max_attempts=max_cas_attempts,
+                )
+                continue
+            raise
+
+    raise RuntimeError(
+        f"Unable to persist durable run lease s3://{bucket}/{key} after {max_cas_attempts} conditional-write attempts; "
+        "refusing to proceed with potentially lost ownership metadata."
     )
-    return key
 
 
 def reconcile_create_snapshots(
@@ -387,9 +537,7 @@ def verify_s3_evidence_version(
     parsed = _strict_json_loads(raw.decode("utf-8"))
     embedded_sha = parsed.get("evidence_sha256") or parsed.get("manifest_sha256")
     canonical_body = {k: v for k, v in parsed.items() if k not in {"evidence_sha256", "manifest_sha256", "signature"}}
-    canonical_bytes = json.dumps(
-        canonical_body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
-    ).encode("utf-8")
+    canonical_bytes = _canonical_json_bytes(canonical_body)
     recomputed_sha = hashlib.sha256(canonical_bytes).hexdigest()
     verified = (recomputed_sha == expected_sha256) and (embedded_sha == expected_sha256)
 
@@ -494,24 +642,62 @@ def _tag_map(tags: list[dict[str, str]] | None) -> dict[str, str]:
 
 
 def parse_snapshot_set(response: dict[str, Any]) -> dict[str, Any]:
-    """Fail-closed validation of CreateSnapshots output: exact cardinality == 2 (1 pgdata + 1 pgwal), never root (RP6-07)."""
+    """Fail-closed validation of the exact PGDATA/PGWAL multi-volume snapshot set.
+
+    EC2 returns one shared StartTime for all snapshots created by one
+    CreateSnapshots request. Requiring that timestamp, two distinct source
+    VolumeIds, and two distinct SnapshotIds prevents a partial or mis-bound
+    set from reaching restore-volume creation.
+    """
     snaps = response.get("Snapshots") or []
-    all_returned_ids = [s.get("SnapshotId") for s in snaps if s.get("SnapshotId")]
+    all_returned_ids = [s.get("SnapshotId") for s in snaps if isinstance(s, dict) and s.get("SnapshotId")]
     if len(snaps) != 2:
         raise ValueError(
             f"Expected exact cardinality of 2 non-boot snapshots (pgdata + pgwal), received {len(snaps)} "
             f"(returned_snapshot_ids={all_returned_ids})"
         )
 
+    valid_states = {"pending", "completed", "error", "recoverable", "recovering"}
     roles: dict[str, str] = {}
     source_volume_map: dict[str, dict[str, str]] = {}
+    source_volume_ids: set[str] = set()
     snapshot_ids: list[str] = []
+    shared_start_time: datetime | None = None
+
     for snap in snaps:
+        if not isinstance(snap, dict):
+            raise ValueError("Snapshot entry must be an object")
         snap_id = snap.get("SnapshotId")
         if not _is_non_empty_str(snap_id):
             raise ValueError(f"Snapshot entry missing SnapshotId (returned_snapshot_ids={all_returned_ids})")
-        if snap.get("State") == "error":
+        if snap_id in snapshot_ids:
+            raise ValueError(f"Duplicate SnapshotId {snap_id!r} in snapshot set")
+        snapshot_ids.append(snap_id)
+
+        state = snap.get("State")
+        if state not in valid_states:
+            raise ValueError(f"Snapshot {snap_id} has missing or unsupported state {state!r}")
+        if state == "error":
             raise ValueError(f"Snapshot {snap_id} entered error state")
+
+        start_time = _parse_utc_datetime(snap.get("StartTime"))
+        if start_time is None:
+            raise ValueError(f"Snapshot {snap_id} is missing a valid timezone-aware StartTime")
+        if shared_start_time is None:
+            shared_start_time = start_time
+        elif start_time != shared_start_time:
+            raise ValueError(
+                "Snapshot set contains inconsistent StartTime values; snapshots must originate "
+                "from the same CreateSnapshots request"
+            )
+
+        source_volume_id = snap.get("VolumeId")
+        if not _is_non_empty_str(source_volume_id):
+            raise ValueError(f"Snapshot {snap_id} is missing its source VolumeId")
+        if source_volume_id in source_volume_ids:
+            raise ValueError(f"Duplicate source VolumeId {source_volume_id!r} in snapshot set")
+        source_volume_ids.add(source_volume_id)
+
         tags = _tag_map(snap.get("Tags"))
         role = tags.get("VolumeRole")
         if role == "root":
@@ -524,17 +710,18 @@ def parse_snapshot_set(response: dict[str, Any]) -> dict[str, Any]:
         if role in roles:
             raise ValueError(f"Duplicate snapshot role {role!r} (returned_snapshot_ids={all_returned_ids})")
         roles[role] = snap_id
-        snapshot_ids.append(snap_id)
-        src_vol = snap.get("VolumeId") or f"unreported:{role}"
-        source_volume_map[src_vol] = {"snapshot_id": snap_id, "role": role}
+        source_volume_map[source_volume_id] = {"snapshot_id": snap_id, "role": role}
 
     if "pgdata" not in roles or "pgwal" not in roles:
         raise ValueError(f"Snapshot set missing required VolumeRole tags; found {sorted(roles.keys())}")
+    if len(source_volume_ids) != 2 or len(snapshot_ids) != 2:
+        raise ValueError("Snapshot set must bind exactly two distinct source volumes to two distinct snapshots")
     return {
         "pgdata_snapshot_id": roles["pgdata"],
         "pgwal_snapshot_id": roles["pgwal"],
         "snapshot_ids": snapshot_ids,
         "source_volume_map": source_volume_map,
+        "snapshot_start_time": shared_start_time.strftime("%Y-%m-%dT%H:%M:%SZ") if shared_start_time else None,
         "rto_started_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -697,7 +884,8 @@ def parse_ssm_compact_result(
         raise ValueError(f"SSM stdout hit 24,000-char truncation ceiling ({len(stdout)} chars)")
     if len(stderr) >= MAX_SSM_INLINE_STDERR:
         raise ValueError(f"SSM stderr hit 8,000-char truncation ceiling ({len(stderr)} chars)")
-    parsed = json.loads(stdout)
+    # SSM stdout is an evidence boundary: reject duplicate keys and non-finite JSON constants.
+    parsed = _strict_json_loads(stdout)
     if not isinstance(parsed, dict):
         raise ValueError("SSM validator output must be a JSON object")
 
@@ -744,6 +932,14 @@ def parse_ssm_compact_result(
     for field in required_bool_fields:
         if not _is_strict_bool(parsed.get(field)):
             raise ValueError(f"Field {field!r} must be a strict bool; got {parsed.get(field)!r}")
+
+    required_timing_fields = ("pg_crash_recovery_seconds", "validation_scan_seconds")
+    for field in required_timing_fields:
+        value = parsed.get(field)
+        if not _is_valid_non_negative_number(value):
+            raise ValueError(
+                f"Field {field!r} must be a finite non-negative number (not bool/null); got {value!r}"
+            )
 
     if parsed["status"] not in {"PASS", "FAIL"}:
         raise ValueError(f"Invalid SSM status {parsed['status']!r}; expected 'PASS' or 'FAIL'")
@@ -846,6 +1042,12 @@ def build_evidence_manifest(
 
     orphans = list(orphan_aws_resources or [])
     clean_ok = cleanup_status in {"VERIFIED_ZERO_ORPHANS", "CLEAN", "VERIFIED_CLEAN"} and len(orphans) == 0
+    normalized_cleanup_status = (
+        "VERIFIED_ZERO_ORPHANS" if clean_ok
+        else "ORPHANS_REMAINING" if orphans
+        else cleanup_status if cleanup_status in {"CLEANUP_UNVERIFIED", "UNKNOWN", "NOT_APPLICABLE"}
+        else "CLEANUP_UNVERIFIED"
+    )
 
     all_ok = (
         pg_is_in_recovery_final is False
@@ -907,12 +1109,39 @@ def build_evidence_manifest(
         "rto_seconds": normalized_rto,
         "verdict": verdict,
         "failure_code": None if verdict == "PASS" else "INTEGRITY_OR_CLEANUP_FAILURE",
-        "cleanup_status": cleanup_status,
+        "cleanup_status": normalized_cleanup_status,
         "checks": checks,
     }
-    canonical = json.dumps(
-        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
-    ).encode("utf-8")
+    body["drill_status"] = verdict
+    # The builder only assembles a local manifest. The write_evidence action
+    # upgrades this to WRITTEN_IMMUTABLE only after S3 version/retention proof.
+    body["evidence_status"] = "LOCAL_UNSIGNED"
+    body["aws_origin_established"] = False
+    body["phase_timings"] = {
+        "clock_source": "utc_orchestrator_and_validator",
+        "snapshot_completion_seconds": None,
+        "cleanroom_provision_seconds": None,
+        "pg_crash_recovery_seconds": None,
+        "validation_scan_seconds": None,
+        "cleanup_duration_seconds": None,
+        "recovery_validation_duration_seconds": None,
+        "total_drill_duration_seconds": round(float(rto_seconds), 2),
+    }
+    body["integrity_layers"] = {
+        "semantic": "PASSED" if (
+            recovered_watermark >= expected_watermark
+            and contiguous_rows_verified is True
+            and payload_hashes_verified is True
+            and payload_hash_mismatch_count == 0
+        ) else "FAILED",
+        "structural_pg_amcheck": "PASSED" if (
+            amcheck_status == "PASS" and amcheck_bt_errors == 0 and amcheck_heapam_rows == 0
+        ) else "FAILED",
+        "physical_pg_checksums": "PASSED" if (
+            checksum_status == "PASS" and pg_checksums_exit_code == 0 and pg_checksums_bad_checksums == 0
+        ) else "FAILED",
+    }
+    canonical = _canonical_json_bytes(body)
     digest = hashlib.sha256(canonical).hexdigest()
     body["evidence_sha256"] = digest
     body["manifest_sha256"] = digest
@@ -1040,6 +1269,7 @@ def dispatch_action(
             cfg,
             run_id,
             "ACTIVE",
+            execution_arn=exec_arn,
             resource_ids={
                 "validator_instance_id": instance_id,
                 "validator_root_volume_id": root_vol_id,
@@ -1176,7 +1406,15 @@ def dispatch_action(
     if action == "cleanup_cleanroom":
         targets = extract_cleanup_targets(event)
         if targets.get("run_id"):
-            _persist_run_lease(s3_client, cfg, targets.get("run_id"), "CLEANUP_IN_PROGRESS", resource_ids=targets, require_durable=False)
+            _persist_run_lease(
+                s3_client,
+                cfg,
+                targets.get("run_id"),
+                "CLEANUP_IN_PROGRESS",
+                execution_arn=str(event.get("execution_arn") or ""),
+                resource_ids=targets,
+                require_durable=False,
+            )
         deleted_instances: list[str] = []
         deleted_volumes: list[str] = []
         deleted_snapshots: list[str] = []
@@ -1288,7 +1526,15 @@ def dispatch_action(
                     raise
 
         if len(remaining) == 0 and targets.get("run_id"):
-            _persist_run_lease(s3_client, cfg, targets.get("run_id"), "CLEANUP_VERIFIED", resource_ids=targets, require_durable=False)
+            _persist_run_lease(
+                s3_client,
+                cfg,
+                targets.get("run_id"),
+                "CLEANUP_VERIFIED",
+                execution_arn=str(event.get("execution_arn") or ""),
+                resource_ids=targets,
+                require_durable=False,
+            )
         return {
             "verified_zero_orphans": len(remaining) == 0,
             "validator_root_volume_id": root_vol_id,
@@ -1324,6 +1570,8 @@ def dispatch_action(
             "amcheck_heapam_rows",
             "log_s3_key",
             "evidence_provenance",
+            "pg_crash_recovery_seconds",
+            "validation_scan_seconds",
         )
         missing = [k for k in required_val_fields if k not in val]
         if missing:
@@ -1378,10 +1626,15 @@ def dispatch_action(
             evidence_provenance=val["evidence_provenance"],
             orphan_aws_resources=remaining,
         )
-        # v6.2-Hardening-RC4: Independent phase timings (RC2-06 / RP-RC3-005) — NEVER substitute rto_seconds when validation timings are missing
+        # v6.2-Hardening-RC5: Independent phase timings (RC2-06 / RP-RC3-005) — NEVER substitute rto_seconds when validation timings are missing
         pg_rec_sec = val.get("pg_crash_recovery_seconds")
         val_scan_sec = val.get("validation_scan_seconds")
         cleanup_sec = cv.get("cleanup_duration_seconds")
+        if not _is_valid_non_negative_number(pg_rec_sec) or not _is_valid_non_negative_number(val_scan_sec):
+            raise ValueError(
+                "Refusing to write evidence: pg_crash_recovery_seconds and validation_scan_seconds "
+                "must both be finite non-negative numbers."
+            )
         for timing_name, timing_val in (
             ("pg_crash_recovery_seconds", pg_rec_sec),
             ("validation_scan_seconds", val_scan_sec),
@@ -1427,9 +1680,7 @@ def dispatch_action(
 
         # Recompute canonical evidence_sha256 & manifest_sha256 over the complete deterministic payload
         manifest_for_hash = {k: v for k, v in manifest.items() if k not in {"evidence_sha256", "manifest_sha256", "signature"}}
-        canonical_manifest_bytes = json.dumps(
-            manifest_for_hash, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
-        ).encode("utf-8")
+        canonical_manifest_bytes = _canonical_json_bytes(manifest_for_hash)
         canonical_sha = hashlib.sha256(canonical_manifest_bytes).hexdigest()
         manifest["evidence_sha256"] = canonical_sha
         manifest["manifest_sha256"] = canonical_sha
@@ -1458,7 +1709,7 @@ def dispatch_action(
                 existing_parsed = _strict_json_loads(existing_raw.decode("utf-8"))
                 existing_for_hash = {k: v for k, v in existing_parsed.items() if k not in {"evidence_sha256", "manifest_sha256", "signature"}}
                 existing_canonical_sha = hashlib.sha256(
-                    json.dumps(existing_for_hash, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+                    _canonical_json_bytes(existing_for_hash)
                 ).hexdigest()
                 if existing_canonical_sha == canonical_sha:
                     idempotent_existing = True
@@ -1500,7 +1751,14 @@ def dispatch_action(
 
         # Persist terminal lease state (RC2-01 / RP-RC3-002)
         terminal_state = "TERMINAL_SUCCESS" if manifest["drill_status"] == "PASS" else "TERMINAL_FAILURE"
-        _persist_run_lease(s3_client, cfg, event["run_id"], terminal_state, require_durable=True)
+        _persist_run_lease(
+            s3_client,
+            cfg,
+            event["run_id"],
+            terminal_state,
+            execution_arn=str(event.get("execution_arn") or ""),
+            require_durable=True,
+        )
 
         return {
             "s3_key": key,

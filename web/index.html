@@ -550,14 +550,14 @@
           <div class="panel">
             <div class="panel-head"><div><h2>Step 2 · Start the source workload</h2><p>This creates local Docker containers and volumes on your computer.</p></div><span class="tag">LOCAL CONTAINERS</span></div>
             <div class="command-block"><div class="command-head"><span>PowerShell</span><button class="btn small copy-command">Copy command</button></div><code>docker compose up -d --build --wait db api</code></div>
-            <div class="command-block"><div class="command-head"><span>Verify mount contract</span><button class="btn small copy-command">Copy command</button></div><code>docker compose exec -T db /usr/local/bin/check_restoreproof_mounts.sh</code></div>
+            <div class="command-block"><div class="command-head"><span>Verify mount contract</span><button class="btn small copy-command">Copy command</button></div><code>docker compose exec -T db bash /usr/local/bin/check_restoreproof_mounts.sh</code></div>
             <p class="mode-note">Expected: PostgreSQL is healthy, the API is healthy, and the separate PGDATA/PGWAL directories, owner, permissions and WAL symlink satisfy the contract.</p>
           </div>
           <div class="panel">
             <div class="panel-head"><div><h2>Step 3 · Run the recovery scenarios</h2><p>Run each scenario separately and keep its JSON output.</p></div><span class="tag">LOCAL WAL RECOVERY</span></div>
             <div class="command-block"><div class="command-head"><span>Graceful stop and recovery</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/run_scenario.py graceful</code></div>
             <div class="command-block"><div class="command-head"><span>Forced crash and WAL replay</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/run_scenario.py crash --crash-after-seconds 3</code></div>
-            <div class="command-block"><div class="command-head"><span>Optional offline data-page checksum verification</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/pg_checksums.py db</code></div>
+            <div class="command-block"><div class="command-head"><span>Optional offline data-page checksum verification</span><button class="btn small copy-command">Copy command</button></div><code>py scripts/pg_checksums.py restored-db</code></div>
             <p class="mode-note">Expected: each scenario writes a result JSON file in <span class="path">artifacts/</span>. A crash scenario should only count as successful if PostgreSQL recovers and the acknowledged watermark is present.</p>
           </div>
           <div class="panel">
@@ -599,12 +599,523 @@
   </div>
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-  <script>
+  <script id="restoreproof-stage2-schema" type="application/schema+json">
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://restoreproof.local/schemas/evidence.v1.schema.json",
+  "title": "RestoreProof Stage 2 Final Orchestration Evidence Contract (v6.2-Hardening-RC5)",
+  "description": "Normative Draft 2020-12 Stage 2 contract. The Python verifier and browser console validate this exact schema before classifying or hashing an evidence manifest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "drill_status",
+    "evidence_status",
+    "cleanup_status",
+    "evidence_provenance",
+    "aws_origin_established",
+    "evidence_sha256",
+    "manifest_sha256",
+    "phase_timings",
+    "integrity_layers"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "restoreproof.evidence.v1"
+    },
+    "execution_mode": {
+      "type": "string",
+      "minLength": 1
+    },
+    "not_a_live_run": {
+      "type": "boolean"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "sequence_no": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "prev_evidence_sha256": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "prev_sha256": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "timestamp_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "generated_at_utc": {
+      "type": "string",
+      "minLength": 1
+    },
+    "generated_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "aws_region": {
+      "type": "string",
+      "minLength": 1
+    },
+    "snapshot_mode": {
+      "type": "string",
+      "enum": [
+        "CRASH_CONSISTENT"
+      ]
+    },
+    "pg_major_version": {
+      "type": "integer",
+      "const": 17
+    },
+    "rto_started_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rto_completed_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rto_seconds": {
+      "type": "number",
+      "minimum": 0
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "PASS",
+        "FAIL"
+      ]
+    },
+    "failure_code": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "drill_status": {
+      "type": "string",
+      "enum": [
+        "PASS",
+        "FAIL"
+      ]
+    },
+    "evidence_status": {
+      "type": "string",
+      "enum": [
+        "WRITTEN_IMMUTABLE",
+        "LOCAL_UNSIGNED",
+        "OPERATOR_SIGNED_OFFLINE",
+        "FAILED"
+      ]
+    },
+    "cleanup_status": {
+      "type": "string",
+      "enum": [
+        "VERIFIED_ZERO_ORPHANS",
+        "ORPHANS_REMAINING",
+        "CLEANUP_UNVERIFIED",
+        "UNKNOWN",
+        "NOT_APPLICABLE"
+      ]
+    },
+    "evidence_provenance": {
+      "type": "string",
+      "minLength": 1
+    },
+    "aws_origin_established": {
+      "type": "boolean"
+    },
+    "evidence_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "manifest_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "restore_validation_duration_seconds": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pg_is_in_recovery_final",
+        "cluster_state_post_shutdown",
+        "data_page_checksum_version",
+        "pg_checksums_exit_code",
+        "pg_checksums_bad_checksums",
+        "amcheck_bt_errors",
+        "amcheck_heapam_rows",
+        "watermark_expected_seq",
+        "watermark_recovered_seq",
+        "amcheck_status",
+        "recovered_row_count",
+        "contiguous_rows_verified",
+        "payload_hashes_verified",
+        "payload_hash_mismatch_count",
+        "diagnostic_log_s3_verified",
+        "orphan_aws_resources"
+      ],
+      "properties": {
+        "pg_is_in_recovery_final": {
+          "type": "boolean"
+        },
+        "cluster_state_post_shutdown": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data_page_checksum_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pg_checksums_exit_code": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pg_checksums_bad_checksums": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "amcheck_status": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "FAIL",
+            "NOT_RUN",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "amcheck_bt_errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "amcheck_heapam_rows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "watermark_expected_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "watermark_recovered_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "recovered_row_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "contiguous_rows_verified": {
+          "type": "boolean"
+        },
+        "payload_hashes_verified": {
+          "type": "boolean"
+        },
+        "payload_hash_mismatch_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "diagnostic_log_s3_verified": {
+          "type": "boolean"
+        },
+        "diagnostic_log_s3_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "orphan_aws_resources": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "phase_timings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "clock_source",
+        "recovery_validation_duration_seconds",
+        "total_drill_duration_seconds"
+      ],
+      "properties": {
+        "clock_source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "snapshot_completion_seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cleanroom_provision_seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "pg_crash_recovery_seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "validation_scan_seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cleanup_duration_seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "recovery_validation_duration_seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "total_drill_duration_seconds": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "recovery_data_gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "acknowledged_receipt_count",
+        "recovered_acknowledged_receipt_count",
+        "missing_acknowledged_receipt_count",
+        "missing_acknowledged_receipt_ids"
+      ],
+      "properties": {
+        "last_acknowledged_receipt_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_recovered_receipt_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "acknowledged_receipt_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "recovered_acknowledged_receipt_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missing_acknowledged_receipt_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missing_acknowledged_receipt_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "last_acknowledged_commit_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "latest_recovered_acknowledged_commit_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recovery_point_gap_seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "integrity_layers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "semantic",
+        "structural_pg_amcheck",
+        "physical_pg_checksums"
+      ],
+      "properties": {
+        "semantic": {
+          "type": "string",
+          "enum": [
+            "PASSED",
+            "FAILED",
+            "NOT_RUN",
+            "NOT_APPLICABLE",
+            "PARTIAL_COVERAGE"
+          ]
+        },
+        "structural_pg_amcheck": {
+          "type": "string",
+          "enum": [
+            "PASSED",
+            "FAILED",
+            "NOT_RUN",
+            "NOT_APPLICABLE",
+            "PARTIAL_COVERAGE"
+          ]
+        },
+        "physical_pg_checksums": {
+          "type": "string",
+          "enum": [
+            "PASSED",
+            "FAILED",
+            "NOT_RUN",
+            "NOT_APPLICABLE",
+            "PARTIAL_COVERAGE"
+          ]
+        }
+      }
+    },
+    "extensions": {
+      "type": "object"
+    }
+  }
+}
+</script>
+<script>
     (() => {
       "use strict";
       const state = { page: "overview", mode: "beginner", artifacts: [], tourIndex: 0, lastFocus: null, auditFilter: "all" };
       const $ = (id) => document.getElementById(id);
       const pages = ["overview", "evidence", "checks", "guide", "compliance", "runbook"];
+
+      const STAGE2_SCHEMA = JSON.parse($("restoreproof-stage2-schema").textContent);
+
+      function jsonSchemaTypeMatches(value, expectedType) {
+        const one = type => {
+          if (type === "null") return value === null;
+          if (type === "object") return value !== null && typeof value === "object" && !Array.isArray(value);
+          if (type === "array") return Array.isArray(value);
+          if (type === "integer") return typeof value === "number" && Number.isInteger(value);
+          if (type === "number") return typeof value === "number" && Number.isFinite(value);
+          if (type === "string" || type === "boolean") return typeof value === type;
+          return false;
+        };
+        return Array.isArray(expectedType) ? expectedType.some(one) : one(expectedType);
+      }
+
+      // Small deterministic Draft 2020-12 subset used by the pinned Stage 2 schema.
+      // The Python verifier uses the full jsonschema implementation against the same schema.
+      function validateJsonSchema(value, schema, path = "$", errors = []) {
+        if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
+          errors.push(`${path}: invalid schema node`);
+          return errors;
+        }
+        if (schema.type !== undefined && !jsonSchemaTypeMatches(value, schema.type)) {
+          errors.push(`${path}: expected type ${JSON.stringify(schema.type)}`);
+          return errors;
+        }
+        if (schema.const !== undefined && value !== schema.const) {
+          errors.push(`${path}: value must equal ${JSON.stringify(schema.const)}`);
+        }
+        if (Array.isArray(schema.enum) && !schema.enum.includes(value)) {
+          errors.push(`${path}: value is not in the allowed enum`);
+        }
+        if (typeof value === "string") {
+          const length = Array.from(value).length;
+          if (schema.minLength !== undefined && length < schema.minLength) errors.push(`${path}: string shorter than minLength`);
+          if (schema.maxLength !== undefined && length > schema.maxLength) errors.push(`${path}: string longer than maxLength`);
+          if (schema.pattern !== undefined && !(new RegExp(schema.pattern)).test(value)) errors.push(`${path}: string does not match pattern`);
+        }
+        if (typeof value === "number" && Number.isFinite(value) && schema.minimum !== undefined && value < schema.minimum) {
+          errors.push(`${path}: number is below minimum`);
+        }
+        if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+          const properties = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
+          if (Array.isArray(schema.required)) {
+            for (const key of schema.required) {
+              if (!Object.prototype.hasOwnProperty.call(value, key)) errors.push(`${path}: missing required property ${key}`);
+            }
+          }
+          for (const key of Object.keys(value)) {
+            if (schema.additionalProperties === false && !Object.prototype.hasOwnProperty.call(properties, key)) {
+              errors.push(`${path}.${key}: additional property is not allowed`);
+              continue;
+            }
+            if (Object.prototype.hasOwnProperty.call(properties, key)) {
+              validateJsonSchema(value[key], properties[key], `${path}.${key}`, errors);
+            }
+          }
+        }
+        if (Array.isArray(value) && schema.items && typeof schema.items === "object") {
+          value.forEach((item, index) => validateJsonSchema(item, schema.items, `${path}[${index}]`, errors));
+        }
+        return errors;
+      }
+
+      function validateStage2Manifest(data) {
+        const errors = validateJsonSchema(data, STAGE2_SCHEMA);
+        if (data && typeof data === "object" && !Array.isArray(data)) {
+          if (data.manifest_sha256 !== data.evidence_sha256) errors.push("$.manifest_sha256: must equal $.evidence_sha256");
+          if (data.drill_status !== data.verdict) errors.push("$.drill_status: must match $.verdict");
+          if (data.not_a_live_run === true && data.aws_origin_established === true) {
+            errors.push("$.aws_origin_established: synthetic/not_a_live_run evidence cannot establish AWS origin");
+          }
+          const c = data.checks || {};
+          const expectedLayers = {
+            semantic: Number.isInteger(c.watermark_expected_seq) && Number.isInteger(c.watermark_recovered_seq)
+              && c.watermark_recovered_seq >= c.watermark_expected_seq
+              && c.contiguous_rows_verified === true && c.payload_hashes_verified === true
+              && c.payload_hash_mismatch_count === 0 ? "PASSED" : "FAILED",
+            structural_pg_amcheck: c.amcheck_status === "PASS" && c.amcheck_bt_errors === 0
+              && c.amcheck_heapam_rows === 0 ? "PASSED" : "FAILED",
+            physical_pg_checksums: c.pg_checksums_exit_code === 0
+              && c.pg_checksums_bad_checksums === 0 ? "PASSED" : "FAILED"
+          };
+          const layers = data.integrity_layers || {};
+          if (layers.semantic !== expectedLayers.semantic
+              || layers.structural_pg_amcheck !== expectedLayers.structural_pg_amcheck
+              || layers.physical_pg_checksums !== expectedLayers.physical_pg_checksums) {
+            errors.push("$.integrity_layers: does not match embedded check results");
+          }
+        }
+        return errors;
+      }
 
       const tourSteps = [
         { page: "overview", overline: "Welcome · 1 of 7", title: "Welcome to RestoreProof", description: "RestoreProof is a recovery assurance system. It does not stop at showing that a backup exists—it verifies whether PostgreSQL 17 can come back with its committed data intact and zero orphaned resources.", points: ["This console explains and inspects evidence.", "It never starts or changes AWS resources.", "Switch between Beginner and Engineer modes at any time."] },
@@ -687,9 +1198,13 @@
       function classifyArtifact(name, data) {
         if (!data || typeof data !== "object" || Array.isArray(data)) return {type:"Unsupported JSON", source:"UNKNOWN", status:"UNKNOWN", reason:"The top-level JSON value is not an object."};
         if (data.schema_version === "restoreproof.evidence.v1" && data.checks && typeof data.checks === "object") {
+          const contractErrors = validateStage2Manifest(data);
+          if (contractErrors.length) {
+            return {type:"Invalid Stage 2 evidence schema",source:"UNKNOWN",status:"REPORTED_FAIL",reason:"Stage 2 schema contract rejected this manifest: " + contractErrors[0],evidenceLevel:"Schema validation"};
+          }
           const ch = data.checks;
           const isSynth = data.execution_mode === "synthetic_fixture" || data.not_a_live_run === true;
-          const isStrictNum = v => typeof v === "number" && Number.isFinite(v); const checksOk = ch.pg_is_in_recovery_final === false && ch.cluster_state_post_shutdown === "shut down" && ch.data_page_checksum_version === 1 && ch.pg_checksums_exit_code === 0 && ch.pg_checksums_bad_checksums === 0 && ch.amcheck_bt_errors === 0 && ch.amcheck_heapam_rows === 0 && isStrictNum(ch.watermark_recovered_seq) && isStrictNum(ch.watermark_expected_seq) && ch.watermark_recovered_seq >= ch.watermark_expected_seq && Array.isArray(ch.orphan_aws_resources) && ch.orphan_aws_resources.length === 0;
+          const isStrictNum = v => typeof v === "number" && Number.isFinite(v); const checksOk = ch.pg_is_in_recovery_final === false && ch.cluster_state_post_shutdown === "shut down" && ch.data_page_checksum_version === 1 && ch.pg_checksums_exit_code === 0 && ch.pg_checksums_bad_checksums === 0 && ch.amcheck_status === "PASS" && ch.amcheck_bt_errors === 0 && ch.amcheck_heapam_rows === 0 && isStrictNum(ch.watermark_recovered_seq) && isStrictNum(ch.watermark_expected_seq) && ch.watermark_recovered_seq >= ch.watermark_expected_seq && ch.recovered_row_count === ch.watermark_recovered_seq && ch.contiguous_rows_verified === true && ch.payload_hashes_verified === true && ch.payload_hash_mismatch_count === 0 && ch.diagnostic_log_s3_verified === true && Array.isArray(ch.orphan_aws_resources) && ch.orphan_aws_resources.length === 0 && data.cleanup_status === "VERIFIED_ZERO_ORPHANS" && data.drill_status === "PASS" && data.integrity_layers.semantic === "PASSED" && data.integrity_layers.structural_pg_amcheck === "PASSED" && data.integrity_layers.physical_pg_checksums === "PASSED";
           const forgedPass = String(data.verdict || "").toUpperCase() === "PASS" && !checksOk;
           const pass = String(data.verdict || "").toUpperCase() === "PASS" && checksOk;
           return {
@@ -1142,6 +1657,10 @@
             const text = await file.text();
             if (hasDuplicateJsonKeys(text)) { notify(`${file.name}: rejected (duplicate JSON keys detected)`); continue; }
             const data = JSON.parse(text);
+            if (data && data.schema_version === "restoreproof.evidence.v1") {
+              const contractErrors = validateStage2Manifest(data);
+              if (contractErrors.length) { notify(`${file.name}: rejected (Stage 2 schema: ${contractErrors[0]})`); continue; }
+            }
             const existingIdx = state.artifacts.findIndex(a => a.name === file.name);
             const item = {kind:"json",name:file.name,size:file.size,data,classification:classifyArtifact(file.name,data)}; await verifyArtifactHash(item);
             if (existingIdx >= 0) { state.artifacts[existingIdx] = item; } else { state.artifacts.push(item); }
@@ -1245,6 +1764,8 @@
         const loaded = [];
         for (const f of fixtures) {
           const copy = JSON.parse(JSON.stringify(f.data));
+          const contractErrors = validateStage2Manifest(copy);
+          if (contractErrors.length) throw new Error(`Synthetic Stage 2 fixture is invalid: ${contractErrors[0]}`);
           const text = JSON.stringify(copy);
           const item = { name: f.name, size: text.length, data: copy, classification: classifyArtifact(f.name, copy) };
           await verifyArtifactHash(item);

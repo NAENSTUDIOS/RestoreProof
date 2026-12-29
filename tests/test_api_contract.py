@@ -94,6 +94,10 @@ class _InMemoryPgConn:
             return _FakeCursor(rows)
         raise AssertionError(f"Unhandled SQL in in-memory contract adapter: {sql}")
 
+    def cursor(self) -> _InMemoryPgConn:
+        """Match psycopg.Connection.cursor() for bulk inserts."""
+        return self
+
     def executemany(self, _sql: str, seq_of_params: list[tuple[Any, ...]]) -> None:
         now = datetime.now(timezone.utc)
         for row in seq_of_params:

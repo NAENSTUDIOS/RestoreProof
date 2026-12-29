@@ -34,6 +34,7 @@ def run_audit() -> dict[str, Any]:
     pkr = _strip_hcl_comments(_read("packer/validator-ami.pkr.hcl"))
     orch = _read("lambdas/orchestrator.py")
     reaper = _read("lambdas/orphan_reaper.py")
+    teardown = _read("scripts/teardown_audit.py")
     asl = json.loads(_read("statemachine/restoreproof_drill.asl.json"))
     ep_wf = _read(".github/workflows/ephemeral-ops.yml")
     ci_yml = _read(".github/workflows/ci.yml")
@@ -57,14 +58,19 @@ def run_audit() -> dict[str, Any]:
           "abort_incomplete_multipart_upload" in ev_tf and 'status = "Enabled"' in ev_tf and re.search(r"days_after_initiation\s*=\s*1\b", ev_tf) is not None)
     check("POL-05", "Zero NAT Gateways in Cleanroom VPC",
           'resource "aws_nat_gateway"' not in cl_tf)
-    check("POL-06", "Dedicated Least-Privilege IAM Role for Orphan Reaper (with SFN List/Describe)",
+    lease_guard = reaper[reaper.index("def _check_lease_protection("):reaper.index("def is_reapable_candidate(")]
+    check("POL-06", "Dedicated Reaper Role and Mandatory Expiry + Terminal Step Functions Two-Factor Gate",
           'resource "aws_iam_role" "reaper"' in cl_tf
           and re.search(r"role\s*=\s*aws_iam_role\.reaper\.arn", cl_tf) is not None
           and "states:ListExecutions" in cl_tf
           and "states:DescribeExecution" in cl_tf
           and "STATE_MACHINE_ARN" in cl_tf
           and "LEASE_BUCKET" in cl_tf
-          and "leases/*" in cl_tf)
+          and "leases/*" in cl_tf
+          and "lease_expires_utc" in lease_guard
+          and "verified_non_running_execution_arns" in lease_guard
+          and "reaper_eligible" not in lease_guard
+          and "STATE_MACHINE_ARN_NOT_CONFIGURED" in reaper)
     check("POL-07", "7-Day CloudWatch Log Retention Across All Cleanroom Log Groups",
           len(re.findall(r"retention_in_days\s*=\s*7\b", cl_tf)) >= 3)
     check("POL-08", "IMDSv2 Required (HttpTokens=required, HopLimit=1, Packer imds_support=v2.0)",
@@ -91,15 +97,17 @@ def run_audit() -> dict[str, Any]:
             if m and not SHA40_RE.search(line):
                 unpinned.append(f"{wf.name}: {m.group(1)}")
     check("POL-12", "All GitHub Actions Pinned to 40-Character Commit SHAs", len(unpinned) == 0, detail=unpinned)
-    check("POL-13", "All Three Terraform Roots Verified (bootstrap-oidc State Bucket Creator + evidence/cleanroom S3 Backends)",
+    check("POL-13", "All Three Terraform Roots Use S3 Remote State with Native Lockfiles",
           'required_version = ">= 1.10.0"' in bo_tf
           and 'tf_state_bucket_name' in bo_tf
+          and 'backend "s3" {}' in bo_tf
           and 'backend "s3" {}' in ev_tf
           and 'backend "s3" {}' in cl_tf)
     check("POL-14", "Separate Plan vs Apply OIDC Roles & Per-Job id-token: write",
           "AWS_TERRAFORM_PLAN_ROLE_ARN" in ep_wf and "AWS_TERRAFORM_APPLY_ROLE_ARN" in ep_wf and ep_wf.count("id-token: write") >= 2)
-    check("POL-15", "Packer Uses path.root Sources & Requires Verified PG17 SHA-256 Digest (No Placeholder Default)",
-          "${path.root}/../scripts/" in pkr and "REPLACE_WITH" not in pkr and "validation {" in pkr)
+    check("POL-15", "Packer Uses path.root Sources, Verified PG17 Digest, and Explicit Retained-AMI Snapshot Lifecycle",
+          "${path.root}/../scripts/" in pkr and "REPLACE_WITH" not in pkr and "validation {" in pkr
+          and re.search(r"force_delete_snapshot\s*=\s*false\b", pkr) is not None)
     check("POL-16", "Orchestrator Emits Unified Strict restoreproof.evidence.v1 Schema & Rejects Unimplemented QUIESCED",
           '"schema_version": "restoreproof.evidence.v1"' in orch and 'ALLOWED_SNAPSHOT_MODES = {"CRASH_CONSISTENT"}' in orch)
 
@@ -169,10 +177,35 @@ def run_audit() -> dict[str, Any]:
     )
     check(
         "POL-24",
-        "Strict Versioned SSM Proof Contract & Exact Snapshot Cardinality in Orchestrator",
+        "Strict SSM Proof, Exact Snapshot Cardinality, and Complete Fail-Closed Teardown Inventory",
         'SSM_RESULT_SCHEMA_VERSION = "restoreproof.ssm_result.v1"' in orch
         and "len(snaps) != 2" in orch
-        and "validator_root_volume_id" in orch,
+        and 'snap.get("StartTime")' in orch
+        and "_parse_utc_datetime" in orch
+        and "source_volume_ids" in orch
+        and 'snap.get("VolumeId")' in orch
+        and 'snap.get("SnapshotId")' in orch
+        and 'actions   = ["ssm:*", "ssmmessages:*"]' not in cl_tf
+        and all(action in cl_tf for action in (
+            "ssm:UpdateInstanceInformation",
+            "ssm:GetDocument",
+            "ssm:ListInstanceAssociations",
+            "ssm:UpdateInstanceAssociationStatus",
+            "ssmmessages:CreateControlChannel",
+            "ssmmessages:CreateDataChannel",
+            "ssmmessages:OpenControlChannel",
+            "ssmmessages:OpenDataChannel",
+        ))
+        and "validator_root_volume_id" in orch
+        and "internet_gateways" in teardown
+        and "route_tables" in teardown
+        and "route_table_associations" in teardown
+        and "default_security_groups" in teardown
+        and "security_group_rules" in teardown
+        and "iam_roles" in teardown
+        and "s3_buckets" in teardown
+        and "eventbridge_targets" in teardown
+        and "len(unverified) == 0" in teardown,
     )
 
     passed = sum(1 for r in results if r["passed"])

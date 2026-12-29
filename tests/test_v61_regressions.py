@@ -70,6 +70,7 @@ class TestV61Regressions(unittest.TestCase):
         # Non-wildcard OIDC subjects
         self.assertIn('variable "github_oidc_sub_plan"', bo)
         self.assertIn('variable "github_oidc_sub_apply"', bo)
+        self.assertIn('backend "s3" {}', bo)
         self.assertIn('!strcontains(var.github_oidc_sub_plan, "*")', bo)
         self.assertIn('!strcontains(var.github_oidc_sub_apply, "*")', bo)
 
@@ -111,6 +112,8 @@ class TestV61Regressions(unittest.TestCase):
             "amcheck_heapam_rows": 0,
             "log_s3_key": "ssm-logs/run-1/validation.log",
             "evidence_provenance": "aws_cleanroom_ssm_validator",
+            "pg_crash_recovery_seconds": 4.0,
+            "validation_scan_seconds": 6.0,
         }
         # Valid passes
         parsed = parse_ssm_compact_result(json.dumps(base), "", expected_run_id="run-1", expected_watermark=100)
@@ -151,8 +154,10 @@ class TestV61Regressions(unittest.TestCase):
         script = (ROOT / "scripts" / "restoreproof_validate.sh").read_text(encoding="utf-8")
         # RP-RC3-001: restoreproof_validate.sh must NOT use pipe+heredoc stdin collision; it invokes verify_row_stream.py --input
         self.assertNotIn("<<'PYVERIFY'", script)
+        self.assertIn("dump_recovered_rows.sh", script)
         self.assertIn("verify_row_stream.py", script)
         self.assertIn("--input", script)
+        self.assertEqual(len(re.findall(r"(?m)^trap .* EXIT$", script)), 1, "cleanup_resources EXIT trap must not be replaced")
         verifier = ROOT / "scripts" / "verify_row_stream.py"
         self.assertTrue(verifier.exists())
 
@@ -170,7 +175,9 @@ class TestV61Regressions(unittest.TestCase):
         # Mutate payload value while keeping the valid 64-hex stored hash h2 -> MUST FAIL
         p2_mutated = {**p2, "value": "tampered-value"}
         mutated_tsv = f"1\t{json.dumps(p1)}\t{h1}\n2\t{json.dumps(p2_mutated)}\t{h2}\n"
-        out_bad = json.loads(subprocess.check_output(["python3", str(verifier), "2"], input=mutated_tsv, text=True))
+        bad_proc = subprocess.run(["python3", str(verifier), "2"], input=mutated_tsv, text=True, capture_output=True)
+        self.assertEqual(bad_proc.returncode, 2)
+        out_bad = json.loads(bad_proc.stdout)
         self.assertFalse(out_bad["payload_hashes_verified"])
         self.assertEqual(out_bad["payload_hash_mismatch_count"], 1)
 
@@ -259,9 +266,45 @@ class TestV61Regressions(unittest.TestCase):
                 env={"EVIDENCE_BUCKET": "rp-ev"},
             )
 
+    def test_local_recovery_scenario_runs_pg_amcheck_and_standalone_row_stream_verifier(self) -> None:
+        scenario = (ROOT / "scripts" / "run_scenario.py").read_text(encoding="utf-8")
+        self.assertIn('"pg_amcheck", "--all", "--install-missing"', scenario)
+        self.assertIn('"verify_row_stream.py"', scenario)
+        self.assertIn('"--input"', scenario)
+        self.assertIn('"row_stream_verification": row_summary', scenario)
+        self.assertIn('compose("--profile", "restore", "stop", "-t", "30", "restored-api", "restored-db")', scenario)
+
+    def test_volume_copier_uses_versioned_pg_controldata_and_compose_escaped_shell_vars(self) -> None:
+        compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+        copier = compose[compose.index("  volume-copier:"):compose.index("\nvolumes:")]
+        self.assertIn("/usr/lib/postgresql/17/bin/pg_controldata", copier)
+        for name in ("EXPECTED_CLUSTER_STATE", "cluster_state", "data_uid_gid", "wal_uid_gid"):
+            self.assertIn("$" + name, copier)
+            self.assertIn("$$" + name, copier)
+        self.assertNotIn("cluster_state=$(pg_controldata ", copier)
+
+    def test_pg_checksums_reads_cluster_state_without_shell_pipeline(self) -> None:
+        script = (ROOT / "scripts" / "pg_checksums.py").read_text(encoding="utf-8")
+        self.assertIn('"/usr/lib/postgresql/17/bin/pg_controldata"', script)
+        self.assertIn('r"^Database cluster state:\\s*(.+?)\\s*$"', script)
+        self.assertNotIn("awk -F:", script)
+        self.assertNotIn("sed -n", script)
+
+
+    def test_local_recovery_scenario_calls_api_inside_compose_containers(self) -> None:
+        scenario = (ROOT / "scripts" / "run_scenario.py").read_text(encoding="utf-8")
+        self.assertIn('"docker", "compose", "exec", "-T", service, "python", "-c", script', scenario)
+        self.assertIn('wait_health("api")', scenario)
+        self.assertIn('wait_health("restored-api")', scenario)
+        self.assertNotIn("request_json(", scenario)
+        self.assertIn('ports:', (ROOT / "compose.yaml").read_text(encoding="utf-8"))
+        self.assertIn('"127.0.0.1:8000:8000"', (ROOT / "compose.yaml").read_text(encoding="utf-8"))
+
+
     def test_rp6_11_and_rp6_12_ps1_restored_db_and_bootstrap_lockfile_check(self) -> None:
         ps1 = (ROOT / "scripts" / "run_local_demo.ps1").read_text(encoding="utf-8")
         self.assertIn("py scripts/pg_checksums.py restored-db", ps1)
+        self.assertIn("bash /usr/local/bin/check_restoreproof_mounts.sh", ps1)
         self.assertNotIn("py scripts/pg_checksums.py db\n", ps1)
         self.assertIn("[switch]$ExportPdf", ps1)
 
@@ -344,7 +387,14 @@ class TestV61Regressions(unittest.TestCase):
             cw_client=_Dummy({"MetricAlarms": [{"AlarmName": "restoreproof-sfn-failed"}]}),
         )
         rep = evaluate_teardown_inventory(inv)
-        self.assertEqual(rep["unverified_resource_classes"], [])
+        self.assertTrue({
+            "iam_roles",
+            "iam_policies",
+            "iam_instance_profiles",
+            "iam_oidc_providers",
+            "aws_budgets",
+            "s3_buckets",
+        }.issubset(set(rep["unverified_resource_classes"])))
         self.assertFalse(rep["teardown_clean"])
         self.assertIn("lambda_functions", rep["unexpected_orphans"])
         self.assertIn("sfn_state_machines", rep["unexpected_orphans"])

@@ -5,10 +5,10 @@
 # and full provenance manifest in /etc/restoreproof/ami-manifest.json.
 
 packer {
-  required_version = ">= 1.11.0"
+  required_version = ">= 1.16.3"
   required_plugins {
     amazon = {
-      version = "~> 1.3.3"
+      version = "= 1.3.3"
       source  = "github.com/hashicorp/amazon"
     }
   }
@@ -25,7 +25,7 @@ variable "source_ami_id" {
 
   validation {
     condition     = can(regex("^ami-[0-9a-f]{8,17}$", var.source_ami_id))
-    error_message = "source_ami_id must be an explicit pinned AWS AMI ID (e.g. ami-0123456789abcdef0)."
+    error_message = "Source AMI ID must be an explicit pinned AWS AMI ID (e.g. ami-0123456789abcdef0)."
   }
 }
 
@@ -37,7 +37,8 @@ variable "source_ami_owner" {
 
 variable "postgres_image" {
   type        = string
-  description = "Mandatory immutable SHA-256 pinned PostgreSQL 17 Debian Bookworm image digest (pass via -var postgres_image=postgres:17-bookworm@sha256:<64-hex>)"
+  default     = "postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85"
+  description = "Immutable PostgreSQL 17 Debian Bookworm image digest verified in the zero-AWS integration job."
 
   validation {
     condition     = can(regex("^postgres:17-bookworm@sha256:[0-9a-f]{64}$", var.postgres_image))
@@ -47,22 +48,23 @@ variable "postgres_image" {
 
 variable "aws_cli_version" {
   type        = string
-  default     = "2.22.35"
+  default     = "2.44.5"
   description = "Pinned AWS CLI v2 version installed and verified on the validator AMI."
 
   validation {
     condition     = can(regex("^2\\.[0-9]+\\.[0-9]+$", var.aws_cli_version))
-    error_message = "aws_cli_version must be an explicit pinned 2.x.y semver."
+    error_message = "AWS CLI version must be an explicit pinned 2.x.y semantic version."
   }
 }
 
 variable "aws_cli_zip_sha256" {
   type        = string
-  description = "Mandatory SHA-256 digest of the pinned AWS CLI v2 ARM64 installer ZIP verified prior to extraction."
+  default     = "6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b"
+  description = "Verified SHA-256 of the pinned AWS CLI v2.44.5 ARM64 installer ZIP; revalidate before any future pin update."
 
   validation {
     condition     = can(regex("^[0-9a-f]{64}$", var.aws_cli_zip_sha256))
-    error_message = "aws_cli_zip_sha256 must be a verified 64-character lowercase SHA-256 hex digest."
+    error_message = "AWS CLI ZIP SHA-256 must be a verified 64-character lowercase hexadecimal digest."
   }
 }
 
@@ -74,12 +76,12 @@ variable "git_commit" {
 
 variable "packer_version" {
   type        = string
-  default     = "1.11.x"
+  default     = "1.16.3"
   description = "Packer CLI version recorded in build provenance manifest."
 }
 
 source "amazon-ebs" "validator" {
-  region                   = var.aws_region
+  region = var.aws_region
   # RP-RC3-008: Enforce BOTH explicit pinned AMI ID and AWS owner account (most_recent = false prevents silent drift)
   source_ami_filter {
     filters = {
@@ -96,7 +98,7 @@ source "amazon-ebs" "validator" {
   imds_support             = "v2.0"
   encrypt_boot             = true
   force_deregister         = false
-  force_delete_snapshot    = true # Cleans failed build snapshots automatically
+  force_delete_snapshot    = false # Applies to snapshots of AMIs forcibly deregistered; RestoreProof retains its AMI lifecycle explicitly.
 
   tags = {
     Project     = "RestoreProof"
@@ -131,6 +133,11 @@ build {
     destination = "/tmp/verify_row_stream.py"
   }
 
+  provisioner "file" {
+    source      = "${path.root}/../scripts/dump_recovered_rows.sh"
+    destination = "/tmp/dump_recovered_rows.sh"
+  }
+
   provisioner "shell" {
     inline = [
       "set -euo pipefail",
@@ -146,23 +153,24 @@ build {
       "rm -rf /tmp/awscliv2.zip /tmp/awscli-install",
       "command -v aws >/dev/null",
       "AWS_CLI_OUT=$(aws --version 2>&1)",
-      "echo \"Installed AWS CLI: ${AWS_CLI_OUT}\"",
-      "echo \"${AWS_CLI_OUT}\" | grep -q \"aws-cli/${var.aws_cli_version} \"",
+      "echo \"Installed AWS CLI: $${AWS_CLI_OUT}\"",
+      "echo \"$${AWS_CLI_OUT}\" | grep -q \"aws-cli/${var.aws_cli_version} \"",
       # Install and syntax-verify baked scripts
       "sudo install -m 0755 /tmp/restoreproof_validate.sh /usr/local/bin/restoreproof_validate.sh",
       "sudo install -m 0755 /tmp/resolve_ebs_device.py /usr/local/bin/resolve_ebs_device.py",
       "sudo install -m 0755 /tmp/check_mounts.sh /usr/local/bin/check_restoreproof_mounts.sh",
       "sudo install -m 0755 /tmp/verify_row_stream.py /usr/local/bin/verify_row_stream.py",
-      "rm -f /tmp/restoreproof_validate.sh /tmp/resolve_ebs_device.py /tmp/check_mounts.sh /tmp/verify_row_stream.py",
-      "bash -n /usr/local/bin/restoreproof_validate.sh /usr/local/bin/check_restoreproof_mounts.sh",
+      "sudo install -m 0755 /tmp/dump_recovered_rows.sh /usr/local/bin/dump_recovered_rows.sh",
+      "rm -f /tmp/restoreproof_validate.sh /tmp/resolve_ebs_device.py /tmp/check_mounts.sh /tmp/verify_row_stream.py /tmp/dump_recovered_rows.sh",
+      "bash -n /usr/local/bin/restoreproof_validate.sh /usr/local/bin/check_restoreproof_mounts.sh /usr/local/bin/dump_recovered_rows.sh",
       "python3 -m py_compile /usr/local/bin/resolve_ebs_device.py /usr/local/bin/verify_row_stream.py",
       "python3 /usr/local/bin/resolve_ebs_device.py --help >/dev/null",
       # Pull immutable SHA-256 pinned PostgreSQL 17 image
       "sudo docker pull '${var.postgres_image}'",
       # Assert SSM Agent >= 3.3.40.0 (required for ssmmessages-only private cleanroom without ec2messages)
-      "SSM_VER=$(rpm -q --qf '%{VERSION}' amazon-ssm-agent)",
-      "echo \"Installed amazon-ssm-agent version: ${SSM_VER}\"",
-      "python3 -c \"import sys; v=tuple(int(x) for x in '${SSM_VER}'.split('.')[:3]); assert v >= (3,3,40), f'SSM agent {v} < 3.3.40'\"",
+      "SSM_VER=$(rpm -q --qf '%%{VERSION}' amazon-ssm-agent)",
+      "echo \"Installed amazon-ssm-agent version: $${SSM_VER}\"",
+      "python3 -c \"import sys; v=tuple(int(x) for x in '$${SSM_VER}'.split('.')[:3]); assert v >= (3,3,40), f'SSM agent {v} < 3.3.40'\"",
       # Record full build provenance manifest
       "sudo mkdir -p /etc/restoreproof",
       <<-EOPY
@@ -187,11 +195,11 @@ manifest = {
     "kernel_version": platform.release(),
     "docker_version": _cmd(["docker", "--version"]),
     "postgres_image": "${var.postgres_image}",
-    "ssm_agent_version": _cmd(["rpm", "-q", "--qf", "%{VERSION}", "amazon-ssm-agent"]),
+    "ssm_agent_version": _cmd(["rpm", "-q", "--qf", "%%{VERSION}", "amazon-ssm-agent"]),
     "aws_cli_version": _cmd(["aws", "--version"]),
     "python_version": platform.python_version(),
     "installed_packages": {
-        pkg: _cmd(["rpm", "-q", "--qf", "%{VERSION}-%{RELEASE}", pkg])
+        pkg: _cmd(["rpm", "-q", "--qf", "%%{VERSION}-%%{RELEASE}", pkg])
         for pkg in ("docker", "python3", "nvme-cli", "amazon-ssm-agent")
     },
     "packer_version": "${var.packer_version}",
@@ -201,6 +209,7 @@ manifest = {
         "resolve_ebs_device.py": _sha256("/usr/local/bin/resolve_ebs_device.py"),
         "check_restoreproof_mounts.sh": _sha256("/usr/local/bin/check_restoreproof_mounts.sh"),
         "verify_row_stream.py": _sha256("/usr/local/bin/verify_row_stream.py"),
+        "dump_recovered_rows.sh": _sha256("/usr/local/bin/dump_recovered_rows.sh"),
     },
     "build_timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
 }

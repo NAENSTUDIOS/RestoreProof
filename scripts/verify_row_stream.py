@@ -107,13 +107,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--input", dest="input_path", default=None, help="Path to tab-delimited row file (defaults to stdin).")
     args = parser.parse_args(argv)
 
-    if args.input_path:
-        with Path(args.input_path).open("r", encoding="utf-8") as fh:
-            summary = verify_row_lines(fh, args.expected_watermark)
-    else:
-        summary = verify_row_lines(sys.stdin, args.expected_watermark)
+    if args.expected_watermark < 0:
+        parser.error("expected_watermark must be a non-negative integer")
+
+    try:
+        if args.input_path:
+            with Path(args.input_path).open("r", encoding="utf-8") as fh:
+                summary = verify_row_lines(fh, args.expected_watermark)
+        else:
+            summary = verify_row_lines(sys.stdin, args.expected_watermark)
+    except (OSError, UnicodeError) as exc:
+        print(f"ERROR: unable to read row stream: {exc}", file=sys.stderr)
+        return 1
 
     print(json.dumps(summary, sort_keys=True))
+    # A machine-readable summary is always emitted, but an invalid sequence or
+    # any malformed/mismatched row must never be represented by exit status 0.
+    if summary["contiguous_rows_verified"] is not True or summary["payload_hashes_verified"] is not True:
+        print("ERROR: row-stream verification failed; see summary for details", file=sys.stderr)
+        return 2
     return 0
 
 
